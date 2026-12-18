@@ -44,3 +44,7 @@ docs/doxygen/
 # ── site/ ───────────────────────────────────────────────────────────────────
 site/
 
+
+# -- Third-party binaries (download separately, see tools/hatanaka/README.md) --
+tools/hatanaka/*
+!tools/hatanaka/README.md

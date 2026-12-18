@@ -129,6 +129,7 @@ my_workspace/
 
 ```json
 {
+    "workspace": ".",
     "input": {
         "file": "my_data.txt",
         "time_format": "mjd",
@@ -159,6 +160,10 @@ my_workspace/
     }
 }
 ```
+
+`workspace` is the root directory containing `INPUT/` and `OUTPUT/`. A relative path is
+resolved against the current working directory. The environment variable `LOKI_WORKSPACE`
+(or `scripts/loki.sh ... --workspace <dir>`) overrides the value in the config.
 
 3. Run from the workspace directory:
 

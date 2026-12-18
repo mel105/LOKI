@@ -13,8 +13,12 @@ namespace loki {
  * All parsing is done via nlohmann::json. Missing optional keys fall back to
  * default values with a LOKI_WARNING. Missing required keys throw ConfigException.
  *
- * ### Required keys
- * - `workspace` -- absolute path to the workspace root directory.
+ * ### Workspace
+ * The workspace root directory is taken from (first match wins):
+ * 1. environment variable `LOKI_WORKSPACE`, if set and non-empty,
+ * 2. key `workspace` in the JSON config.
+ * If neither is present, ConfigException is thrown. A relative path is
+ * resolved against the current working directory.
  *
  * ### Optional keys (all others)
  * Every other key has a documented default value. A warning is logged when
@@ -32,6 +36,9 @@ namespace loki {
  */
 class ConfigLoader {
 public:
+
+    /// Name of the environment variable that overrides the JSON 'workspace' key.
+    static constexpr const char* WORKSPACE_ENV_VAR = "LOKI_WORKSPACE";
 
     /**
      * @brief Parses a JSON config file and returns a fully populated AppConfig.
@@ -79,6 +86,10 @@ private:
     /// Parses a shared OutlierFilterConfig block (used for pre/post outlier in homogeneity).
     static OutlierFilterConfig _parseOutlierFilter(const nlohmann::json& j,
                                                    double defaultMadMultiplier = 5.0);
+
+    /// Determines the workspace root from LOKI_WORKSPACE or the 'workspace' key.
+    static std::filesystem::path _resolveWorkspace(const nlohmann::json& j,
+                                                   const std::filesystem::path& jsonPath);
 
     /// Resolves a path against baseDir if not already absolute.
     static std::filesystem::path _resolvePath(const std::string& raw,

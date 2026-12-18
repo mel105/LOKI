@@ -1,7 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
-
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -24,50 +27,109 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug — MinGW Makefiles (with tests)",
+      "displayName": "Debug - MinGW Makefiles (with tests)",
       "inherits": "base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE":       "Debug",
-        "LOKI_BUILD_TESTS":       "ON",
-        "LOKI_BUILD_DEMOS":       "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LOKI_BUILD_TESTS": "ON",
+        "LOKI_BUILD_DEMOS": "ON",
         "LOKI_ENABLE_SANITIZERS": "OFF"
       }
     },
     {
       "name": "release",
-      "displayName": "Release — MinGW Makefiles (optimised, no tests)",
+      "displayName": "Release - MinGW Makefiles (optimised, no tests)",
       "inherits": "base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE":       "Release",
-        "LOKI_BUILD_TESTS":       "OFF",
-        "LOKI_BUILD_DEMOS":       "ON",
+        "CMAKE_BUILD_TYPE": "Release",
+        "LOKI_BUILD_TESTS": "OFF",
+        "LOKI_BUILD_DEMOS": "ON",
         "LOKI_ENABLE_SANITIZERS": "OFF"
       }
     },
     {
       "name": "debug-ninja",
-      "displayName": "Debug — Ninja (with tests)",
+      "displayName": "Debug - Ninja (with tests)",
       "inherits": "base-ninja",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE":       "Debug",
-        "LOKI_BUILD_TESTS":       "ON",
-        "LOKI_BUILD_DEMOS":       "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LOKI_BUILD_TESTS": "ON",
+        "LOKI_BUILD_DEMOS": "ON",
         "LOKI_ENABLE_SANITIZERS": "OFF"
       }
     },
     {
       "name": "release-ninja",
-      "displayName": "Release — Ninja (optimised, no tests)",
+      "displayName": "Release - Ninja (optimised, no tests)",
       "inherits": "base-ninja",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE":       "Release",
-        "LOKI_BUILD_TESTS":       "OFF",
-        "LOKI_BUILD_DEMOS":       "ON",
+        "CMAKE_BUILD_TYPE": "Release",
+        "LOKI_BUILD_TESTS": "OFF",
+        "LOKI_BUILD_DEMOS": "ON",
+        "LOKI_ENABLE_SANITIZERS": "OFF"
+      }
+    },
+    {
+      "name": "base-linux",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
+      },
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Debug - Linux GCC + Ninja (with tests)",
+      "inherits": "base-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LOKI_BUILD_TESTS": "ON",
+        "LOKI_BUILD_DEMOS": "ON",
+        "LOKI_ENABLE_SANITIZERS": "OFF"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Release - Linux GCC + Ninja (optimised, no tests)",
+      "inherits": "base-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LOKI_BUILD_TESTS": "OFF",
+        "LOKI_BUILD_DEMOS": "ON",
+        "LOKI_ENABLE_SANITIZERS": "OFF"
+      }
+    },
+    {
+      "name": "base-msvc",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "msvc",
+      "displayName": "MSVC - Visual Studio 2022 x64 (multi-config, with tests)",
+      "inherits": "base-msvc",
+      "cacheVariables": {
+        "LOKI_BUILD_TESTS": "ON",
+        "LOKI_BUILD_DEMOS": "ON",
         "LOKI_ENABLE_SANITIZERS": "OFF"
       }
     }
   ],
-
   "buildPresets": [
     {
       "name": "debug",
@@ -88,21 +150,75 @@
       "name": "release-ninja",
       "configurePreset": "release-ninja",
       "jobs": 0
+    },
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug",
+      "jobs": 0
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
+      "jobs": 0
+    },
+    {
+      "name": "msvc-debug",
+      "configurePreset": "msvc",
+      "configuration": "Debug",
+      "jobs": 0
+    },
+    {
+      "name": "msvc-release",
+      "configurePreset": "msvc",
+      "configuration": "Release",
+      "jobs": 0
     }
   ],
-
   "testPresets": [
     {
       "name": "debug",
       "configurePreset": "debug",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
     },
     {
       "name": "debug-ninja",
       "configurePreset": "debug-ninja",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "msvc-debug",
+      "configurePreset": "msvc",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      },
+      "configuration": "Debug"
     }
   ]
 }
