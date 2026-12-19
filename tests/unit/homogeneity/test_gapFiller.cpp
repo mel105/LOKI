@@ -4,14 +4,13 @@
 #include "loki/timeseries/gapFiller.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 #include "loki/timeseries/timeStamp.hpp"
-#include "loki/homogeneity/medianYearSeries.hpp"
+#include "loki/timeseries/medianYearSeries.hpp"
 #include "loki/core/exceptions.hpp"
 
 #include <cmath>
 #include <limits>
 
 using namespace loki;
-using namespace loki::homogeneity;
 
 // =============================================================================
 //  Helpers

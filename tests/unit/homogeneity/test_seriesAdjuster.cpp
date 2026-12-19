@@ -78,12 +78,13 @@ TEST_CASE("SeriesAdjuster: empty changePoints still appends _adj suffix", "[seri
     CHECK(result.metadata().componentName == "pressure_adj");
 }
 
-TEST_CASE("SeriesAdjuster: single change point - left segment shifted, right unchanged", "[seriesadjuster]")
+TEST_CASE("SeriesAdjuster: single change point - left segment unchanged, right shifted", "[seriesadjuster]")
 {
-    // Series: [0, 1, 2, 3, 4] with change point at index 3, shift = +2.0
-    // Reference = right segment [3, 4]
-    // Left segment [0, 1, 2] should each be decreased by 2.0
-    const std::vector<double> vals{10.0, 11.0, 12.0, 13.0, 14.0};
+    // Series: [10, 10, 10, 12, 12] with change point at index 3, shift = +2.0
+    // (shift = meanAfter - meanBefore).
+    // Reference = first segment [0, 1, 2], left unchanged.
+    // Right segment [3, 4] is decreased by 2.0 to match the reference level.
+    const std::vector<double> vals{10.0, 10.0, 10.0, 12.0, 12.0};
     const auto ts = makeSeries(51544.0, vals);
 
     const std::vector<ChangePoint> cps{makeCP(3, 2.0)};
@@ -93,25 +94,25 @@ TEST_CASE("SeriesAdjuster: single change point - left segment shifted, right unc
 
     REQUIRE(result.size() == vals.size());
 
-    // Left of change point: corrected by -2.0
-    CHECK(result[0].value == Approx(8.0));
-    CHECK(result[1].value == Approx(9.0));
+    // Left of change point: reference, no correction
+    CHECK(result[0].value == Approx(10.0));
+    CHECK(result[1].value == Approx(10.0));
     CHECK(result[2].value == Approx(10.0));
 
-    // Change point and to the right: reference, no correction
-    CHECK(result[3].value == Approx(13.0));
-    CHECK(result[4].value == Approx(14.0));
+    // Change point and to the right: corrected by -2.0
+    CHECK(result[3].value == Approx(10.0));
+    CHECK(result[4].value == Approx(10.0));
 }
 
 TEST_CASE("SeriesAdjuster: two change points - cumulative shifts applied correctly", "[seriesadjuster]")
 {
-    // Segments: [0,1] | [2,3] | [4,5] (reference)
+    // Segments: [0,1] (reference) | [2,3] | [4,5]
     // CP at index 2, shift = 1.0
     // CP at index 4, shift = 2.0
-    // Segment 0 ([0,1]): correction = 1.0 + 2.0 = 3.0
-    // Segment 1 ([2,3]): correction = 2.0
-    // Segment 2 ([4,5]): reference, correction = 0.0
-    const std::vector<double> vals{10.0, 10.0, 11.0, 11.0, 12.0, 12.0};
+    // Segment 0 ([0,1]): reference, correction = 0.0
+    // Segment 1 ([2,3]): correction = 1.0
+    // Segment 2 ([4,5]): correction = 1.0 + 2.0 = 3.0
+    const std::vector<double> vals{10.0, 10.0, 11.0, 11.0, 13.0, 13.0};
     const auto ts = makeSeries(51544.0, vals);
 
     const std::vector<ChangePoint> cps{makeCP(2, 1.0), makeCP(4, 2.0)};
@@ -121,12 +122,12 @@ TEST_CASE("SeriesAdjuster: two change points - cumulative shifts applied correct
 
     REQUIRE(result.size() == vals.size());
 
-    CHECK(result[0].value == Approx(7.0));   // 10 - 3
-    CHECK(result[1].value == Approx(7.0));   // 10 - 3
-    CHECK(result[2].value == Approx(9.0));   // 11 - 2
-    CHECK(result[3].value == Approx(9.0));   // 11 - 2
-    CHECK(result[4].value == Approx(12.0));  // reference
-    CHECK(result[5].value == Approx(12.0));  // reference
+    CHECK(result[0].value == Approx(10.0));  // reference
+    CHECK(result[1].value == Approx(10.0));  // reference
+    CHECK(result[2].value == Approx(10.0));  // 11 - 1
+    CHECK(result[3].value == Approx(10.0));  // 11 - 1
+    CHECK(result[4].value == Approx(10.0));  // 13 - 3
+    CHECK(result[5].value == Approx(10.0));  // 13 - 3
 }
 
 TEST_CASE("SeriesAdjuster: unordered change points give same result as ordered", "[seriesadjuster]")
@@ -145,11 +146,10 @@ TEST_CASE("SeriesAdjuster: unordered change points give same result as ordered",
     }
 }
 
-TEST_CASE("SeriesAdjuster: change point at index 0 - entire series is reference", "[seriesadjuster]")
+TEST_CASE("SeriesAdjuster: change point at index 0 - no reference segment, all points corrected", "[seriesadjuster]")
 {
-    // If the change point is at index 0, no point has globalIndex < 0,
-    // so the correction for every point is shift for CPs with index <= i,
-    // meaning index 0 is in the reference segment (correction = 0 for all).
+    // A change point at index 0 leaves the first (reference) segment empty.
+    // Every point belongs to segment 1 and receives correction = shift.
     const std::vector<double> vals{5.0, 6.0, 7.0};
     const auto ts = makeSeries(51544.0, vals);
 
@@ -158,18 +158,16 @@ TEST_CASE("SeriesAdjuster: change point at index 0 - entire series is reference"
     SeriesAdjuster adjuster;
     const auto result = adjuster.adjust(ts, cps);
 
-    // The change point is at index 0: it and everything after is the reference.
-    // No points lie strictly left of index 0, so no correction is applied.
-    CHECK(result[0].value == Approx(5.0));
-    CHECK(result[1].value == Approx(6.0));
-    CHECK(result[2].value == Approx(7.0));
+    CHECK(result[0].value == Approx(2.0));
+    CHECK(result[1].value == Approx(3.0));
+    CHECK(result[2].value == Approx(4.0));
 }
 
-TEST_CASE("SeriesAdjuster: change point at last index - all but last point corrected", "[seriesadjuster]")
+TEST_CASE("SeriesAdjuster: change point at last index - only last point corrected", "[seriesadjuster]")
 {
     // CP at index 4 (last), shift = 1.0
-    // Points [0..3] get correction 1.0; point [4] is reference.
-    const std::vector<double> vals{10.0, 10.0, 10.0, 10.0, 10.0};
+    // Points [0..3] are the reference; point [4] gets correction 1.0.
+    const std::vector<double> vals{10.0, 10.0, 10.0, 10.0, 11.0};
     const auto ts = makeSeries(51544.0, vals);
 
     const std::vector<ChangePoint> cps{makeCP(4, 1.0)};
@@ -177,10 +175,9 @@ TEST_CASE("SeriesAdjuster: change point at last index - all but last point corre
     SeriesAdjuster adjuster;
     const auto result = adjuster.adjust(ts, cps);
 
-    for (std::size_t i = 0; i < 4; ++i) {
-        CHECK(result[i].value == Approx(9.0));
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        CHECK(result[i].value == Approx(10.0));
     }
-    CHECK(result[4].value == Approx(10.0));
 }
 
 TEST_CASE("SeriesAdjuster: out-of-range globalIndex throws AlgorithmException", "[seriesadjuster]")
@@ -230,10 +227,11 @@ TEST_CASE("SeriesAdjuster: timestamps and flags are preserved unchanged", "[seri
     CHECK(result[2].flag == 2);
 }
 
-TEST_CASE("SeriesAdjuster: negative shift correctly raises values in left segment", "[seriesadjuster]")
+TEST_CASE("SeriesAdjuster: negative shift correctly raises values in right segment", "[seriesadjuster]")
 {
-    // Shift = -3.0: correction = -3.0, so adjusted = original - (-3.0) = original + 3.0
-    const std::vector<double> vals{10.0, 10.0, 13.0, 13.0};
+    // Level drops from 13 to 10 at index 2: shift = meanAfter - meanBefore = -3.0.
+    // Right segment: adjusted = original - (-3.0) = original + 3.0
+    const std::vector<double> vals{13.0, 13.0, 10.0, 10.0};
     const auto ts = makeSeries(51544.0, vals);
 
     SeriesAdjuster adjuster;

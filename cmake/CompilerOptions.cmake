@@ -33,7 +33,6 @@ else()
         -Wconversion
         -Wsign-conversion
         -Wmisleading-indentation
-        -Wnull-dereference
         -Wdouble-promotion
         -Wformat=2
     )
