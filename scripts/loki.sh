@@ -46,6 +46,8 @@
 #   --filter <pattern>   Run only tests matching pattern (test only).
 #   --verbose            Verbose test output (test only).
 #   --list               List available tests without running (test only).
+#   --workspace <dir>    Workspace root (INPUT/, OUTPUT/). Exports LOKI_WORKSPACE,
+#                        which overrides "workspace" in the JSON config.
 #   <config.json>        Config file path (run only, default per app).
 #
 # Examples:
@@ -62,6 +64,7 @@
 #   ./scripts/loki.sh run homogenization config/homogenization.json
 #   ./scripts/loki.sh run outlier
 #   ./scripts/loki.sh run outlier config/outlier.json
+#   ./scripts/loki.sh run outlier --workspace /data/loki_ws
 #   ./scripts/loki.sh run demo_sampling
 #   ./scripts/loki.sh run demo_bootstrap
 #   ./scripts/loki.sh run demo_permutation
@@ -163,7 +166,9 @@ fi
 COMMAND="${1}"
 shift
 
-for arg in "$@"; do
+ARGS=("$@")
+for (( i=0; i<${#ARGS[@]}; i++ )); do
+    arg="${ARGS[$i]}"
     case "${arg}" in
         loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|multivariate|gnss|all|demo_sampling|demo_bootstrap|demo_permutation)
             APP="${arg}" ;;
@@ -180,8 +185,15 @@ for arg in "$@"; do
         --list)
             LIST_ONLY=1 ;;
         --filter)
-            # handled below with index tracking
-            ;;
+            i=$((i + 1))
+            FILTER="${ARGS[$i]:-}" ;;
+        --workspace)
+            i=$((i + 1))
+            if [ -z "${ARGS[$i]:-}" ]; then
+                echo "[LOKI] ERROR: --workspace requires a directory argument." >&2
+                exit 1
+            fi
+            export LOKI_WORKSPACE="${ARGS[$i]}" ;;
         *)
             if [[ "${arg}" == *.json ]]; then
                 CONFIG_OVERRIDE="${arg}"
@@ -192,14 +204,6 @@ for arg in "$@"; do
             fi
             ;;
     esac
-done
-
-# Handle --filter <pattern> properly (needs next arg)
-ARGS=("$@")
-for (( i=0; i<${#ARGS[@]}; i++ )); do
-    if [[ "${ARGS[$i]}" == "--filter" ]]; then
-        FILTER="${ARGS[$i+1]:-}"
-    fi
 done
 
 BUILD_DIR="build/${PRESET}"

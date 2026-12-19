@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -56,14 +57,8 @@ AppConfig ConfigLoader::load(const std::filesystem::path& jsonPath)
 
     LOKI_INFO("Loaded config: " + jsonPath.string());
 
-    if (!j.contains("workspace")) {
-        throw ConfigException(
-            "ConfigLoader: required key 'workspace' is missing in '"
-            + jsonPath.string() + "'.");
-    }
-
     AppConfig cfg;
-    cfg.workspace = std::filesystem::path(j.at("workspace").get<std::string>());
+    cfg.workspace = _resolveWorkspace(j, jsonPath);
 
     if (!std::filesystem::exists(cfg.workspace)) {
         LOKI_WARNING("Workspace directory does not exist: '"
@@ -710,6 +705,46 @@ MergeStrategy ConfigLoader::_parseMergeStrategy(const std::string& s)
     if (s == "merge")    return MergeStrategy::MERGE;
     LOKI_WARNING("Config 'input.merge_strategy' unknown value '" + s + "' -- using 'separate'.");
     return MergeStrategy::SEPARATE;
+}
+
+std::filesystem::path ConfigLoader::_resolveWorkspace(const nlohmann::json& j,
+                                                       const std::filesystem::path& jsonPath)
+{
+    std::string raw;
+
+    // Environment variable has priority so that one config works on every machine.
+    const char* env = std::getenv(WORKSPACE_ENV_VAR);
+    if (env != nullptr && env[0] != '\0') {
+        raw = env;
+        LOKI_INFO(std::string("Workspace taken from environment variable ")
+                  + WORKSPACE_ENV_VAR + ": '" + raw + "'.");
+    } else if (j.contains("workspace")) {
+        if (!j.at("workspace").is_string()) {
+            throw ConfigException(
+                "ConfigLoader: key 'workspace' must be a string in '"
+                + jsonPath.string() + "'.");
+        }
+        raw = j.at("workspace").get<std::string>();
+    } else {
+        throw ConfigException(
+            "ConfigLoader: workspace is not defined -- set key 'workspace' in '"
+            + jsonPath.string() + "' or environment variable "
+            + WORKSPACE_ENV_VAR + ".");
+    }
+
+    if (raw.empty()) {
+        throw ConfigException(
+            "ConfigLoader: workspace path is empty (config '" + jsonPath.string() + "').");
+    }
+
+    // Relative paths are resolved against the current working directory.
+    std::filesystem::path ws =
+        std::filesystem::absolute(std::filesystem::path(raw)).lexically_normal();
+    // lexically_normal() keeps a trailing separator for paths like "..".
+    if (!ws.has_filename() && ws.has_parent_path() && ws != ws.root_path()) {
+        ws = ws.parent_path();
+    }
+    return ws;
 }
 
 std::filesystem::path ConfigLoader::_resolvePath(const std::string& raw,
