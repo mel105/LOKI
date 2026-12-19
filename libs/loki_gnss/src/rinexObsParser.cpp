@@ -3,6 +3,10 @@
 
 #include <chrono>
 #include <zlib.h>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -99,6 +103,7 @@ ObsFile RinexObsParser::parseGz(const std::string& filePath) const {
     // CRX2RNX auto-creates basePath.rnx from basePath.crx.
     // Use backslash paths for cmd.exe.
     {
+#ifdef _WIN32
         auto toWin = [](std::string p) {
             for (char& c : p) { if (c == '/') c = '\\'; }
             return p;
@@ -109,11 +114,22 @@ ObsFile RinexObsParser::parseGz(const std::string& filePath) const {
         const std::string cmd =
             "cmd /c \"\"" + crx2rnxW + "\" -f \"" + crxW + "\"\"";
         FILE* pipe = ::_popen(cmd.c_str(), "r");
+#else
+        // POSIX: native CRX2RNX binary, run through /bin/sh.
+        const std::string cmd =
+            "\"" + crx2rnx + "\" -f \"" + crxPath + "\" 2>&1";
+        FILE* pipe = ::popen(cmd.c_str(), "r");
+#endif
         if (!pipe) { fs::remove(crxPath);
-            throw ParseException("RinexObsParser: _popen(CRX2RNX) failed"); }
+            throw ParseException("RinexObsParser: popen(CRX2RNX) failed"); }
         char buf[4096];
         while (std::fread(buf, 1, sizeof(buf), pipe) > 0) {}
+#ifdef _WIN32
         const int ret = ::_pclose(pipe);
+#else
+        const int rawRet = ::pclose(pipe);
+        const int ret = (rawRet != -1 && WIFEXITED(rawRet)) ? WEXITSTATUS(rawRet) : -1;
+#endif
         fs::remove(crxPath);
         if (ret != 0 && ret != 2) { fs::remove(rnxPath);
             throw ParseException("RinexObsParser: CRX2RNX failed (exit="

@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "loki/homogeneity/medianYearSeries.hpp"
+#include "loki/timeseries/medianYearSeries.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 #include "loki/timeseries/timeStamp.hpp"
 #include "loki/core/exceptions.hpp"
@@ -10,7 +10,6 @@
 #include <limits>
 
 using namespace loki;
-using namespace loki::homogeneity;
 
 // =============================================================================
 //  Helpers

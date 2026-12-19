@@ -131,7 +131,7 @@ TEST_CASE("detect finds obvious shift at midpoint", "[changepoint][detector]")
     CHECK(result.maxTk > result.criticalValue);
 }
 
-TEST_CASE("detect works on sub-segment [begin, end)", "[changepoint][detector]")
+TEST_CASE("detect works on sub-segment begin..end", "[changepoint][detector]")
 {
     // Embed a shift in the middle of a longer series; only test the middle slice.
     const std::size_t n = 200;
