@@ -180,7 +180,10 @@ async function previewFile(p) {
 function pickFile(p) {
   const key = S.mod.module.input_key;
   const inDir = S.mod.input_dir + "/";
-  const val = p.startsWith(inDir) ? p.slice(inDir.length) : p;
+  // Windows paths may differ in letter case (c: vs C:).
+  const win = /^[A-Za-z]:/.test(p);
+  const under = win ? p.toLowerCase().startsWith(inDir.toLowerCase()) : p.startsWith(inDir);
+  const val = under ? p.slice(inDir.length) : p;
   if (key) {
     setAt(S.config, key.split("."), val);
     renderForm();

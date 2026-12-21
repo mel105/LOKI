@@ -49,7 +49,7 @@ Controls how input data files are located and parsed.
 | `time_columns` | int[] | `[0]` | 0-based field indices that form the time token. Use `[0, 1]` when date and time are in separate columns. |
 | `delimiter` | string | `";"` | Field separator. Use `" "` for space-delimited files. |
 | `comment_char` | string | `"%"` | Lines starting with this character are skipped. |
-| `columns` | int[] | all | 1-based indices of value columns to load. Index counts from 1 after the time field(s). |
+| `columns` | int[] | all | 1-based field numbers of the value columns, counted over the whole line including the time field(s): `date time value` -> `[3]`. A number that points at a time field loads all columns. |
 | `merge_strategy` | string | `separate` | How to combine multiple files. See options below. |
 
 ### time_format options
