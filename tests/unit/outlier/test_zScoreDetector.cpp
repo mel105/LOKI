@@ -18,8 +18,13 @@ using Catch::Matchers::WithinAbs;
 
 static std::vector<double> normalSeries()
 {
+    // 40 points: with only 20 points two large outliers inflate the sample
+    // standard deviation so much that the smaller one falls below z = 3
+    // (masking effect), which is correct Z-score behaviour, not a bug.
     return { -0.5, 0.3, -0.2, 0.8, -0.6, 0.1, 0.4, -0.3, 0.7, -0.1,
-              0.2, -0.4,  0.6, 0.0, -0.7,  0.5, 0.3, -0.5,  0.1,  0.4 };
+              0.2, -0.4,  0.6, 0.0, -0.7,  0.5, 0.3, -0.5,  0.1,  0.4,
+              0.3, -0.6,  0.2, -0.1, 0.5, -0.4, 0.0, 0.6, -0.3,  0.1,
+             -0.2,  0.4, -0.5,  0.7, -0.1, 0.2, -0.7, 0.3,  0.5, -0.3 };
 }
 
 static std::vector<double> seriesWithOutliers()
@@ -64,7 +69,7 @@ TEST_CASE("ZScoreDetector: no outliers in clean series", "[ZScoreDetector]")
     REQUIRE(result.nOutliers == 0);
     REQUIRE(result.points.empty());
     REQUIRE(result.method == "Z-score");
-    REQUIRE(result.n == 20);
+    REQUIRE(result.n == 40);
 }
 
 TEST_CASE("ZScoreDetector: detects known outliers", "[ZScoreDetector]")
@@ -92,9 +97,10 @@ TEST_CASE("ZScoreDetector: result fields populated correctly", "[ZScoreDetector]
     auto result = d.detect(seriesWithOutliers());
 
     REQUIRE(result.method == "Z-score");
-    REQUIRE(result.n      == 20);
+    REQUIRE(result.n      == 40);
     REQUIRE(result.scale  > 0.0);
-    REQUIRE_THAT(result.threshold, WithinAbs(3.0, 1e-12));
+    REQUIRE_FALSE(result.points.empty());
+    REQUIRE_THAT(result.points.front().threshold, WithinAbs(3.0, 1e-12));
 }
 
 TEST_CASE("ZScoreDetector: score sign reflects direction of deviation", "[ZScoreDetector]")

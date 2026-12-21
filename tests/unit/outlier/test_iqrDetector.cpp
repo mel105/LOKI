@@ -97,7 +97,8 @@ TEST_CASE("IqrDetector: result fields populated correctly", "[IqrDetector]")
     REQUIRE(result.method   == "IQR");
     REQUIRE(result.n        == 20);
     REQUIRE(result.scale    > 0.0);
-    REQUIRE_THAT(result.threshold, WithinAbs(1.5, 1e-12));
+    REQUIRE_FALSE(result.points.empty());
+    REQUIRE_THAT(result.points.front().threshold, WithinAbs(1.5, 1e-12));
 }
 
 TEST_CASE("IqrDetector: score sign reflects direction of deviation", "[IqrDetector]")

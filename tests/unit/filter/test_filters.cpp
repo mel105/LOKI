@@ -24,13 +24,16 @@ using Catch::Matchers::WithinRel;
  * Build a simple TimeSeries from a vector of values.
  * Timestamps are synthetic: MJD 0, 1, 2, ... (daily spacing).
  */
+/// MJD 51544 = 2000-01-01, inside the valid TimeStamp range.
+static constexpr double BASE_MJD = 51544.0;
+
 static TimeSeries makeSeries(const std::vector<double>& values)
 {
     SeriesMetadata meta;
     meta.componentName = "test";
     TimeSeries ts{meta};
     for (std::size_t i = 0; i < values.size(); ++i) {
-        ts.append({::TimeStamp::fromMjd(static_cast<double>(i)), values[i]});
+        ts.append(::TimeStamp::fromMjd(BASE_MJD + static_cast<double>(i)), values[i]);
     }
     return ts;
 }
@@ -38,7 +41,7 @@ static TimeSeries makeSeries(const std::vector<double>& values)
 /** Extract filtered values from a FilterResult into a plain vector. */
 static std::vector<double> filteredValues(const FilterResult& r)
 {
-    const auto& obs = r.filtered.observations();
+    const auto& obs = r.filtered;
     std::vector<double> out;
     out.reserve(obs.size());
     for (const auto& o : obs) {
@@ -50,7 +53,7 @@ static std::vector<double> filteredValues(const FilterResult& r)
 /** Extract residual values from a FilterResult into a plain vector. */
 static std::vector<double> residualValues(const FilterResult& r)
 {
-    const auto& obs = r.residuals.observations();
+    const auto& obs = r.residuals;
     std::vector<double> out;
     out.reserve(obs.size());
     for (const auto& o : obs) {
@@ -83,15 +86,15 @@ TEST_CASE("MovingAverageFilter: output same length as input", "[filter][ma]")
 {
     MovingAverageFilter f{MovingAverageFilter::Config{.window = 3}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0}));
-    REQUIRE(result.filtered.observations().size() == 5);
-    REQUIRE(result.residuals.observations().size() == 5);
+    REQUIRE(result.filtered.size() == 5);
+    REQUIRE(result.residuals.size() == 5);
 }
 
 TEST_CASE("MovingAverageFilter: no NaN in output after edge fill", "[filter][ma]")
 {
     MovingAverageFilter f{MovingAverageFilter::Config{.window = 5}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0}));
-    for (const auto& o : result.filtered.observations()) {
+    for (const auto& o : result.filtered) {
         REQUIRE_FALSE(std::isnan(o.value));
     }
 }
@@ -157,14 +160,14 @@ TEST_CASE("EmaFilter: output same length as input", "[filter][ema]")
 {
     EmaFilter f{EmaFilter::Config{.alpha = 0.2}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0}));
-    REQUIRE(result.filtered.observations().size() == 5);
+    REQUIRE(result.filtered.size() == 5);
 }
 
 TEST_CASE("EmaFilter: no NaN in output", "[filter][ema]")
 {
     EmaFilter f{EmaFilter::Config{.alpha = 0.5}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}));
-    for (const auto& o : result.filtered.observations()) {
+    for (const auto& o : result.filtered) {
         REQUIRE_FALSE(std::isnan(o.value));
     }
 }
@@ -247,7 +250,7 @@ TEST_CASE("WeightedMovingAverageFilter: no NaN in output after edge fill", "[fil
     WeightedMovingAverageFilter f{WeightedMovingAverageFilter::Config{
         .weights = {1.0, 2.0, 3.0, 2.0, 1.0}}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0}));
-    for (const auto& o : result.filtered.observations()) {
+    for (const auto& o : result.filtered) {
         REQUIRE_FALSE(std::isnan(o.value));
     }
 }
@@ -335,8 +338,8 @@ TEST_CASE("KernelSmoother: output same length as input", "[filter][kernel]")
 {
     KernelSmoother f{KernelSmoother::Config{.bandwidth = 0.3}};
     auto result = f.apply(makeSeries({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0}));
-    REQUIRE(result.filtered.observations().size() == 10);
-    REQUIRE(result.residuals.observations().size() == 10);
+    REQUIRE(result.filtered.size() == 10);
+    REQUIRE(result.residuals.size() == 10);
 }
 
 TEST_CASE("KernelSmoother: no NaN in output", "[filter][kernel]")
@@ -347,7 +350,7 @@ TEST_CASE("KernelSmoother: no NaN in output", "[filter][kernel]")
                    KernelSmoother::Kernel::TRIANGULAR}) {
         KernelSmoother f{KernelSmoother::Config{.bandwidth = 0.2, .kernel = k}};
         auto result = f.apply(makeSeries({1.0, 3.0, 2.0, 5.0, 4.0, 6.0, 3.0, 7.0, 5.0, 8.0}));
-        for (const auto& o : result.filtered.observations()) {
+        for (const auto& o : result.filtered) {
             REQUIRE_FALSE(std::isnan(o.value));
         }
     }
@@ -377,7 +380,7 @@ TEST_CASE("KernelSmoother: smoother output bounded by input range", "[filter][ke
     KernelSmoother f{KernelSmoother::Config{.bandwidth = 0.4}};
     auto result = f.apply(makeSeries(vals));
 
-    for (const auto& o : result.filtered.observations()) {
+    for (const auto& o : result.filtered) {
         REQUIRE(o.value >= vMin - EPS);
         REQUIRE(o.value <= vMax + EPS);
     }

@@ -1,18 +1,38 @@
-cmake_minimum_required(VERSION 3.25)
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Unit tests for loki_homogeneity.
-# Add test source files to the list below as they are written.
-# ─────────────────────────────────────────────────────────────────────────────
+# Uses loki_add_test_exe() defined in tests/CMakeLists.txt.
 
-# Uncomment and extend when first test files are added:
-# add_executable(test_homogeneity
-#     test_snhtDetector.cpp
-#     test_seriesAdjuster.cpp
-# )
-# target_link_libraries(test_homogeneity
-#     PRIVATE loki::homogeneity
-#     PRIVATE Catch2::Catch2WithMain
-#     PRIVATE loki_compiler_options
-# )
-# catch_discover_tests(test_homogeneity)
+loki_add_test_exe(
+    NAME    test_changePointDetector
+    SOURCES test_changePointDetector.cpp
+    LIBS    loki_homogeneity loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_multiChangePointDetector
+    SOURCES test_multiChangePointDetector.cpp
+    LIBS    loki_homogeneity loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_gapFiller
+    SOURCES test_gapFiller.cpp
+    LIBS    loki_homogeneity loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_medianYearSeries
+    SOURCES test_medianYearSeries.cpp
+    LIBS    loki_core loki_homogeneity
+)
+
+loki_add_test_exe(
+    NAME    test_deseasonalizer
+    SOURCES test_deseasonalizer.cpp
+    LIBS    loki_core loki_homogeneity
+)
+
+loki_add_test_exe(
+    NAME    test_seriesAdjuster
+    SOURCES test_seriesAdjuster.cpp
+    LIBS    loki_core loki_homogeneity
+)
