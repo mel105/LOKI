@@ -375,6 +375,7 @@ loki/
 |   +-- loki_gravity/                <- PLANNED
 |   +-- loki_eo/                     <- PLANNED
 |   +-- loki_seismology/             <- PLANNED
++-- gui/                             -- LOKI Studio: Python GUI over the apps (stdlib only)
 +-- tests/
 +-- config/
 |   +-- gnss.json

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOKI Studio</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<!-- ===================== home: program tiles ===================== -->
+<div id="home">
+  <header class="topbar">
+    <img src="/icon.png" alt="" class="logo">
+    <span class="brand-name">LOKI Studio</span>
+    <span class="brand-ver" id="ver"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="btnSettings" title="Paths used by LOKI Studio">Paths</button>
+  </header>
+  <div id="problems" class="banner warn" hidden></div>
+  <div id="paths" class="banner" hidden></div>
+  <main id="groups"></main>
+</div>
+
+<!-- ===================== one program ===================== -->
+<div id="mod" hidden>
+  <header class="topbar">
+    <button class="btn" id="btnHome">&larr; All programs</button>
+    <span class="brand-name" id="modTitle"></span>
+    <span class="brand-ver" id="modDesc"></span>
+    <span class="spacer"></span>
+    <select id="savedSel" title="Saved configurations"></select>
+    <button class="btn" id="btnLoad">Load</button>
+    <button class="btn" id="btnSave">Save as&hellip;</button>
+    <button class="btn" id="btnDefault" title="Reload config/<program>.json">Default</button>
+    <button class="btn primary" id="btnRun">Run</button>
+    <button class="btn danger" id="btnStop" hidden>Stop</button>
+  </header>
+
+  <div id="modGrid">
+    <!-- input -->
+    <section class="panel" id="pInput">
+      <div class="panel-head"><h2>Input</h2><span class="muted" id="inKey"></span></div>
+      <div class="panel-body">
+        <div class="path-row">
+          <button class="btn small" id="btnUp" title="Parent directory">..</button>
+          <input type="text" id="dirPath" spellcheck="false">
+        </div>
+        <div id="dirList" class="list"></div>
+        <h3>Selected file</h3>
+        <div id="selFile" class="muted">none</div>
+        <pre id="preview" class="preview"></pre>
+      </div>
+    </section>
+
+    <!-- settings form -->
+    <section class="panel" id="pForm">
+      <div class="panel-head"><h2>Settings</h2><span class="muted" id="cfgSrc"></span></div>
+      <div class="panel-body" id="form"></div>
+    </section>
+
+    <!-- results -->
+    <section class="panel" id="pRes">
+      <div class="panel-head">
+        <div class="tabs" id="tabs">
+          <button data-t="plots" class="on">Plots</button>
+          <button data-t="protocol">Protocol</button>
+          <button data-t="csv">CSV</button>
+          <button data-t="log">Log</button>
+          <button data-t="json">Config</button>
+        </div>
+        <span class="status" id="runStatus"></span>
+      </div>
+      <div class="panel-body">
+        <div class="tab" id="t-plots"><div class="muted">Run the program to see its plots.</div></div>
+        <div class="tab" id="t-protocol" hidden></div>
+        <div class="tab" id="t-csv" hidden></div>
+        <div class="tab" id="t-log" hidden><pre id="log" class="log"></pre></div>
+        <div class="tab" id="t-json" hidden><pre id="json" class="log"></pre></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="viewer" hidden><img id="viewerImg" alt=""><div id="viewerName"></div></div>
+<div id="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

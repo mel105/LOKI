@@ -1,0 +1,91 @@
+"""
+Output files of a run and safe access to the workspace.
+
+LOKI writes into <workspace>/OUTPUT/{IMG,PROTOCOLS,CSV,LOG}. A run's outputs
+are the files there modified after the run started.
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+from typing import Dict, List
+
+OUTPUT_KINDS = {"IMG": "images", "PROTOCOLS": "protocols", "CSV": "csv", "LOG": "logs"}
+IMAGE_EXT = (".png", ".svg")
+TIME_SLACK_S = 2.0      # file systems with coarse mtime (FAT, network shares)
+MAX_TEXT_BYTES = 4_000_000
+MAX_CSV_ROWS = 2000
+MAX_PREVIEW_LINES = 60
+
+
+def collect(workspace: str, since: float) -> Dict[str, List[dict]]:
+    out: Dict[str, List[dict]] = {v: [] for v in OUTPUT_KINDS.values()}
+    for sub, kind in OUTPUT_KINDS.items():
+        d = os.path.join(workspace, "OUTPUT", sub)
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            p = os.path.join(d, name)
+            if not os.path.isfile(p) or name.startswith(".tmp_"):
+                continue
+            st = os.stat(p)
+            if st.st_mtime + TIME_SLACK_S < since:
+                continue
+            if kind == "images" and not name.lower().endswith(IMAGE_EXT):
+                continue
+            out[kind].append({"name": name, "path": p.replace("\\", "/"), "size": st.st_size})
+    return out
+
+
+def inside(path: str, root: str) -> bool:
+    """True if path lies inside root (after resolving .. and symlinks)."""
+    p = os.path.realpath(path)
+    r = os.path.realpath(root)
+    try:
+        return os.path.commonpath([p, r]) == r
+    except ValueError:      # different drives on Windows
+        return False
+
+
+def read_text(path: str) -> str:
+    with open(path, "rb") as f:
+        data = f.read(MAX_TEXT_BYTES)
+    return data.decode("utf-8", errors="replace")
+
+
+def read_csv(path: str, delimiter: str = ";") -> dict:
+    rows: List[List[str]] = []
+    truncated = False
+    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+        for i, row in enumerate(csv.reader(f, delimiter=delimiter)):
+            if i > MAX_CSV_ROWS:
+                truncated = True
+                break
+            rows.append(row)
+    return {"header": rows[0] if rows else [], "rows": rows[1:], "truncated": truncated}
+
+
+def preview(path: str) -> dict:
+    lines: List[str] = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for i, line in enumerate(f):
+            if i >= MAX_PREVIEW_LINES:
+                break
+            lines.append(line.rstrip("\r\n"))
+    return {"path": path.replace("\\", "/"), "lines": lines, "size": os.path.getsize(path)}
+
+
+def list_dir(path: str) -> dict:
+    dirs, files = [], []
+    for name in sorted(os.listdir(path), key=str.lower):
+        if name.startswith("."):
+            continue
+        p = os.path.join(path, name)
+        if os.path.isdir(p):
+            dirs.append(name)
+        elif os.path.isfile(p):
+            files.append({"name": name, "size": os.path.getsize(p)})
+    parent = os.path.dirname(os.path.abspath(path))
+    return {"path": os.path.abspath(path).replace("\\", "/"),
+            "parent": parent.replace("\\", "/"), "dirs": dirs, "files": files}

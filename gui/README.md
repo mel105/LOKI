@@ -1,0 +1,62 @@
+# LOKI Studio
+
+Local GUI over the LOKI command-line programs. It runs a small HTTP server
+(Python standard library only) and opens a page in the browser. Nothing leaves
+the computer.
+
+```
+gui/
++-- loki_studio.pyw         launcher (python or pythonw)
++-- loki_studio.json        default settings (committed)
++-- loki_studio.local.json  your settings (optional, gitignored)
++-- make_shortcut.py        desktop shortcut (Windows) / .desktop entry (Linux)
++-- studio/                 server, program registry, runner, static page
+|   +-- hints/              option lists and help texts for form fields
++-- tests/                  python -m unittest discover -s gui/tests
+```
+
+## How it works
+
+1. **Home screen**: one tile per LOKI program, grouped by domain.
+2. **Program view**:
+   - *Input*: browse `<workspace>/INPUT`, pick the data file, preview its first lines.
+   - *Settings*: form generated from `config/<program>.json`. Bool = checkbox,
+     number = number field, known choices = drop-down, arrays = comma list,
+     arrays of objects = JSON text. Changed fields are highlighted.
+     *Save as* / *Load* keep named configs in `<workspace>/CONFIG/<program>/`.
+   - *Results*: plots (`OUTPUT/IMG`), protocol (`OUTPUT/PROTOCOLS`), CSV
+     (`OUTPUT/CSV`), live log, and the exact JSON that was run.
+3. **Run** writes the config to `<workspace>/OUTPUT/GUI/runs/<program>_<time>.json`
+   and starts the binary with `LOKI_WORKSPACE=<workspace>`. Results are the
+   output files modified after the run started.
+
+## Settings
+
+Create `gui/loki_studio.local.json` with the keys you need:
+
+```json
+{
+    "build_dir": "build/release",
+    "workspace": "C:/Users/<name>/Documents/LOKI_WS",
+    "extra_path": ["C:/msys64/ucrt64/bin", "C:/Program Files/gnuplot/bin"]
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `loki_root` | parent of `gui/` | Repository root (contains `config/`). |
+| `build_dir` | first of `build/release`, `build/debug`, ... with `apps/` | Where the compiled programs are. Relative to `loki_root`. |
+| `workspace` | `LOKI_WORKSPACE`, else `workspace` of `config/outlier.json` resolved against `loki_root` | Data root with `INPUT/` and `OUTPUT/`. |
+| `extra_path` | `[]` | Directories put in front of `PATH` for the programs (MinGW runtime DLLs, gnuplot). |
+| `server.port` | `8780` | First port tried; the next free one is used if it is taken. |
+
+The *Paths* button on the home screen shows the values in use.
+
+## Start
+
+```
+python gui/loki_studio.pyw          # with console (server log)
+python gui/make_shortcut.py         # desktop shortcut, then double-click it
+```
+
+Requires Python 3.8+. No extra packages.

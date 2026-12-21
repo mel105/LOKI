@@ -1,0 +1,11 @@
+{
+    "server": {
+        "host": "127.0.0.1",
+        "port": 8780,
+        "open_browser": true
+    },
+    "loki_root": "",
+    "build_dir": "",
+    "workspace": "",
+    "extra_path": []
+}
