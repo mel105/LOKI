@@ -7,6 +7,7 @@
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 
+#include <cmath>
 #include <memory>
 #include <sstream>
 
@@ -143,6 +144,26 @@ Homogenizer::Result Homogenizer::process(const TimeSeries& input) const
         }
         return deseasonalizer.deseasonalize(working);
     }();
+
+    // Change point detection cannot handle NaN: a single NaN spoils every
+    // segment mean. Fail here with a clear message instead.
+    {
+        std::size_t nanCount = 0;
+        std::size_t firstNan = 0;
+        for (std::size_t i = 0; i < deseasResult.residuals.size(); ++i) {
+            if (std::isnan(deseasResult.residuals[i])) {
+                if (nanCount == 0) firstNan = i;
+                ++nanCount;
+            }
+        }
+        if (nanCount > 0) {
+            throw DataException(
+                "Homogenizer: deseasonalization produced " + std::to_string(nanCount) +
+                " NaN residual(s), first at " + working[firstNan].time.utcString() +
+                ". Check the deseasonalization settings (e.g. median_year_min_years "
+                "versus series length).");
+        }
+    }
 
     // Store seasonal for plotting -- do not recompute in main.
     result.seasonal = deseasResult.seasonal;
