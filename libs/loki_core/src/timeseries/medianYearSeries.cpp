@@ -19,7 +19,10 @@ namespace loki {
 
 namespace {
 
-constexpr int    DAYS_PER_PROFILE    = 366;
+// Profile follows the non-leap calendar; Feb 29 shares the Feb 28 slot so
+// that every calendar date maps to the same slot in all years.
+constexpr int    DAYS_PER_PROFILE    = 365;
+constexpr int    FEB_28_DOY          = 59;
 constexpr double SLOT_TOLERANCE_DAYS = 1.0e-8;
 
 } // anonymous namespace
@@ -151,6 +154,8 @@ void MedianYearSeries::computeProfile(const TimeSeries& series)
     m_profile.resize(totalSlots);
     std::size_t thinSlots = 0;
 
+    std::vector<bool> valid(totalSlots, false);
+
     for (std::size_t s = 0; s < totalSlots; ++s) {
         auto& bucket = buckets[s];
         if (static_cast<int>(bucket.size()) < m_cfg.minYears) {
@@ -158,6 +163,7 @@ void MedianYearSeries::computeProfile(const TimeSeries& series)
             ++thinSlots;
             continue;
         }
+        valid[s] = true;
         const std::size_t mid = bucket.size() / 2;
         std::nth_element(bucket.begin(),
                          bucket.begin() + static_cast<std::ptrdiff_t>(mid),
@@ -173,10 +179,13 @@ void MedianYearSeries::computeProfile(const TimeSeries& series)
     }
 
     if (thinSlots > 0) {
+        const bool filled = fillThinSlots(valid);
         std::ostringstream oss;
         oss << "MedianYearSeries: " << thinSlots << " slot(s) out of "
             << totalSlots << " have fewer than " << m_cfg.minYears
-            << " valid value(s) and will return NaN.";
+            << " valid value(s) and "
+            << (filled ? "were interpolated from neighbouring slots."
+                       : "will return NaN (no valid slot to interpolate from).");
         LOKI_WARNING(oss.str());
     }
 
@@ -184,6 +193,37 @@ void MedianYearSeries::computeProfile(const TimeSeries& series)
               std::to_string(totalSlots) +
               ", slotsPerDay=" + std::to_string(m_slotsPerDay) +
               ", stepDays=" + std::to_string(m_stepDays) + ".");
+}
+
+// -----------------------------------------------------------------------------
+
+bool MedianYearSeries::fillThinSlots(const std::vector<bool>& valid)
+{
+    const std::size_t total = m_profile.size();
+
+    std::vector<std::size_t> validIdx;
+    for (std::size_t s = 0; s < total; ++s) {
+        if (valid[s]) validIdx.push_back(s);
+    }
+    if (validIdx.empty()) {
+        return false;
+    }
+
+    // Walk each gap between consecutive valid slots (circularly, so the gap
+    // across the year boundary is bridged too) and interpolate linearly.
+    for (std::size_t k = 0; k < validIdx.size(); ++k) {
+        const std::size_t a = validIdx[k];
+        const std::size_t b = validIdx[(k + 1) % validIdx.size()];
+        const std::size_t gap = (b + total - a) % total;  // 0 when only one valid slot
+        const std::size_t span = (gap == 0) ? total : gap;
+        const double va = m_profile[a];
+        const double vb = m_profile[b];
+        for (std::size_t j = 1; j < span; ++j) {
+            const double w = static_cast<double>(j) / static_cast<double>(span);
+            m_profile[(a + j) % total] = va + w * (vb - va);
+        }
+    }
+    return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -197,10 +237,9 @@ std::size_t MedianYearSeries::slotIndex(const TimeStamp& ts) const noexcept
         0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334
     };
 
-    const int  year     = ts.year();
-    const bool isLeap   = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-    const int  leapCorr = (isLeap && month >= 3) ? 1 : 0;
-    const int  doy      = MONTH_START[month] + day + leapCorr;
+    // Non-leap day-of-year; Feb 29 is merged into Feb 28.
+    const int doy = (month == 2 && day == 29) ? FEB_28_DOY
+                                              : MONTH_START[month] + day;
 
     const double fracDay  = ts.mjd() - std::floor(ts.mjd());
     const int    slotOfDay =

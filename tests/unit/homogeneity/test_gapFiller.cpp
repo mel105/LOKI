@@ -463,17 +463,13 @@ TEST_CASE("GapFiller::fill MEDIAN_YEAR: single NaN filled from profile", "[gapfi
 
 TEST_CASE("GapFiller::fill MEDIAN_YEAR: profile NaN slot left unfilled", "[gapfiller]")
 {
-    // Build a series where Jan 1 is always NaN -> profile slot 0 = NaN.
-    TimeSeries profileSource;
-    for (int y = 2000; y < 2006; ++y) {
-        TimeStamp jan1(y, 1, 1);
-        const double endMjd = TimeStamp(y + 1, 1, 1).mjd();
-        double mjd = jan1.mjd() + 1.0; // skip Jan 1
-        while (mjd < endMjd) {
-            profileSource.append(TimeStamp::fromMjd(mjd), 3.0);
-            mjd += 1.0;
-        }
-    }
+    // Profile lookup that returns NaN for Jan 1 (e.g. a profile slot that
+    // could not be computed). GapFiller must leave such a gap unfilled.
+    const auto profile = [](const TimeStamp& t) {
+        return (t.month() == 1 && t.day() == 1)
+               ? std::numeric_limits<double>::quiet_NaN()
+               : 3.0;
+    };
 
     // Series to fill: has a NaN on Jan 1 2003.
     TimeSeries ts;
@@ -490,19 +486,13 @@ TEST_CASE("GapFiller::fill MEDIAN_YEAR: profile NaN slot left unfilled", "[gapfi
         }
     }
 
-    MedianYearSeries::Config mCfg;
-    mCfg.minYears = 5;
-    MedianYearSeries mys{profileSource, mCfg};
-
     GapFiller::Config cfg;
     cfg.strategy = GapFiller::Strategy::MEDIAN_YEAR;
     GapFiller gf{cfg};
 
     // Should not throw; the NaN slot is left as NaN with a warning.
     TimeSeries result;
-    REQUIRE_NOTHROW(result = gf.fill(ts, [&mys](const TimeStamp& t) {
-        return mys.valueAt(t);
-    }));
+    REQUIRE_NOTHROW(result = gf.fill(ts, profile));
 
     // The Jan 1 2003 slot should still be NaN.
     for (std::size_t i = 0; i < result.size(); ++i) {
