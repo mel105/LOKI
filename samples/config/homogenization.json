@@ -1,0 +1,107 @@
+{
+    "workspace": "../samples",
+    "input": {
+        "file": "clim_daily.txt",
+        "time_format": "utc",
+        "time_columns": [
+            0,
+            1
+        ],
+        "delimiter": " ",
+        "comment_char": "%",
+        "columns": [
+            3
+        ],
+        "merge_strategy": "separate"
+    },
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "time_format": "utc",
+        "enabled": {
+            "time_series": true,
+            "comparison": false,
+            "histogram": true,
+            "acf": true,
+            "qq_plot": true,
+            "boxplot": true,
+            "original_series": true,
+            "seasonal_overlay": true,
+            "deseasonalized": true,
+            "change_points": true,
+            "adjusted_series": true,
+            "homog_comparison": true,
+            "shift_magnitudes": true,
+            "correction_curve": true,
+            "outlier_overlay": true,
+            "residuals_with_bounds": true
+        }
+    },
+    "stats": {
+        "enabled": true,
+        "nan_policy": "skip",
+        "hurst": false
+    },
+    "homogeneity": {
+        "apply_gap_filling": true,
+        "gap_filling": {
+            "strategy": "linear",
+            "max_fill_length": 0,
+            "gap_threshold_factor": 1.5,
+            "min_series_years": 10
+        },
+        "pre_outlier": {
+            "enabled": true,
+            "method": "mad_bounds",
+            "mad_multiplier": 5.0,
+            "iqr_multiplier": 1.5,
+            "zscore_threshold": 3.0,
+            "replacement_strategy": "linear",
+            "max_fill_length": 0
+        },
+        "deseasonalization": {
+            "strategy": "median_year",
+            "ma_window_size": 365,
+            "median_year_min_years": 5
+        },
+        "post_outlier": {
+            "enabled": true,
+            "method": "mad",
+            "mad_multiplier": 3.0,
+            "iqr_multiplier": 1.5,
+            "zscore_threshold": 3.0,
+            "replacement_strategy": "linear",
+            "max_fill_length": 0
+        },
+        "detection": {
+            "method": "yao_davis",
+            "min_segment_points": 365,
+            "min_segment_duration": "365d",
+            "min_segment_seconds": 0.0,
+            "significance_level": 0.005,
+            "acf_dependence_limit": 0.2,
+            "snht": {
+                "n_permutations": 999,
+                "seed": 42
+            },
+            "pelt": {
+                "penalty_type": "mbic",
+                "fixed_penalty": 0.0,
+                "min_segment_length": 3652
+            },
+            "bocpd": {
+                "hazard_lambda": 4383.0,
+                "prior_mean": 0.0,
+                "prior_var": 0.01,
+                "prior_alpha": 2.0,
+                "prior_beta": 0.002,
+                "threshold": 0.3,
+                "min_segment_length": 365
+            }
+        },
+        "apply_adjustment": true,
+        "adjustment_reference": "last"
+    }
+}

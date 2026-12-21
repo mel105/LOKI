@@ -77,3 +77,9 @@ add_subdirectory(unit/clustering)
 add_subdirectory(unit/qc)
 add_subdirectory(unit/kriging)
 add_subdirectory(unit/gnss)
+
+# =============================================================================
+# End-to-end tests -- every program on the sample data in samples/
+# =============================================================================
+
+add_subdirectory(e2e)
