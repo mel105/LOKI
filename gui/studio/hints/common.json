@@ -8,10 +8,10 @@
         "options": ["gpst_seconds", "gpst_week_sow", "utc", "mjd", "unix", "index"],
         "help": "Time encoding of the time column(s)."
     },
-    "input.time_columns": {"help": "0-based field indices that form the time token, e.g. 0, 1 for date + time."},
+    "input.time_columns": {"help": "0-based field indices that form the time token: 0, 1 when date and time are separated by the delimiter; 0 when they are separated by a tab and the delimiter is a space."},
     "input.delimiter": {"options": [" ", ";", ",", "\t"], "help": "Field separator."},
     "input.comment_char": {"help": "Lines starting with this character are skipped."},
-    "input.columns": {"help": "1-based indices of value columns, counted after the time field(s)."},
+    "input.columns": {"help": "1-based field numbers of the value columns, time fields included in the count (date time value -> 3). A time field number loads all columns."},
     "input.merge_strategy": {
         "options": ["separate", "merge"],
         "help": "separate = each file is its own series, merge = files concatenated and sorted."

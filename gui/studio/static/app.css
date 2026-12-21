@@ -70,6 +70,7 @@ select, input[type=text], input[type=number], textarea { border: 1px solid var(-
 .list .item { padding: 3px 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
 .list .item:hover { background: var(--accent-soft); }
 .list .item.sel { background: var(--accent); color: var(--accent-ink); }
+.list .item.dir { justify-content: flex-start; }
 .list .item.dir::before { content: "\25B8  "; color: var(--muted); }
 .list .item .sz { color: var(--muted); font-size: 11px; }
 .list .item.sel .sz { color: var(--accent-ink); }
