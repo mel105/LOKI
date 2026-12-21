@@ -76,6 +76,17 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(s.env()[st.WORKSPACE_ENV_VAR], s.workspace)
 
 
+    def test_missing_gnuplot_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.environ.get("PATH", "")
+            os.environ["PATH"] = tmp
+            try:
+                s = make_settings(tmp)
+            finally:
+                os.environ["PATH"] = old
+            self.assertTrue(any("gnuplot" in p for p in s.problems))
+
+
 class ResultsTest(unittest.TestCase):
     def test_inside(self):
         with tempfile.TemporaryDirectory() as tmp:
