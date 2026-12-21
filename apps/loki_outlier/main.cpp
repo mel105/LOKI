@@ -280,6 +280,7 @@ static void writeCsv(const std::filesystem::path&                       csvDir,
     if (!m.componentName.empty()) { if (!base.empty()) base += "_"; base += m.componentName; }
     if (base.empty()) base = "series";
 
+    std::filesystem::create_directories(csvDir);
     const std::filesystem::path outPath = csvDir / (base + "_outlier.csv");
     std::ofstream csv(outPath);
     if (!csv.is_open()) { LOKI_WARNING("writeCsv: cannot open: " + outPath.string()); return; }
@@ -320,6 +321,7 @@ static void writeCsvHatMatrix(const std::filesystem::path&              csvDir,
     if (!m.componentName.empty()) { if (!base.empty()) base += "_"; base += m.componentName; }
     if (base.empty()) base = "series";
 
+    std::filesystem::create_directories(csvDir);
     const std::filesystem::path outPath = csvDir / (base + "_hat_matrix.csv");
     std::ofstream csv(outPath);
     if (!csv.is_open()) { LOKI_WARNING("writeCsvHatMatrix: cannot open: " + outPath.string()); return; }

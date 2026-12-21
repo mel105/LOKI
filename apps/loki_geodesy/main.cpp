@@ -156,7 +156,8 @@ int main(int argc, char* argv[])
     // Blue ellipse   = analytical cov (Jacobian propagation)
     // Green ellipse  = empirical cov (computed from MC samples)
     // Red dashed     = Helmert curve (analytical)
-    if (gcfg.task == loki::geodesy::GeodesyTask::MONTE_CARLO) {
+    if (cfg.plots.geodCovariancePanel
+        && gcfg.task == loki::geodesy::GeodesyTask::MONTE_CARLO) {
         for (std::size_t i = 0; i < result.transforms.size(); ++i) {
             const auto& tr = result.transforms[i];
             if (tr.mcSamples.cols() < 2) continue;
@@ -182,7 +183,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    if (result.hasLines)
+    if (cfg.plots.geodDistanceBar && result.hasLines)
         plotter.plotDistances(result.lines);
 
     LOKI_INFO("loki_geodesy finished successfully.");

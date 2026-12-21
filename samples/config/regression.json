@@ -1,0 +1,75 @@
+{
+    "workspace": "../samples",
+    "input": {
+        "file": "clim_daily.txt",
+        "time_format": "utc",
+        "time_columns": [
+            0,
+            1
+        ],
+        "delimiter": " ",
+        "comment_char": "%",
+        "columns": [
+            3
+        ],
+        "merge_strategy": "separate"
+    },
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "time_format": "utc",
+        "enabled": {
+            "time_series": true,
+            "histogram": true,
+            "acf": true,
+            "qq_plot": true,
+            "boxplot": true,
+            "regression_overlay": true,
+            "regression_residuals": true,
+            "regression_qq_bands": true,
+            "regression_cdf_plot": true,
+            "regression_residual_acf": true,
+            "regression_residual_hist": true,
+            "regression_influence": true,
+            "regression_leverage": true
+        }
+    },
+    "stats": {
+        "enabled": true,
+        "nan_policy": "skip",
+        "hurst": false
+    },
+    "regression": {
+        "gap_filling": {
+            "strategy": "linear",
+            "max_fill_length": 0
+        },
+        "method": "harmonic",
+        "polynomial_degree": 3,
+        "harmonic_terms": 2,
+        "period": 365.25,
+        "robust": true,
+        "robust_iterations": 10,
+        "robust_weight_fn": "bisquare",
+        "compute_prediction": true,
+        "prediction_horizon": 365.25,
+        "confidence_level": 0.95,
+        "significance_level": 0.05,
+        "cv_folds": 10,
+        "nonlinear": {
+            "model": "logistic",
+            "initial_params": [
+                80.0,
+                0.1,
+                50.0
+            ],
+            "max_iterations": 300,
+            "grad_tol": 1e-08,
+            "step_tol": 1e-08,
+            "lambda_init": 0.01,
+            "lambda_factor": 10.0
+        }
+    }
+}

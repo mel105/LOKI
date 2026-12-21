@@ -624,6 +624,17 @@ PlotConfig ConfigLoader::_parsePlots(const nlohmann::json& j)
     if (j.contains("kalman_forecast"))     cfg.kalmanForecast     = j["kalman_forecast"].get<bool>();
     if (j.contains("kalman_diagnostics"))  cfg.kalmanDiagnostics  = j["kalman_diagnostics"].get<bool>();
 
+    // SSA flags at top level of "plots" block (used by ssa.json); the same
+    // keys inside "enabled" are read above for backward compatibility.
+    if (j.contains("ssa_scree"))          cfg.ssaScree          = j["ssa_scree"].get<bool>();
+    if (j.contains("ssa_wcorr"))          cfg.ssaWCorr          = j["ssa_wcorr"].get<bool>();
+    if (j.contains("ssa_components"))     cfg.ssaComponents     = j["ssa_components"].get<bool>();
+    if (j.contains("ssa_reconstruction")) cfg.ssaReconstruction = j["ssa_reconstruction"].get<bool>();
+
+    // Geodesy flags at top level of "plots" block
+    if (j.contains("geod_covariance_panel")) cfg.geodCovariancePanel = j["geod_covariance_panel"].get<bool>();
+    if (j.contains("geod_distance_bar"))     cfg.geodDistanceBar     = j["geod_distance_bar"].get<bool>();
+
     // QC flags at top level of "plots" block
     if (j.contains("qc_coverage"))  cfg.qcCoverage  = j["qc_coverage"].get<bool>();
     if (j.contains("qc_histogram")) cfg.qcHistogram = j["qc_histogram"].get<bool>();

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Generate the synthetic sample data in samples/INPUT/.
+
+All series are synthetic (fixed random seed), so the output is reproducible
+and contains no real measurements. Run from anywhere:
+
+    python3 tools/samples/make_samples.py
+
+Only the Python standard library is used.
+"""
+
+import datetime as dt
+import math
+import pathlib
+import random
+
+SEED = 20261221
+OUT_DIR = pathlib.Path(__file__).resolve().parents[2] / "samples" / "INPUT"
+
+GPS_EPOCH_UNIX = 315964800   # 1980-01-06 00:00:00 UTC
+GPS_UTC_LEAP_S = 18          # GPS - UTC since 2017
+
+# WGS84 ellipsoid
+WGS84_A = 6378137.0
+WGS84_F = 1.0 / 298.257223563
+
+
+def gpst_seconds(t_utc: dt.datetime) -> float:
+    """GPS total seconds for a UTC time after 2017."""
+    unix = t_utc.replace(tzinfo=dt.timezone.utc).timestamp()
+    return unix - GPS_EPOCH_UNIX + GPS_UTC_LEAP_S
+
+
+def geod2ecef(lat_deg: float, lon_deg: float, h: float):
+    lat, lon = math.radians(lat_deg), math.radians(lon_deg)
+    e2 = WGS84_F * (2.0 - WGS84_F)
+    n = WGS84_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
+    return ((n + h) * math.cos(lat) * math.cos(lon),
+            (n + h) * math.cos(lat) * math.sin(lon),
+            (n * (1.0 - e2) + h) * math.sin(lat))
+
+
+def write(name: str, header: list, rows: list) -> None:
+    path = OUT_DIR / name
+    with path.open("w", newline="\n") as f:
+        for line in header:
+            f.write(line + "\n")
+        for line in rows:
+            f.write(line + "\n")
+    print(f"{path.relative_to(OUT_DIR.parents[1])}: {len(rows)} rows")
+
+
+def clim_daily(rng: random.Random) -> None:
+    """Daily temperature-like series 2000-2014 with one shift and outliers."""
+    start, end = dt.date(2000, 1, 1), dt.date(2014, 12, 31)
+    shift_date = dt.date(2008, 7, 1)
+    outliers = {dt.date(2003, 2, 11): 12.0, dt.date(2006, 8, 3): -11.0,
+                dt.date(2010, 5, 20): 13.0, dt.date(2012, 11, 7): -12.0}
+    rows, ar, d = [], 0.0, start
+    while d <= end:
+        doy = d.timetuple().tm_yday
+        years = (d - start).days / 365.25
+        ar = 0.6 * ar + rng.gauss(0.0, 1.5)
+        v = 9.0 + 0.03 * years + 9.0 * math.sin(2.0 * math.pi * (doy - 110) / 365.25) + ar
+        if d >= shift_date:
+            v += 1.5
+        v += outliers.get(d, 0.0)
+        rows.append(f"{d.isoformat()} 00:00:00 {v:.3f}")
+        d += dt.timedelta(days=1)
+    write("clim_daily.txt", [
+        "% LOKI sample data -- synthetic daily series (not real measurements)",
+        "% Columns: DATE TIME VALUE",
+        "% Model: 9 + 0.03/yr trend + 9*sin(annual) + AR(1) phi=0.6 sd=1.5",
+        "% Shift: +1.5 from 2008-07-01 | Outliers: 2003-02-11, 2006-08-03, 2010-05-20, 2012-11-07",
+    ], rows)
+
+
+def speed_profile(t: float) -> float:
+    """Train speed [m/s]: stop, accelerate, cruise, brake, stop (900 s)."""
+    v_max = 25.0
+    if t < 60.0:
+        return 0.0
+    if t < 240.0:
+        return v_max * 0.5 * (1.0 - math.cos(math.pi * (t - 60.0) / 180.0))
+    if t < 600.0:
+        return v_max
+    if t < 780.0:
+        return v_max * 0.5 * (1.0 + math.cos(math.pi * (t - 600.0) / 180.0))
+    return 0.0
+
+
+def sensor_1hz(rng: random.Random) -> None:
+    """1 Hz speed sensors (wheel + radar) with one wheel-slip spike."""
+    t0 = dt.datetime(2024, 3, 15, 8, 0, 0)
+    rows = []
+    for i in range(900):
+        v = speed_profile(float(i))
+        wheel = v + rng.gauss(0.0, 0.05)
+        if 400 <= i < 405:
+            wheel += 4.0
+        radar = v + 0.1 + rng.gauss(0.0, 0.1)
+        g = gpst_seconds(t0 + dt.timedelta(seconds=i))
+        rows.append(f"{g:.0f};{wheel:.4f};{radar:.4f}")
+    write("sensor_1hz.txt", [
+        "% LOKI sample data -- synthetic train speed sensors (not real measurements)",
+        "% Columns: GPST[s];WHEEL_SPEED[m/s];RADAR_SPEED[m/s]",
+        "% Rate: 1 Hz | Duration: 900 s | Wheel slip spike at t=400-404 s",
+    ], rows)
+
+
+def train_multivariate(rng: random.Random) -> None:
+    """ECEF track (GPST) and speed sensors (UTC) of the same synthetic train."""
+    t0 = dt.datetime(2024, 3, 15, 8, 0, 0)
+    lat0, lon0, h0 = 49.0, 16.0, 250.0
+    heading = math.radians(60.0)
+    m_per_deg_lat = 111132.0
+    m_per_deg_lon = 111320.0 * math.cos(math.radians(lat0))
+    xyz_rows, spd_rows, s = [], [], 0.0
+    for i in range(900):
+        v = speed_profile(float(i))
+        s += v
+        lat = lat0 + s * math.cos(heading) / m_per_deg_lat
+        lon = lon0 + s * math.sin(heading) / m_per_deg_lon
+        x, y, z = geod2ecef(lat, lon, h0)
+        x += rng.gauss(0.0, 0.02)
+        y += rng.gauss(0.0, 0.02)
+        z += rng.gauss(0.0, 0.02)
+        t = t0 + dt.timedelta(seconds=i)
+        xyz_rows.append(f"{gpst_seconds(t):.3f} {x:.4f} {y:.4f} {z:.4f}")
+        spd_rows.append(f"{t:%Y-%m-%d %H:%M:%S} {v + rng.gauss(0.0, 0.05):.4f} "
+                        f"{v + 0.1 + rng.gauss(0.0, 0.1):.4f} {v + rng.gauss(0.0, 0.03):.4f}")
+    write("train_xyz.txt", [
+        "% LOKI sample data -- synthetic train ECEF coordinates (not real measurements)",
+        "% Columns: GPST[s] X[m] Y[m] Z[m]",
+        "% Rate: 1 Hz | Start: lat=49.0 lon=16.0 h=250 m, heading 60 deg",
+    ], xyz_rows)
+    write("train_speed.txt", [
+        "% LOKI sample data -- synthetic train speed sensors (not real measurements)",
+        "% Columns: DATE TIME WHEEL_SPEED[m/s] RADAR_SPEED[m/s] GNSS_SPEED[m/s]",
+        "% Rate: 1 Hz | Time: UTC (same epochs as train_xyz.txt)",
+    ], spd_rows)
+
+
+def spatial_points(rng: random.Random) -> None:
+    """Scattered 2-D points in a 10 x 10 km field with two smooth variables."""
+    rows = []
+    for _ in range(80):
+        x, y = rng.uniform(0.0, 10000.0), rng.uniform(0.0, 10000.0)
+        thk = 30.0 + 5.0 * math.sin(x / 3000.0) * math.cos(y / 4000.0) + 0.0005 * x + rng.gauss(0.0, 0.3)
+        por = 14.7 + 1.2 * math.cos(x / 2500.0) + 0.0001 * y + rng.gauss(0.0, 0.1)
+        rows.append(f"{x:.1f} {y:.1f} {thk:.4f} {por:.4f}")
+    # One point without the first variable to exercise no-data handling.
+    rows.append("5000.0 5000.0 -999.9999 14.9000")
+    write("spatial_points.dat", [
+        "# LOKI sample data -- synthetic scattered field (not real measurements)",
+        "# Columns: X[m] Y[m] THK[m] POR[%]",
+        "# No-data value: -999.9999",
+    ], rows)
+
+
+def geodesy_points(rng: random.Random) -> None:
+    """ECEF points with positive-definite covariances (upper triangle, mm^2)."""
+    sites = [(48.0, 17.0, 150.0), (50.0, 14.5, 300.0), (49.2, 16.6, 240.0),
+             (48.7, 21.2, 210.0), (48.2, 16.4, 180.0), (49.2, 18.7, 350.0),
+             (48.3, 18.1, 160.0), (47.5, 19.0, 120.0)]
+    rows = []
+    for lat, lon, h in sites:
+        x, y, z = geod2ecef(lat, lon, h)
+        sx, sy, sz = (rng.uniform(25.0, 35.0) for _ in range(3))
+        c01, c02, c12 = 0.05 * sx * sy, 0.08 * sx * sz, 0.04 * sy * sz
+        rows.append(f"{x:.4f};{y:.4f};{z:.4f};{sx*sx:.0f};{c01:.0f};{c02:.0f};"
+                    f"{sy*sy:.0f};{c12:.0f};{sz*sz:.0f}")
+    write("ecef_points.csv", [
+        "# LOKI sample data -- synthetic ECEF points with covariance (not real stations)",
+        "# X[m];Y[m];Z[m];C00;C01;C02;C11;C12;C22",
+    ], rows)
+
+
+def main() -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(SEED)
+    clim_daily(rng)
+    sensor_1hz(rng)
+    train_multivariate(rng)
+    spatial_points(rng)
+    geodesy_points(rng)
+
+
+if __name__ == "__main__":
+    main()

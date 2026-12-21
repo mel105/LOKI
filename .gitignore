@@ -1,5 +1,6 @@
 # ── Build artefacts ───────────────────────────────────────────────────────────
 build/
+build-*/
 out/
 
 # Demo output directories -- do not commit
@@ -25,6 +26,11 @@ data/
 *.eps
 *.png
 *.pdf
+
+# Synthetic sample data (tools/samples/make_samples.py) IS committed.
+!samples/INPUT/
+!samples/INPUT/*
+samples/OUTPUT/
 
 # ── IDE / editor ──────────────────────────────────────────────────────────────
 .vscode/

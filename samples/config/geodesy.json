@@ -1,0 +1,32 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "geod_covariance_panel": true,
+        "geod_distance_bar": true
+    },
+    "geodesy": {
+        "task": "distance",
+        "output_system": "sphere",
+        "ellipsoid": "WGS84",
+        "ref_body": "ellipsoid",
+        "distance_method": "vincenty",
+        "mc_samples": 2000,
+        "mc_tolerance": 0.15,
+        "confidence_level": 0.95,
+        "enu_origin": {
+            "lat": 49.0,
+            "lon": 16.0,
+            "h": 250.0
+        },
+        "input": {
+            "file": "ecef_points.csv",
+            "delimiter": ";",
+            "coord_system": "ecef",
+            "state_size": 3
+        }
+    }
+}

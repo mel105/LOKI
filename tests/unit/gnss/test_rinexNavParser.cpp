@@ -55,7 +55,9 @@ constexpr double I0 = 0.96, CRC = 210.75, OMEGA = 0.75, OMEGA_DOT = -8.0e-09;
 constexpr double IDOT = 1.0e-10, WEEK = 2305.0;
 constexpr double URA = 2.0, HEALTH = 0.0, TGD = -1.1641532183e-08, IODC = 45.0;
 
-std::string writeNavFile(int health)
+// tag: unique per test case -- CTest runs test cases in parallel, and a
+// shared file name lets one case read the file while another rewrites it.
+std::string writeNavFile(int health, const std::string& tag)
 {
     std::vector<std::string> lines;
     lines.push_back(headerLine("     3.04           N: GNSS NAV DATA    M: MIXED", "RINEX VERSION / TYPE"));
@@ -72,7 +74,7 @@ std::string writeNavFile(int health)
     lines.push_back(orbitLine({TOE - 30.0, 4.0, 0.0, 0.0}));
 
     const auto path = std::filesystem::temp_directory_path()
-                    / ("loki_test_nav_" + std::to_string(health) + ".rnx");
+                    / ("loki_test_nav_" + tag + ".rnx");
     std::ofstream ofs(path);
     for (const auto& l : lines) {
         ofs << l << "\n";
@@ -84,7 +86,7 @@ std::string writeNavFile(int health)
 
 TEST_CASE("RinexNavParser: RINEX 3 GPS record fields", "[gnss][rinex][nav]")
 {
-    const auto nav = RinexNavParser{}.parse(writeNavFile(0));
+    const auto nav = RinexNavParser{}.parse(writeNavFile(0, "fields"));
     REQUIRE(nav.rinexVersion == "3.04");
     REQUIRE(nav.gpsEph.size() == 1);
 
@@ -111,7 +113,7 @@ TEST_CASE("RinexNavParser: RINEX 3 GPS record fields", "[gnss][rinex][nav]")
 TEST_CASE("RinexNavParser: toc and toe in GPS time", "[gnss][rinex][nav]")
 {
     // 2024-03-15 00:00:00 GPS time = Friday of GPS week 2305 -> sow 5 * 86400.
-    const auto nav = RinexNavParser{}.parse(writeNavFile(0));
+    const auto nav = RinexNavParser{}.parse(writeNavFile(0, "time"));
     const auto& e = nav.gpsEph.front();
     REQUIRE(e.toc.week == 2305);
     REQUIRE_THAT(e.toc.sow, WithinAbs(432000.0, 1.0e-6));
@@ -121,7 +123,7 @@ TEST_CASE("RinexNavParser: toc and toe in GPS time", "[gnss][rinex][nav]")
 
 TEST_CASE("RinexNavParser: Klobuchar coefficients from the header", "[gnss][rinex][nav]")
 {
-    const auto nav = RinexNavParser{}.parse(writeNavFile(0));
+    const auto nav = RinexNavParser{}.parse(writeNavFile(0, "klobuchar"));
     REQUIRE_THAT(nav.ionoAlpha[0], WithinRel(1.1176e-08, 1.0e-9));
     REQUIRE_THAT(nav.ionoAlpha[3], WithinRel(-5.9605e-08, 1.0e-9));
     REQUIRE_THAT(nav.ionoBeta[0],  WithinRel(9.0112e+04, 1.0e-9));
@@ -130,7 +132,7 @@ TEST_CASE("RinexNavParser: Klobuchar coefficients from the header", "[gnss][rine
 
 TEST_CASE("RinexNavParser: skipUnhealthy drops unhealthy satellites", "[gnss][rinex][nav]")
 {
-    const auto path = writeNavFile(1);
+    const auto path = writeNavFile(1, "unhealthy");
     REQUIRE(RinexNavParser{}.parse(path).gpsEph.size() == 1);
     REQUIRE(RinexNavParser{RinexNavParser::Config{true}}.parse(path).gpsEph.empty());
 }
