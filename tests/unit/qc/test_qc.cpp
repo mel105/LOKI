@@ -51,6 +51,10 @@ AppConfig qcConfig(const std::string& tag)
     // Outliers are searched in residuals from a centred MA; the first and
     // last maWindowSize/2 epochs are not checked, so keep the window short.
     cfg.qc.maWindowSize = 25;
+    // No plots: gnuplot may be missing on the test machine (SIGPIPE).
+    cfg.plots.qcCoverage  = false;
+    cfg.plots.qcHistogram = false;
+    cfg.plots.qcAcf       = false;
     cfg.workspace    = root;
     cfg.protocolsDir = root / "PROTOCOLS";
     cfg.csvDir       = root / "CSV";
