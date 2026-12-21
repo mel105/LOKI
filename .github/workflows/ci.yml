@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -17,8 +22,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install -y ninja-build zlib1g-dev
+      - name: Cache third-party sources
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLOKI_BUILD_TESTS=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLOKI_BUILD_TESTS=ON -DFETCHCONTENT_BASE_DIR=deps
       - name: Build
         run: cmake --build build --parallel
       - name: Test
@@ -46,8 +56,13 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-zlib
+      - name: Cache third-party sources
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLOKI_BUILD_TESTS=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLOKI_BUILD_TESTS=ON -DFETCHCONTENT_BASE_DIR=deps
       - name: Build
         run: cmake --build build --parallel
       - name: Test
