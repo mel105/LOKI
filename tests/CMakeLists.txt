@@ -43,6 +43,7 @@ macro(loki_add_test_exe)
     target_include_directories(${ARG_NAME}
         PRIVATE
             ${CMAKE_SOURCE_DIR}/libs/loki_core/include
+            ${CMAKE_SOURCE_DIR}/tests/common
     )
 
     catch_discover_tests(${ARG_NAME}
@@ -57,7 +58,13 @@ endmacro()
 add_subdirectory(unit/core)
 add_subdirectory(unit/timeseries)
 add_subdirectory(unit/stats)
+add_subdirectory(unit/math)
 add_subdirectory(unit/outlier)
 add_subdirectory(unit/homogeneity)
 add_subdirectory(unit/filter)
 add_subdirectory(unit/regression)
+add_subdirectory(unit/stationarity)
+add_subdirectory(unit/arima)
+add_subdirectory(unit/spectral)
+add_subdirectory(unit/kalman)
+add_subdirectory(unit/geodesy)
