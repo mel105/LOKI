@@ -84,6 +84,27 @@ MahalanobisResult Mahalanobis::compute(const MultivariateSeries& data) const
             if (diff < 1.0e-8) break;
         }
 
+        // Consistency correction (Rousseeuw & Van Driessen 1999): the
+        // covariance of the h most central points underestimates the
+        // population covariance, which inflates all distances and flags too
+        // many outliers. Rescale S so that the median squared distance
+        // equals the chi^2(p) median.
+        {
+            const Eigen::MatrixXd Sinv = _pseudoinverse(S);
+            std::vector<double> d2raw(static_cast<std::size_t>(n));
+            for (int i = 0; i < n; ++i) {
+                const Eigen::VectorXd d = data.data().row(i).transpose() - mu;
+                d2raw[static_cast<std::size_t>(i)] = d.dot(Sinv * d);
+            }
+            const auto mid = d2raw.begin() + static_cast<std::ptrdiff_t>(n / 2);
+            std::nth_element(d2raw.begin(), mid, d2raw.end());
+            constexpr double MEDIAN_ALPHA = 0.5;
+            const double chi2Median = _chi2Critical(p, MEDIAN_ALPHA);
+            if (*mid > 0.0 && chi2Median > 0.0) {
+                S *= *mid / chi2Median;
+            }
+        }
+
         LOKI_INFO("Mahalanobis: robust MCD estimate computed (h="
                   + std::to_string(h) + ").");
     } else {

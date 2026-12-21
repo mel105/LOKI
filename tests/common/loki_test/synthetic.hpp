@@ -41,6 +41,22 @@ inline std::vector<double> whiteNoise(std::size_t n, double sigma,
 }
 
 /**
+ * @brief Uniform samples on the open interval (0, 1).
+ */
+inline std::vector<double> uniform01(std::size_t n, std::uint32_t seed = DEFAULT_SEED)
+{
+    std::mt19937 gen(seed);
+    std::uniform_real_distribution<double> dist(0.0, 1.0);
+    std::vector<double> out(n);
+    for (auto& v : out) {
+        do {
+            v = dist(gen);
+        } while (v <= 0.0);
+    }
+    return out;
+}
+
+/**
  * @brief AR(1) process x[t] = phi * x[t-1] + e[t], e ~ N(0, sigma^2).
  *
  * A burn-in of 200 samples is discarded so that the returned sequence

@@ -205,8 +205,11 @@ double NiellMappingFunction::wet(double lat_rad, double el_rad)
 
 double IwvConverter::conversionFactor(double T_mean_K)
 {
-    // pi = 10^6 / (rho_w * R_v * (k3/T_m + k2'))
-    const double denom = RHO_W * R_V * (K3 / T_mean_K + K2_PRIME);
+    // pi = 10^6 / (rho_w * R_v * (k3/T_m + k2'))  (Bevis et al. 1994).
+    // The refractivity constants are tabulated per hPa; the formula needs
+    // them per Pa to stay consistent with R_v [J/(kg*K)].
+    constexpr double HPA_TO_PA = 100.0;
+    const double denom = RHO_W * R_V * ((K3 / HPA_TO_PA) / T_mean_K + K2_PRIME / HPA_TO_PA);
     return 1.0e6 / denom;
 }
 
@@ -216,7 +219,8 @@ double IwvConverter::conversionFactor(double T_mean_K)
 
 double IwvConverter::zwdToIwv(double zwd_m, double T_mean_K)
 {
-    return conversionFactor(T_mean_K) * zwd_m;
+    // PWV [m] = pi * ZWD [m]; IWV [kg/m^2] = rho_w * PWV.
+    return conversionFactor(T_mean_K) * zwd_m * RHO_W;
 }
 
 // =============================================================================

@@ -110,10 +110,19 @@ std::vector<double> ClassicalDecomposer::estimateTrend(const TimeSeries& ts,
     }
 
     // Centered MA -- produces NaN on the first and last (period/2) positions.
-    // Period must be odd for movingAverage; if even, round up by one so the
-    // window stays symmetric. This matches the behavior of movingAverage().
-    const int window  = (period % 2 == 0) ? period + 1 : period;
-    std::vector<double> trendRaw = loki::stats::movingAverage(y, window);
+    // Odd period: plain MA(period). Even period: the 2 x MA(period) filter,
+    // i.e. period + 1 weights with half weight at both ends. A plain
+    // MA(period + 1) would not cancel the seasonal cycle and would leak it
+    // into the trend.
+    std::vector<double> trendRaw;
+    if (period % 2 == 1) {
+        trendRaw = loki::stats::movingAverage(y, period);
+    } else {
+        std::vector<double> weights(static_cast<std::size_t>(period + 1), 1.0);
+        weights.front() = 0.5;
+        weights.back()  = 0.5;
+        trendRaw = loki::stats::weightedMovingAverage(y, weights);
+    }
 
     // Build a temporary TimeSeries carrying the MA output so GapFiller can
     // detect and fill the NaN edges via bfill/ffill (LINEAR strategy).

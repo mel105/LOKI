@@ -200,7 +200,7 @@ public:
      * Useful when the caller wants to apply a different T_m model.
      *
      * @param T_mean_K  Mean atmospheric temperature [K].
-     * @return          pi [dimensionless, ~6.5].
+     * @return          pi [dimensionless, ~0.15; 1/pi ~ 6.5].
      */
     static double conversionFactor(double T_mean_K);
 

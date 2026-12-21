@@ -142,11 +142,14 @@ Triangulation buildDelaunay(const std::vector<SpatialPoint>& points)
     const double cx  = (xMin + xMax) * 0.5;
     const double cy  = (yMin + yMax) * 0.5;
 
-    // Super-triangle far enough to contain all input points.
+    // Super-triangle far enough to contain all input points. Vertices must be
+    // in counter-clockwise order: inCircumcircle() assumes CCW triangles, and
+    // a clockwise super-triangle never contains any point, which leaves the
+    // triangulation empty.
     const double M = 20.0;
     tri.vertices.push_back({ cx - M * dMax, cy - M * dMax });
-    tri.vertices.push_back({ cx,            cy + M * dMax });
     tri.vertices.push_back({ cx + M * dMax, cy - M * dMax });
+    tri.vertices.push_back({ cx,            cy + M * dMax });
 
     // Initial super-triangle.
     Triangulation::Triangle superTri;
@@ -256,93 +259,135 @@ NaturalNeighborInterpolator::NaturalNeighborInterpolator(
 // -----------------------------------------------------------------------------
 //  _sibsonCoords
 //
-//  Computes natural neighbour (Sibson) weights for query point (qx, qy).
+//  Computes natural neighbour (Sibson) weights for query point Q = (qx, qy).
 //
-//  Algorithm:
-//    1. Temporarily insert Q into the Delaunay triangulation.
-//    2. The natural neighbours are the input points that appear in triangles
-//       of the cavity (triangles whose circumcircle contains Q).
-//    3. For each natural neighbour i, the Sibson coordinate is:
-//         w_i = area(VoronoiCell_old(i) INTERSECT VoronoiCell_new(Q))
-//               / totalArea(VoronoiCell_new(Q))
-//    In practice: area of the sub-cell = area of the polygon formed by
-//    the circumcentres of triangles in the cavity that touch input point i,
-//    plus the midpoints of the edges connecting point i to Q.
+//  Algorithm (Bowyer-Watson insertion without modifying the triangulation):
+//    1. Cavity = triangles whose circumcircle contains Q.
+//    2. The cavity boundary edges (a, b) form, together with Q, the new
+//       triangles (a, b, Q); their circumcentres are the vertices of the
+//       Voronoi cell of Q.
+//    3. For each natural neighbour i (vertex on the cavity boundary) the area
+//       stolen from its old Voronoi cell is the convex polygon formed by the
+//       circumcentres of the cavity triangles around i and the circumcentres
+//       of the two new triangles that contain i.
+//    4. w_i = stolen area_i / sum of stolen areas.
 //
-//  For the boundary case (Q outside convex hull) we return empty weights.
+//  Q coinciding with an input point returns that point with weight 1.
+//  Q outside the convex hull (inside a triangle that touches the
+//  super-triangle) returns empty weights.
 // -----------------------------------------------------------------------------
 
 std::vector<std::pair<int, double>>
 NaturalNeighborInterpolator::_sibsonCoords(double qx, double qy) const
 {
-    // Find cavity: triangles whose circumcircle contains Q.
+    const int superOffset = m_tri.nSuper;
     const int nTri = static_cast<int>(m_tri.triangles.size());
+
+    // Coincident query: exact data value.
+    constexpr double COINCIDENT_TOL = 1.0e-12;
+    for (std::size_t i = 0; i < m_points.size(); ++i) {
+        if (std::abs(m_points[i].x - qx) <= COINCIDENT_TOL
+            && std::abs(m_points[i].y - qy) <= COINCIDENT_TOL) {
+            return {{static_cast<int>(i), 1.0}};
+        }
+    }
+
+    // Outside the convex hull: the containing triangle touches the super-triangle.
+    for (int ti = 0; ti < nTri; ++ti) {
+        const auto& t = m_tri.triangles[static_cast<std::size_t>(ti)];
+        const auto& a = m_tri.vertices[static_cast<std::size_t>(t.v[0])];
+        const auto& b = m_tri.vertices[static_cast<std::size_t>(t.v[1])];
+        const auto& c = m_tri.vertices[static_cast<std::size_t>(t.v[2])];
+        const bool inside = signedArea(a[0], a[1], b[0], b[1], qx, qy) >= 0.0
+                         && signedArea(b[0], b[1], c[0], c[1], qx, qy) >= 0.0
+                         && signedArea(c[0], c[1], a[0], a[1], qx, qy) >= 0.0;
+        if (inside) {
+            if (m_tri.isSuperTriangle(ti)) return {};
+            break;
+        }
+    }
+
+    // 1. Cavity.
     std::vector<int> cavity;
     for (int ti = 0; ti < nTri; ++ti) {
-        if (!m_tri.isSuperTriangle(ti) &&
-            m_tri.inCircumcircle(ti, qx, qy)) {
+        if (m_tri.inCircumcircle(ti, qx, qy)) {
             cavity.push_back(ti);
         }
     }
-
     if (cavity.empty()) return {};
 
-    // Collect natural neighbours = input point indices appearing in cavity.
-    // Input points are stored at vertices[3..3+n-1] (0,1,2 = super-triangle).
-    const int superOffset = m_tri.nSuper;
-    std::unordered_set<int> neighbourSet;
+    // 2. Boundary edges of the cavity (edges not shared by two cavity
+    //    triangles) and the circumcentres of the new triangles (a, b, Q).
+    struct BoundaryEdge {
+        int a;
+        int b;
+        std::array<double, 2> cc;
+    };
+    std::vector<BoundaryEdge> boundary;
     for (int ti : cavity) {
         const auto& t = m_tri.triangles[static_cast<std::size_t>(ti)];
-        for (int k = 0; k < 3; ++k) {
-            if (t.v[k] >= superOffset) {
-                neighbourSet.insert(t.v[k] - superOffset);
+        for (int e = 0; e < 3; ++e) {
+            const int va = t.v[e];
+            const int vb = t.v[(e + 1) % 3];
+            bool shared = false;
+            for (int tj : cavity) {
+                if (tj == ti) continue;
+                const auto& s2 = m_tri.triangles[static_cast<std::size_t>(tj)];
+                for (int f = 0; f < 3 && !shared; ++f) {
+                    shared = (s2.v[f] == vb && s2.v[(f + 1) % 3] == va)
+                          || (s2.v[f] == va && s2.v[(f + 1) % 3] == vb);
+                }
+                if (shared) break;
             }
+            if (shared) continue;
+            const auto& pa = m_tri.vertices[static_cast<std::size_t>(va)];
+            const auto& pb = m_tri.vertices[static_cast<std::size_t>(vb)];
+            double ccx = 0.0;
+            double ccy = 0.0;
+            if (!circumcentre(pa[0], pa[1], pb[0], pb[1], qx, qy, ccx, ccy)) {
+                return {};
+            }
+            boundary.push_back({va, vb, {ccx, ccy}});
         }
     }
 
-    if (neighbourSet.empty()) return {};
-
-    // For each natural neighbour i, collect the circumcentres of cavity
-    // triangles that share vertex i.  These circumcentres form the Voronoi
-    // cell polygon stolen by Q.  The area of that polygon gives w_i.
+    // 3. Stolen area for every input vertex on the cavity boundary.
     std::vector<std::pair<int, double>> coords;
     double totalArea = 0.0;
+    std::unordered_set<int> done;
+    for (const auto& edge : boundary) {
+        for (int vIdx : {edge.a, edge.b}) {
+            if (vIdx < superOffset || !done.insert(vIdx).second) continue;
 
-    for (int ni : neighbourSet) {
-        const int vIdx = ni + superOffset;  // vertex index in Triangulation
-
-        // Gather circumcentres of cavity triangles touching vIdx.
-        std::vector<std::array<double, 2>> cellVerts;
-
-        for (int ti : cavity) {
-            const auto& t = m_tri.triangles[static_cast<std::size_t>(ti)];
-            bool hasV = (t.v[0] == vIdx || t.v[1] == vIdx || t.v[2] == vIdx);
-            if (!hasV) continue;
-
-            const auto& a = m_tri.vertices[static_cast<std::size_t>(t.v[0])];
-            const auto& b = m_tri.vertices[static_cast<std::size_t>(t.v[1])];
-            const auto& c = m_tri.vertices[static_cast<std::size_t>(t.v[2])];
-            double ccx, ccy;
-            if (circumcentre(a[0], a[1], b[0], b[1], c[0], c[1], ccx, ccy)) {
-                cellVerts.push_back({ ccx, ccy });
+            std::vector<std::array<double, 2>> poly;
+            for (const auto& e2 : boundary) {
+                if (e2.a == vIdx || e2.b == vIdx) poly.push_back(e2.cc);
             }
+            for (int ti : cavity) {
+                const auto& t = m_tri.triangles[static_cast<std::size_t>(ti)];
+                if (t.v[0] != vIdx && t.v[1] != vIdx && t.v[2] != vIdx) continue;
+                const auto& a = m_tri.vertices[static_cast<std::size_t>(t.v[0])];
+                const auto& b = m_tri.vertices[static_cast<std::size_t>(t.v[1])];
+                const auto& c = m_tri.vertices[static_cast<std::size_t>(t.v[2])];
+                double ccx = 0.0;
+                double ccy = 0.0;
+                if (circumcentre(a[0], a[1], b[0], b[1], c[0], c[1], ccx, ccy)) {
+                    poly.push_back({ccx, ccy});
+                }
+            }
+            sortCCW(poly);
+            const double area = polygonArea(poly);
+            coords.emplace_back(vIdx - superOffset, area);
+            totalArea += area;
         }
-        // Also add Q itself as a vertex of the stolen cell.
-        cellVerts.push_back({ qx, qy });
-
-        sortCCW(cellVerts);
-        const double area = polygonArea(cellVerts);
-        coords.emplace_back(ni, area);
-        totalArea += area;
     }
 
-    if (totalArea < 1.0e-15) return {};
+    if (coords.empty() || totalArea < 1.0e-300) return {};
 
-    // Normalise.
+    // 4. Normalise.
     for (auto& [idx, w] : coords) {
         w /= totalArea;
     }
-
     return coords;
 }
 

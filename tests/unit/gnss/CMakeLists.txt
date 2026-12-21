@@ -1,0 +1,20 @@
+# Unit tests for loki_gnss.
+# Uses loki_add_test_exe() defined in tests/CMakeLists.txt.
+
+loki_add_test_exe(
+    NAME    test_gnssCorrections
+    SOURCES test_gnssCorrections.cpp
+    LIBS    loki_gnss loki_geodesy loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_keplerOrbit
+    SOURCES test_keplerOrbit.cpp
+    LIBS    loki_gnss loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_rinexNavParser
+    SOURCES test_rinexNavParser.cpp
+    LIBS    loki_gnss loki_core
+)

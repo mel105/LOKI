@@ -100,6 +100,30 @@ private:
                               const std::vector<double>& robWeights) const;
 
     /**
+     * @brief Evaluates the local polynomial fit at an arbitrary position.
+     *
+     * Uses the q points nearest to xq (q is capped at n; when q > n the
+     * neighbourhood radius is enlarged as in Cleveland et al. 1990). xq may
+     * lie outside [0, n-1], which is used to extend cycle-subseries by one
+     * period on each side. If the robustness weights vanish in the
+     * neighbourhood, the kernel weights alone are used; if the local system
+     * is still rank deficient, the weighted mean is returned.
+     *
+     * @param y          Input values (length n). Must be NaN-free.
+     * @param xq         Query position in index units.
+     * @param q          Number of neighbours (>= degree + 1).
+     * @param degree     Local polynomial degree (1 or 2).
+     * @param robWeights External robustness weights, length n, or empty (= all 1).
+     * @return Fitted value at xq.
+     */
+    [[nodiscard]]
+    static double loessAt(const std::vector<double>& y,
+                          double xq,
+                          int q,
+                          int degree,
+                          const std::vector<double>& robWeights);
+
+    /**
      * @brief Computes bisquare robustness weights from current residuals.
      *
      * h = 6 * median(|R[t]|)
@@ -113,27 +137,18 @@ private:
     static std::vector<double> bisquareWeights(const std::vector<double>& residual);
 
     /**
-     * @brief 3-point simple moving average (helper for low-pass filter step).
+     * @brief Moving average over complete windows only ("valid" convolution).
      *
-     * Edge positions are filled by bfill/ffill (nearest neighbour).
+     * Output length is y.size() - width + 1. Even widths are allowed: two
+     * consecutive even-width averages realign to integer positions, which is
+     * how the STL low-pass filter MA(p) -> MA(p) -> MA(3) works.
      *
-     * @param y Input vector.
-     * @return Smoothed vector of same length.
+     * @param y     Input vector (length >= width).
+     * @param width Window width (>= 1).
+     * @return Averaged vector of length y.size() - width + 1.
      */
     [[nodiscard]]
-    static std::vector<double> ma3(const std::vector<double>& y);
-
-    /**
-     * @brief Centered moving average of given width (helper for low-pass step).
-     *
-     * NaN edges are filled by bfill/ffill. If width is even, it is rounded up.
-     *
-     * @param y     Input vector.
-     * @param width Window width.
-     * @return Smoothed vector of same length (no NaN).
-     */
-    [[nodiscard]]
-    static std::vector<double> maFilled(const std::vector<double>& y, int width);
+    static std::vector<double> maValid(const std::vector<double>& y, int width);
 
     /**
      * @brief Inner STL loop: one pass of subseries smoothing + trend smoothing.

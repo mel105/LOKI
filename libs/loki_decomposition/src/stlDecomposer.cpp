@@ -154,11 +154,11 @@ void StlDecomposer::innerLoop(const std::vector<double>& y,
                                         - trendIn[static_cast<std::size_t>(i)];
     }
 
-    // Step 2: smooth each cycle-subseries with LOESS -> C (length n).
-    // For slot s, the subsequence is w[s], w[s+p], w[s+2p], ...
-    std::vector<double> cycle(static_cast<std::size_t>(n), 0.0);
+    // Step 2: smooth each cycle-subseries with LOESS and extend it by one
+    // value on each side -> C (length n + 2p). Extended index e = t + p.
+    const int nExt = n + 2 * period;
+    std::vector<double> cycle(static_cast<std::size_t>(nExt), 0.0);
     for (int s = 0; s < period; ++s) {
-        // Build subseries and matching robustness weights.
         std::vector<double> sub;
         std::vector<double> subRob;
         sub.reserve(static_cast<std::size_t>(n / period + 1));
@@ -171,29 +171,31 @@ void StlDecomposer::innerLoop(const std::vector<double>& y,
             }
         }
 
-        // LOESS on the subseries (indices 0, 1, 2, ... count periods).
-        const std::vector<double> smoothed = loess(sub, sBw, m_cfg.sDegree, subRob);
+        const int m = static_cast<int>(sub.size());
+        const int q = std::max(m_cfg.sDegree + 1,
+                               static_cast<int>(std::ceil(sBw * static_cast<double>(m))));
 
-        // Write back.
-        int idx = 0;
-        for (int t = s; t < n; t += period) {
-            cycle[static_cast<std::size_t>(t)] = smoothed[static_cast<std::size_t>(idx)];
-            ++idx;
+        // Positions -1 .. m in subseries units map to t = s + j * period.
+        for (int j = -1; j <= m; ++j) {
+            const int e = s + (j + 1) * period;
+            cycle[static_cast<std::size_t>(e)] =
+                loessAt(sub, static_cast<double>(j), q, m_cfg.sDegree, subRob);
         }
     }
 
-    // Step 3: low-pass filter L = MA(p, MA(p, MA(3, C))).
-    const std::vector<double> lp1 = ma3(cycle);
-    const std::vector<double> lp2 = maFilled(lp1, period);
-    const std::vector<double> lp3 = maFilled(lp2, period);
-    // Final LOESS pass on the low-pass output.
+    // Step 3: low-pass filter L = LOESS(MA(3, MA(p, MA(p, C)))). The three
+    // complete-window averages shorten C from n + 2p back to exactly n.
+    const std::vector<double> lp1 = maValid(cycle, period);
+    const std::vector<double> lp2 = maValid(lp1, period);
+    const std::vector<double> lp3 = maValid(lp2, 3);
     const std::vector<double> lowPass = loess(lp3, tBw, m_cfg.tDegree, robWeights);
 
-    // Step 4: seasonal S = C - L.
+    // Step 4: seasonal S = C - L on the original time axis.
     seasonal.resize(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
         seasonal[static_cast<std::size_t>(i)] =
-            cycle[static_cast<std::size_t>(i)] - lowPass[static_cast<std::size_t>(i)];
+            cycle[static_cast<std::size_t>(i + period)]
+            - lowPass[static_cast<std::size_t>(i)];
     }
 
     // Step 5: deseasoned V = Y - S.
@@ -231,64 +233,105 @@ std::vector<double> StlDecomposer::loess(const std::vector<double>& y,
     if (n == 0) return {};
     if (n == 1) return y;
 
-    const int k = std::max(degree + 1,
+    const int q = std::max(degree + 1,
                            static_cast<int>(std::ceil(bandwidth * static_cast<double>(n))));
-    const bool hasRob = !robWeights.empty();
 
     std::vector<double> smoothed(static_cast<std::size_t>(n), 0.0);
-    std::vector<int>    idx(static_cast<std::size_t>(n));
-    std::iota(idx.begin(), idx.end(), 0);
-
     for (int i = 0; i < n; ++i) {
-        // Sort indices by distance to i.
-        std::partial_sort(idx.begin(),
-                          idx.begin() + k,
-                          idx.end(),
-                          [i](int a, int b) {
-                              return std::abs(a - i) < std::abs(b - i);
-                          });
+        smoothed[static_cast<std::size_t>(i)] =
+            loessAt(y, static_cast<double>(i), q, degree, robWeights);
+    }
+    return smoothed;
+}
 
-        const double maxDist = static_cast<double>(std::abs(idx[k - 1] - i));
+// -----------------------------------------------------------------------------
+//  Private: loessAt
+// -----------------------------------------------------------------------------
 
-        // Build local system: A (k x (degree+1)), w (k), l (k).
-        Eigen::MatrixXd A(k, degree + 1);
-        Eigen::VectorXd wVec(k);
-        Eigen::VectorXd lVec(k);
+double StlDecomposer::loessAt(const std::vector<double>& y,
+                              double xq,
+                              int q,
+                              int degree,
+                              const std::vector<double>& robWeights)
+{
+    const int n = static_cast<int>(y.size());
+    if (n == 1) return y.front();
 
+    const int nCoef  = degree + 1;
+    const bool hasRob = !robWeights.empty();
+    const int centre = static_cast<int>(std::lround(std::clamp(xq, 0.0,
+                                         static_cast<double>(n - 1))));
+
+    // Weighted local fit over the k points nearest to xq. Sets ok = false
+    // when every weight in the neighbourhood is zero.
+    auto fit = [&](int k, int qEff, bool useRob, bool& ok) -> double {
+        // The k nearest indices form a contiguous window [lo, lo + k - 1].
+        int lo = std::clamp(centre - (k - 1) / 2, 0, n - k);
+        while (lo > 0 && std::abs(xq - (lo - 1)) < std::abs(xq - (lo + k - 1))) --lo;
+        while (lo + k < n && std::abs(xq - (lo + k)) < std::abs(xq - lo)) ++lo;
+        const int hi = lo + k - 1;
+
+        double maxDist = std::max(std::abs(xq - lo), std::abs(xq - hi));
+        if (qEff > n) {
+            // Cleveland et al. (1990): enlarge the radius when q exceeds n.
+            maxDist += static_cast<double>(qEff - n) / 2.0;
+        }
+
+        Eigen::MatrixXd A(k, nCoef);
+        Eigen::VectorXd wv(k);
+        Eigen::VectorXd l(k);
+        double sumW  = 0.0;
+        double sumWy = 0.0;
         for (int s = 0; s < k; ++s) {
-            const int    j   = idx[static_cast<std::size_t>(s)];
-            const double xj  = static_cast<double>(j - i);
-            const double u   = (maxDist < 1.0e-12)
-                                   ? 0.0
-                                   : std::abs(xj) / maxDist;
-            double w = tricube(u);
-            if (hasRob) {
-                w *= robWeights[static_cast<std::size_t>(j)];
+            const int    j  = lo + s;
+            const double xj = static_cast<double>(j) - xq;
+            const double u  = (maxDist < 1.0e-12) ? 0.0 : std::abs(xj) / maxDist;
+            double wgt = tricube(u);
+            if (useRob) {
+                wgt *= robWeights[static_cast<std::size_t>(j)];
             }
-
-            lVec(s) = y[static_cast<std::size_t>(j)];
-            wVec(s) = w;
-
-            // Design row: [1, xj, xj^2, ...]
+            wv(s) = wgt;
+            l(s)  = y[static_cast<std::size_t>(j)];
             A(s, 0) = 1.0;
             if (degree >= 1) A(s, 1) = xj;
             if (degree >= 2) A(s, 2) = xj * xj;
+            sumW  += wgt;
+            sumWy += wgt * l(s);
         }
-
-        // Weighted least squares: min ||W^(1/2)(A*beta - l)||^2
-        // -> (A^T W A) beta = A^T W l
-        const Eigen::MatrixXd Aw = wVec.asDiagonal() * A;
-        const Eigen::VectorXd rhs = Aw.transpose() * lVec;
+        if (sumW <= std::numeric_limits<double>::min()) {
+            ok = false;
+            return 0.0;
+        }
+        ok = true;
+        const Eigen::MatrixXd Aw  = wv.asDiagonal() * A;
         const Eigen::MatrixXd lhs = Aw.transpose() * A;
+        const Eigen::FullPivLU<Eigen::MatrixXd> lu(lhs);
+        if (lu.rank() < nCoef) {
+            // Too few points with non-zero weight for this degree.
+            return sumWy / sumW;
+        }
+        // Fitted value at xq is the constant term (xj = 0 at xq).
+        return lu.solve(Aw.transpose() * l)(0);
+    };
 
-        // Solve via Cholesky (positive-definite if weights are positive).
-        Eigen::VectorXd beta = lhs.ldlt().solve(rhs);
+    bool ok = false;
+    double value = fit(std::min(q, n), q, hasRob, ok);
 
-        // Fitted value at i is beta(0) (constant term, since xj=0 at i).
-        smoothed[static_cast<std::size_t>(i)] = beta(0);
+    // Robustness weights can vanish in a small neighbourhood (an outlier
+    // whose neighbours sit on the kernel edge). Widen the neighbourhood
+    // instead of dropping the robustness weights, so the outlier stays
+    // down-weighted.
+    for (int qq = q + 2; !ok && hasRob && qq <= n + 2; qq += 2) {
+        value = fit(std::min(qq, n), qq, true, ok);
     }
-
-    return smoothed;
+    if (!ok) {
+        value = fit(std::min(q, n), q, false, ok);
+    }
+    if (!ok) {
+        // Degenerate kernel (q == 1): nearest value.
+        value = y[static_cast<std::size_t>(centre)];
+    }
+    return value;
 }
 
 // -----------------------------------------------------------------------------
@@ -326,58 +369,30 @@ std::vector<double> StlDecomposer::bisquareWeights(const std::vector<double>& re
     return weights;
 }
 
+
 // -----------------------------------------------------------------------------
-//  Private: ma3
+//  Private: maValid
 // -----------------------------------------------------------------------------
 
-std::vector<double> StlDecomposer::ma3(const std::vector<double>& y)
+std::vector<double> StlDecomposer::maValid(const std::vector<double>& y, int width)
 {
     const int n = static_cast<int>(y.size());
-    std::vector<double> out(static_cast<std::size_t>(n));
-
-    for (int i = 0; i < n; ++i) {
-        const int lo = std::max(0,     i - 1);
-        const int hi = std::min(n - 1, i + 1);
-        double sum   = 0.0;
-        int    count = 0;
-        for (int j = lo; j <= hi; ++j) {
-            sum += y[static_cast<std::size_t>(j)];
-            ++count;
-        }
-        out[static_cast<std::size_t>(i)] = sum / static_cast<double>(count);
+    if (width < 1 || width > n) {
+        throw AlgorithmException(
+            "StlDecomposer::maValid: width " + std::to_string(width)
+            + " is outside [1, " + std::to_string(n) + "].");
     }
 
-    return out;
-}
-
-// -----------------------------------------------------------------------------
-//  Private: maFilled
-// -----------------------------------------------------------------------------
-
-std::vector<double> StlDecomposer::maFilled(const std::vector<double>& y, int width)
-{
-    const int n = static_cast<int>(y.size());
-    // Ensure odd window.
-    const int w    = (width % 2 == 0) ? width + 1 : width;
-    const int half = w / 2;
-
-    std::vector<double> out(static_cast<std::size_t>(n), 0.0);
-
-    // Build prefix sums.
-    std::vector<double> prefix(static_cast<std::size_t>(n + 1), 0.0);
-    for (int i = 0; i < n; ++i) {
-        prefix[static_cast<std::size_t>(i + 1)] =
-            prefix[static_cast<std::size_t>(i)] + y[static_cast<std::size_t>(i)];
+    std::vector<double> out(static_cast<std::size_t>(n - width + 1));
+    double sum = 0.0;
+    for (int i = 0; i < width; ++i) {
+        sum += y[static_cast<std::size_t>(i)];
     }
-
-    for (int i = 0; i < n; ++i) {
-        const int lo = std::max(0,     i - half);
-        const int hi = std::min(n - 1, i + half);
-        const int cnt = hi - lo + 1;
-        out[static_cast<std::size_t>(i)] =
-            (prefix[static_cast<std::size_t>(hi + 1)] - prefix[static_cast<std::size_t>(lo)])
-            / static_cast<double>(cnt);
+    const double inv = 1.0 / static_cast<double>(width);
+    out[0] = sum * inv;
+    for (int i = width; i < n; ++i) {
+        sum += y[static_cast<std::size_t>(i)] - y[static_cast<std::size_t>(i - width)];
+        out[static_cast<std::size_t>(i - width + 1)] = sum * inv;
     }
-
     return out;
 }
