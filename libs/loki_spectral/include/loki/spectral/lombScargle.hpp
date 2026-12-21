@@ -74,11 +74,14 @@ public:
                                          const std::vector<double>& values) const;
 
     /**
-     * @brief Computes the FAP for a given peak power z using Baluev (2008).
+     * @brief Computes the false alarm probability of a peak with power z.
      *
-     * @param z       Observed peak power (normalised Lomb-Scargle statistic).
-     * @param nFreqs  Number of frequencies in the grid (proxy for W).
-     * @param nObs    Number of observations.
+     * Uses FAP = 1 - (1 - exp(-zS))^M with zS = z * nObs (classical Scargle
+     * power) and M = nFreqs (conservative for an oversampled grid).
+     *
+     * @param z       Observed peak power as returned by compute().
+     * @param nFreqs  Number of frequencies in the grid (M).
+     * @param nObs    Number of observations used in compute().
      * @return FAP in [0, 1].
      */
     [[nodiscard]] static double fap(double z, int nFreqs, int nObs);

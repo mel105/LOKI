@@ -133,11 +133,12 @@ GeodesicResult loki::geodesy::vincentyInverse(double lat1Deg, double lon1Deg,
     double az1 = std::atan2(cosU2 * std::sin(lambda),
                             cosU1 * sinU2 - sinU1 * cosU2 * std::cos(lambda));
 
-    // Reverse azimuth at point 2
+    // Forward azimuth at point 2 (direction of travel). The reverse azimuth
+    // (from point 2 back to point 1) differs by 180 degrees.
     double az2 = std::atan2(cosU1 * std::sin(lambda),
                             -sinU1 * cosU2 + cosU1 * sinU2 * std::cos(lambda));
 
-    return { distance, normAz(toDeg(az1)), normAz(toDeg(az2)) };
+    return { distance, normAz(toDeg(az1)), normAz(toDeg(az2) + 180.0) };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,10 +211,11 @@ DirectResult loki::geodesy::vincentyDirect(double lat1Deg, double lon1Deg,
                   * (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma
                      * (-1.0 + 2.0 * cos2SigmaM * cos2SigmaM)));
 
+    // Forward azimuth at the end point; reverse azimuth = forward + 180 deg.
     double az2 = std::atan2(sinAlpha,
                             -sinU1 * sinSigma + cosU1 * cosSigma * cosAz);
 
-    return { toDeg(lat2), toDeg(lon2), normAz(toDeg(az2)) };
+    return { toDeg(lat2), toDeg(lon2), normAz(toDeg(az2) + 180.0) };
 }
 
 // ---------------------------------------------------------------------------

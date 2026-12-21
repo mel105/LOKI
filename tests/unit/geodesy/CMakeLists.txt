@@ -1,0 +1,14 @@
+# Unit tests for loki_geodesy.
+# Uses loki_add_test_exe() defined in tests/CMakeLists.txt.
+
+loki_add_test_exe(
+    NAME    test_coordTransform
+    SOURCES test_coordTransform.cpp
+    LIBS    loki_geodesy loki_core
+)
+
+loki_add_test_exe(
+    NAME    test_geodesicLine
+    SOURCES test_geodesicLine.cpp
+    LIBS    loki_geodesy loki_core
+)
