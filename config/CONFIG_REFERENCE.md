@@ -6563,6 +6563,13 @@ distances < 500 km).
 | `geodesy_[dataset]_ecef_to_geod_pt[N]_empirical_covariance.png` | `IMG/` | 3×3 covariance panel using empirical (MC) covariance matrix. |
 | `geodesy_[dataset]_ecef_to_geod_pt[N]_analytical_covariance.png` | `IMG/` | 3×3 covariance panel using analytical (Jacobian) covariance matrix. |
 
+Plots can be switched off in the `plots` block:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `geod_covariance_panel` | bool | `true` | Covariance panel per point (`monte_carlo` task). |
+| `geod_distance_bar` | bool | `true` | Bar chart of geodesic distances (`distance` task). |
+
 The covariance panel layout follows the standard scatter matrix convention:
 - **Diagonal**: horizontal histogram of MC samples + fitted normal PDF. Title shows sigma.
 - **Lower triangle** (`iRow > iCol`): scatter of samples with error ellipse and Helmert curve. Title shows covariance.

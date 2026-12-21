@@ -6,7 +6,9 @@
     },
 
     "plots": {
-        "output_format": "png"
+        "output_format": "png",
+        "geod_covariance_panel": true,
+        "geod_distance_bar": true
     },
 
     "geodesy": {

@@ -449,6 +449,10 @@ struct PlotConfig {
     bool clusteringScatter    {true};  ///< 2-D feature scatter coloured by label (>= 2 features).
     bool clusteringSilhouette {true};  ///< Silhouette plot (k-means only).
 
+    // -- Geodesy pipeline plots ------------------------------------------------
+    bool geodCovariancePanel {true};  ///< Monte Carlo covariance panel per point.
+    bool geodDistanceBar     {true};  ///< Bar chart of geodesic distances.
+
     // -- Simulate pipeline plots ------------------------------------------------
     bool simulateOverlay       {true};
     bool simulateEnvelope      {true};
