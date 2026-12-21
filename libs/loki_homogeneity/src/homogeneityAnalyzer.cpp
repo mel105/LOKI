@@ -241,6 +241,9 @@ HomogenizerConfig HomogeneityAnalyzer::_buildHomogenizerConfig() const
     hcfg.detector.bocpdConfig.minSegmentLength = h.detection.bocpd.minSegmentLength;
 
     hcfg.applyAdjustment = h.applyAdjustment;
+    hcfg.adjuster.reference = (h.adjustmentReference == "first")
+                              ? AdjustmentReference::FIRST
+                              : AdjustmentReference::LAST;
 
     return hcfg;
 }
@@ -493,7 +496,7 @@ void HomogeneityAnalyzer::_writeProtocol(const TimeSeries&       original,
             << "   " << std::setw(9) << std::setprecision(4) << seg.stddev;
 
         if (j == 0) {
-            ofs << "    ref\n";
+            ofs << "     --\n";
         } else {
             ofs << "   " << std::showpos << std::setprecision(6) << seg.shift
                 << std::noshowpos << "\n";
@@ -504,24 +507,35 @@ void HomogeneityAnalyzer::_writeProtocol(const TimeSeries&       original,
     // Adjustments applied
     // -----------------------------------------------------------------------
     ofs << "\n ADJUSTMENTS APPLIED\n" << SEP;
-    ofs << " Reference segment:         0 (oldest / leftmost)\n";
+    const bool refLast = (hcfg.adjuster.reference == AdjustmentReference::LAST);
+    ofs << " Reference segment:         "
+        << (refLast ? std::to_string(cps.size()) + " (newest / rightmost)"
+                    : std::string("0 (oldest / leftmost)")) << "\n";
     ofs << " Applied adjustment:        " << (hcfg.applyAdjustment ? "yes" : "no") << "\n";
 
     if (!cps.empty() && hcfg.applyAdjustment) {
-        // Total cumulative correction = sum of all shifts.
-        double total = 0.0;
-        for (const auto& cp : cps) total += cp.shift;
-        ofs << " Total cumulative corr.:    " << std::showpos << std::setprecision(6)
-            << total << std::noshowpos << "\n\n";
+        // Value added to every observation of segment j (adjusted - original).
+        //   FIRST: -(s_0 + ... + s_{j-1})     LAST: s_j + ... + s_{k-1}
+        const std::size_t numSeg = cps.size() + 1;
+        std::vector<double> added(numSeg, 0.0);
+        if (refLast) {
+            for (std::size_t j = numSeg - 1; j > 0; --j) {
+                added[j - 1] = added[j] + cps[j - 1].shift;
+            }
+        } else {
+            for (std::size_t j = 1; j < numSeg; ++j) {
+                added[j] = added[j - 1] - cps[j - 1].shift;
+            }
+        }
 
-        ofs << " Seg  Correction\n";
-        ofs << " 0      0.000000  (reference)\n";
-        double cumCorr = 0.0;
-        for (std::size_t j = 0; j < cps.size(); ++j) {
-            cumCorr += cps[j].shift;
-            ofs << " " << std::setw(2) << (j + 1)
-                << "   " << std::showpos << std::setprecision(6) << cumCorr
-                << std::noshowpos << "\n";
+        ofs << "\n Seg  Added to values\n";
+        for (std::size_t j = 0; j < numSeg; ++j) {
+            ofs << " " << std::setw(2) << j
+                << "   " << std::showpos << std::setprecision(6) << added[j]
+                << std::noshowpos;
+            const bool isRef = refLast ? (j == numSeg - 1) : (j == 0);
+            if (isRef) ofs << "  (reference)";
+            ofs << "\n";
         }
     } else if (cps.empty()) {
         ofs << " No adjustments applied (no change points detected).\n";

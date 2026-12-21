@@ -65,6 +65,7 @@
             "acf_dependence_limit": 0.2,
             "correct_for_dependence": true
         },
-        "apply_adjustment": true
+        "apply_adjustment": true,
+        "adjustment_reference": "last"
     }
 }

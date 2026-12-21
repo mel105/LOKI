@@ -55,6 +55,8 @@ struct HomogenizerConfig {
 
     bool                             applyAdjustment{true};
 
+    SeriesAdjuster::Config           adjuster{};
+
     explicit HomogenizerConfig() = default;
 };
 

@@ -32,8 +32,8 @@ namespace loki::homogeneity {
 
 struct MultiChangePointDetectorConfig {
     std::string               method{"yao_davis"};  ///< "yao_davis" | "snht" | "pelt" | "bocpd"
-    std::size_t               minSegmentPoints{60};
-    double                    minSegmentSeconds{0.0};
+    std::size_t               minSegmentPoints{60};   ///< Min points of every resulting segment.
+    double                    minSegmentSeconds{0.0}; ///< Min time span [s] of every resulting segment (0 = off).
     ChangePointDetectorConfig detectorConfig{};
     SnhtDetectorConfig        snhtConfig{};
     PeltDetectorConfig        peltConfig{};
@@ -81,6 +81,17 @@ public:
 private:
 
     Config m_cfg;
+
+    /**
+     * @brief Checks the time-span criterion for segment [begin, end).
+     *
+     * @return true if times is empty, minSegmentSeconds <= 0, or the span
+     *         times[end-1] - times[begin] is at least minSegmentSeconds.
+     */
+    [[nodiscard]]
+    bool isLongEnough(const std::vector<double>& times,
+                      std::size_t begin,
+                      std::size_t end) const;
 
     /**
      * @brief Recursive helper -- tests segment [begin, end) and recurses on sub-segments.

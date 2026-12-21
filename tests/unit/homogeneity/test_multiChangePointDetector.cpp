@@ -259,3 +259,51 @@ TEST_CASE("MultiChangePointDetector -- minSegmentSeconds filters short time segm
         CHECK(cp.globalIndex < N);
     }
 }
+
+TEST_CASE("MultiChangePointDetector -- break leaving a too-short edge segment is rejected",
+          "[MultiChangePoint]")
+{
+    // Strong shift 40 samples from the start: the left piece (40 points) is
+    // shorter than minSegmentPoints = 60, so the break must not be accepted.
+    const std::size_t N     = 600;
+    const std::size_t SPLIT = 40;
+    const auto z = makeSingleShift(N, SPLIT, 5.0, 0.05);
+
+    MultiChangePointDetector::Config cfg;
+    cfg.minSegmentPoints = 60;
+    CHECK(MultiChangePointDetector(cfg).detect(z).empty());
+
+    // With a smaller minimum the same break is found.
+    cfg.minSegmentPoints = 30;
+    const auto result = MultiChangePointDetector(cfg).detect(z);
+    REQUIRE(result.size() == 1);
+    CHECK(result[0].globalIndex >= SPLIT - 5);
+    CHECK(result[0].globalIndex <= SPLIT + 5);
+}
+
+TEST_CASE("MultiChangePointDetector -- minSegmentSeconds applies to both resulting segments",
+          "[MultiChangePoint]")
+{
+    // Daily series, 600 days, shift at day 300. Each half spans ~300 days.
+    const std::size_t N     = 600;
+    const std::size_t SPLIT = 300;
+    const auto z = makeSingleShift(N, SPLIT, 5.0, 0.05);
+
+    std::vector<double> times(N);
+    for (std::size_t i = 0; i < N; ++i) {
+        times[i] = 51544.0 + static_cast<double>(i);
+    }
+
+    constexpr double SECONDS_PER_DAY = 86400.0;
+
+    MultiChangePointDetector::Config cfg;
+    cfg.minSegmentPoints = 30;
+
+    // Parent span (599 d) passes, but each half (~300 d) is below 400 d.
+    cfg.minSegmentSeconds = 400.0 * SECONDS_PER_DAY;
+    CHECK(MultiChangePointDetector(cfg).detect(z, times).empty());
+
+    // 200 d minimum: both halves are long enough.
+    cfg.minSegmentSeconds = 200.0 * SECONDS_PER_DAY;
+    CHECK(MultiChangePointDetector(cfg).detect(z, times).size() == 1);
+}

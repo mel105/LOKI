@@ -444,9 +444,9 @@ Controls the change point detection method and its parameters.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `method` | string | `yao_davis` | Detection algorithm: `yao_davis`, `snht`, `pelt`, `bocpd` |
-| `min_segment_points` | int | `60` | Minimum number of observations per segment. Applied by `MultiChangePointDetector` before calling the detector. Ignored by `pelt` and `bocpd` (use their own `min_segment_length` instead). |
-| `min_segment_duration` | string | `""` | Human-readable minimum segment duration. Format: `"1y"`, `"180d"`, `"6h"`. Overrides `min_segment_seconds`. |
-| `min_segment_seconds` | float | `0.0` | Minimum segment duration in seconds. |
+| `min_segment_points` | int | `60` | Minimum number of observations of every segment. A change point is rejected if the segment on its left or right would be shorter. Used by `yao_davis` and `snht`. Ignored by `pelt` and `bocpd` (use their own `min_segment_length` instead). |
+| `min_segment_duration` | string | `""` | Human-readable minimum time span of every segment. Format: number + unit, units `ms`, `s`, `min`, `h`, `d`, `y` (1 y = 365.25 d), e.g. `"500ms"`, `"15min"`, `"6h"`, `"365d"`, `"1y"`. Overrides `min_segment_seconds`. Invalid format throws a config error. |
+| `min_segment_seconds` | float | `0.0` | Minimum time span of every segment in seconds (`0` = off). Same rule as `min_segment_points`, used by `yao_davis` and `snht`. |
 | `significance_level` | float | `0.05` | p-value threshold for `yao_davis` and `snht`. Not used by `pelt` or `bocpd`. |
 | `acf_dependence_limit` | float | `0.2` | ACF lag-1 limit above which dependence correction is applied (`yao_davis` only). |
 | `correct_for_dependence` | bool | `true` | Apply ACF-based sigmaStar correction (`yao_davis` only). |
@@ -616,9 +616,10 @@ reliable choices with less calibration effort.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `apply_adjustment` | bool | `true` | Apply shift corrections to produce the homogenized series. Set `false` to detect only without modifying the series. |
+| `adjustment_reference` | string | `"last"` | Reference segment left unchanged: `"last"` (newest, usual climatological convention) or `"first"` (oldest). All other segments are shifted toward the mean level of the reference segment. |
 
-The first detected segment is always the **reference segment** -- it is left unchanged.
-All subsequent segments are shifted toward the mean level of the first segment.
+With `"last"`, new observations continue the homogenized series without any extra
+correction. Versions before this option always used `"first"`.
 
 ### 6.7 Complete example
 
@@ -676,7 +677,8 @@ All subsequent segments are shifted toward the mean level of the first segment.
             "min_segment_length": 1461
         }
     },
-    "apply_adjustment": true
+    "apply_adjustment": true,
+    "adjustment_reference": "last"
 }
 ```
 
