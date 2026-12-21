@@ -94,7 +94,8 @@ TEST_CASE("MadDetector: result fields populated correctly", "[MadDetector]")
     REQUIRE(result.method   == "MAD");
     REQUIRE(result.n        == 20);
     REQUIRE(result.scale    > 0.0);
-    REQUIRE_THAT(result.threshold, WithinAbs(3.0, 1e-12));
+    REQUIRE_FALSE(result.points.empty());
+    REQUIRE_THAT(result.points.front().threshold, WithinAbs(3.0, 1e-12));
 }
 
 TEST_CASE("MadDetector: score sign reflects direction of deviation", "[MadDetector]")
