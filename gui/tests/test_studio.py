@@ -72,7 +72,7 @@ class SettingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = make_settings(tmp)
             self.assertEqual(s.loki_root, st.norm(ROOT))
-            self.assertTrue(any("Build directory" in p for p in s.problems))
+            self.assertTrue(any("build_dir" in p for p in s.problems))
             self.assertEqual(s.env()[st.WORKSPACE_ENV_VAR], s.workspace)
 
 
@@ -125,7 +125,7 @@ class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
-        cls.app = App(make_settings(cls.tmp))
+        cls.app = App(make_settings(cls.tmp), loader=lambda: make_settings(cls.tmp))
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.app))
         cls.app.httpd = cls.httpd
         cls.url = f"http://127.0.0.1:{cls.httpd.server_port}"
@@ -154,6 +154,17 @@ class ServerTest(unittest.TestCase):
         mod = self.get("/api/module?id=outlier")
         self.assertIn("outlier", mod["config"])
         self.assertIn("outlier.detection.method", mod["hints"])
+
+    def test_state_picks_up_new_build_without_restart(self):
+        self.assertFalse(self.get("/api/state")["groups"][0]["modules"][0]["binary_found"])
+        exe = os.path.join(self.tmp, "build", "apps", "loki_outlier",
+                           "loki_outlier" + (".exe" if sys.platform.startswith("win") else ""))
+        os.makedirs(os.path.dirname(exe), exist_ok=True)
+        open(exe, "w").close()
+        try:
+            self.assertTrue(self.get("/api/state")["groups"][0]["modules"][0]["binary_found"])
+        finally:
+            shutil.rmtree(os.path.join(self.tmp, "build"))
 
     def test_save_and_load(self):
         r = self.post("/api/save", {"module": "outlier", "name": "t1", "config": {"a": 1}})

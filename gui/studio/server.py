@@ -12,21 +12,27 @@ import mimetypes
 import os
 import re
 import threading
+import time
 import traceback
+import urllib.error
 import urllib.parse
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Optional
+from typing import Callable, Optional
 
 from . import __version__
 from . import modules as mods
 from . import results
 from .runner import Runner
+from . import settings as st
 from .settings import GUI_DIR, Settings
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 ICON_FILE = os.path.join(GUI_DIR, "loki_studio.png")
 SAVED_SUBDIR = "CONFIG"
+PROBE_TIMEOUT_S = 1.0
+QUIT_WAIT_S = 5.0
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 MAX_BODY = 8_000_000
 
@@ -40,8 +46,9 @@ class ApiError(Exception):
 class App:
     """Process state shared by request handlers."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, loader: Callable[[], Settings] = st.load):
         self.settings = settings
+        self.loader = loader
         self.runner = Runner(settings)
         self.httpd: Optional[ThreadingHTTPServer] = None
 
@@ -63,7 +70,15 @@ class App:
 
     # ---- API -----------------------------------------------------------------
 
+    def reload_settings(self) -> None:
+        """Re-read loki_studio(.local).json so new builds or paths need no restart."""
+        new = self.loader()
+        new.host, new.port = self.settings.host, self.settings.port
+        self.settings = new
+        self.runner.settings = new
+
     def state(self) -> dict:
+        self.reload_settings()
         return {"version": __version__, "settings": self.settings.summary(),
                 "groups": mods.catalogue(self.settings)}
 
@@ -215,7 +230,36 @@ def make_handler(app: App):
     return Handler
 
 
+def _stop_running_instance(host: str, port: int) -> None:
+    """Ask an older LOKI Studio on this port to quit, so the new one gets the port.
+
+    Without this a second start silently binds the next port while the browser
+    keeps showing the old instance with its old settings.
+    """
+    base = f"http://{host}:{port}"
+    try:
+        with urllib.request.urlopen(base + "/api/state", timeout=PROBE_TIMEOUT_S) as r:
+            if "groups" not in json.loads(r.read()):
+                return
+    except (OSError, ValueError, urllib.error.URLError):
+        return
+    print(f"Stopping the LOKI Studio already running at {base}/ ...")
+    req = urllib.request.Request(base + "/api/quit", b"{}", {"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=PROBE_TIMEOUT_S).read()
+    except (OSError, urllib.error.URLError):
+        pass
+    deadline = time.time() + QUIT_WAIT_S
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(base + "/api/state", timeout=PROBE_TIMEOUT_S).read()
+        except (OSError, urllib.error.URLError):
+            return
+        time.sleep(0.2)
+
+
 def serve(settings: Settings) -> None:
+    _stop_running_instance(settings.host, settings.port)
     app = App(settings)
     httpd = None
     port = settings.port
