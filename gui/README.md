@@ -11,6 +11,7 @@ gui/
 +-- loki_studio.local.json  your settings (optional, gitignored)
 +-- make_shortcut.py        desktop shortcut (Windows) / .desktop entry (Linux)
 +-- studio/                 server, program registry, runner, static page
+|   +-- history.py          CSV archive of finished runs (chart comparison)
 |   +-- hints/              option lists and help texts for form fields
 |       +-- auto/           generated from config/CONFIG_REFERENCE.md (do not edit)
 |       +-- common.json     hand-written, overrides auto/
@@ -33,6 +34,22 @@ gui/
 3. **Run** writes the config to `<workspace>/OUTPUT/GUI/runs/<program>_<time>.json`
    and starts the binary with `LOKI_WORKSPACE=<workspace>`. Results are the
    output files modified after the run started.
+
+## Chart tab
+
+Interactive chart of the CSV files a run wrote, drawn in the browser without any
+extra library (works offline).
+
+- **Run / File**: which run and which CSV file. Every finished run keeps a copy of
+  its CSV files in `OUTPUT/GUI/runs/<program>_<date>_<time>/` (the last 20 runs per
+  program), because the next run overwrites `OUTPUT/CSV`.
+  *OUTPUT/CSV (files now on disk)* shows files from command-line runs too.
+- **X / Y**: columns to plot (up to 8 Y columns). An `mjd` column is shown as a
+  calendar date (UTC).
+- **Compare with**: the same file from another run, drawn dashed in the same colours.
+- Drag a box to zoom (a flat box zooms only X), mouse wheel zooms X, double click
+  resets. Hover shows the values, a click on a legend item hides the series.
+  **PNG** saves the chart as an image.
 
 ## Field help and options
 

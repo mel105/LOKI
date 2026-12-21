@@ -1,6 +1,6 @@
 "use strict";
 // LOKI Studio front end: program tiles, config form generated from JSON,
-// run control with live log, and result viewer (plots, protocol, CSV, log).
+// run control with live log, and result viewer (plots, chart, protocol, CSV, log).
 
 const $ = (id) => document.getElementById(id);
 const S = {
@@ -13,6 +13,7 @@ const S = {
   pollTimer: 0,
   outputs: null,
   sel: { protocol: "", csv: "", log: "" },
+  chart: null,       // chart tab state, see resetChart()
 };
 
 // ------------------------------------------------------------------ helpers
@@ -129,6 +130,8 @@ async function openModule(id) {
   $("log").textContent = "";
   renderForm();
   renderOutputs();
+  resetChart();
+  loadChartSources(false);
   selectTab("plots");
   const cur = m.input_key ? getAt(S.config, m.input_key.split(".")) : "";
   $("selFile").textContent = cur || "none";
@@ -358,6 +361,7 @@ function handleSnapshot(snap) {
   }
   S.outputs = snap.outputs || null;
   renderOutputs();
+  loadChartSources(true);
   const o = S.outputs;
   if (snap.status === "done" && o && o.images.length) selectTab("plots");
 }
@@ -383,6 +387,7 @@ async function stopRun() {
 function selectTab(t) {
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.t === t);
   for (const p of document.querySelectorAll(".tab")) p.hidden = p.id !== "t-" + t;
+  if (t === "chart") S.chart?.view?.draw();
 }
 
 function setCount(t, n) {
@@ -450,6 +455,156 @@ function openViewer(f, stamp) {
   $("viewerImg").src = `/api/output?path=${q(f.path)}&t=${stamp}`;
   $("viewerName").textContent = f.name;
   $("viewer").hidden = false;
+}
+
+// ------------------------------------------------------------------ chart
+
+const MAX_Y = CHART_COLORS.length;
+const X_NAME_RE = /mjd|time|^t$|^index$|^x$|epoch|period|^lag/i;
+
+function resetChart() {
+  S.chart = {
+    runs: [], current: [],   // archived runs, files now in OUTPUT/CSV
+    src: "", file: "", x: -1, ys: [], cmp: "", points: false, xDate: false,
+    cache: new Map(),        // path -> /api/series result
+    view: null,              // LokiChart
+  };
+  $("t-chart").replaceChildren(el("div", { class: "muted" }, "Loading..."));
+  setCount("chart", 0);
+}
+
+async function loadChartSources(newest) {
+  const C = S.chart, modId = S.mod.module.id;
+  try {
+    const r = await api("/api/history?id=" + q(modId));
+    if (S.chart !== C || S.mod.module.id !== modId) return;
+    C.runs = r.runs;
+    C.current = r.current;
+  } catch (e) { $("t-chart").replaceChildren(el("div", { class: "muted" }, e.message)); return; }
+  C.cache.clear();           // a new run may have overwritten files
+  const ids = C.runs.map((x) => x.id);
+  if (newest || !C.src || (C.src !== "current" && !ids.includes(C.src))) C.src = ids[0] || (C.current.length ? "current" : "");
+  if (C.cmp && !ids.includes(C.cmp)) C.cmp = "";
+  setCount("chart", C.runs.length);
+  renderChart();
+}
+
+function chartFiles(src) {
+  const C = S.chart;
+  if (src === "current") return C.current;
+  return C.runs.find((r) => r.id === src)?.csv || [];
+}
+
+function runLabel(src) {
+  if (src === "current") return "OUTPUT/CSV";
+  const r = S.chart.runs.find((x) => x.id === src);
+  return r ? r.label : src;
+}
+
+async function series(path) {
+  const C = S.chart;
+  if (!C.cache.has(path)) C.cache.set(path, await api("/api/series?path=" + q(path)));
+  return C.cache.get(path);
+}
+
+function defaultAxes(d) {
+  const num = d.header.map((h, i) => i).filter((i) => d.numeric[i]);
+  const x = num.find((i) => X_NAME_RE.test(d.header[i])) ?? num[0] ?? -1;
+  const ys = num.filter((i) => i !== x && !/^index$/i.test(d.header[i])).slice(0, 1);
+  return { x, ys };
+}
+
+async function renderChart() {
+  const C = S.chart, box = $("t-chart");
+  if (!C.src) {
+    box.replaceChildren(el("div", { class: "muted" },
+      "No CSV output yet. Run the program; every run's CSV files are kept for comparison."));
+    return;
+  }
+  const files = chartFiles(C.src);
+  if (!files.some((f) => f.name === C.file)) { C.file = files[0]?.name || ""; C.x = -1; }
+  const file = files.find((f) => f.name === C.file);
+
+  const srcSel = el("select", { title: "Run whose CSV files are shown" },
+    C.runs.map((r) => el("option", { value: r.id, selected: r.id === C.src }, `${r.label}  (${r.status})`)),
+    C.current.length ? el("option", { value: "current", selected: C.src === "current" }, "OUTPUT/CSV (files now on disk)") : null);
+  srcSel.onchange = () => { C.src = srcSel.value; if (C.cmp === C.src) C.cmp = ""; renderChart(); };
+  const fileSel = el("select", {}, files.map((f) => el("option", { value: f.name, selected: f.name === C.file }, f.name)));
+  fileSel.onchange = () => { C.file = fileSel.value; C.x = -1; renderChart(); };
+
+  const others = C.runs.filter((r) => r.id !== C.src && r.csv.some((f) => f.name === C.file));
+  const cmpSel = el("select", { title: "Overlay the same file from another run (dashed)" },
+    el("option", { value: "" }, "none"),
+    others.map((r) => el("option", { value: r.id, selected: r.id === C.cmp }, `${r.label}  (${r.status})`)));
+  cmpSel.onchange = () => { C.cmp = cmpSel.value; drawChart(); };
+
+  const bar = el("div", { class: "chart-bar" },
+    el("label", {}, "Run ", srcSel), el("label", {}, "File ", fileSel), el("label", {}, "Compare with ", cmpSel));
+  const cols = el("div", { class: "chart-cols" });
+  const plot = el("div", { class: "chart-host" });
+  box.replaceChildren(bar, cols, plot);
+  C.view = new LokiChart(plot);
+  if (!file) { plot.replaceChildren(el("div", { class: "muted" }, "This run wrote no CSV file.")); return; }
+
+  let d;
+  try { d = await series(file.path); } catch (e) { plot.replaceChildren(el("div", { class: "muted" }, e.message)); return; }
+  if (C.x < 0 || !d.numeric[C.x]) Object.assign(C, defaultAxes(d));
+  C.ys = C.ys.filter((i) => d.numeric[i] && i !== C.x);
+  C.xDate = /mjd/i.test(d.header[C.x] || "");
+
+  const num = d.header.map((h, i) => i).filter((i) => d.numeric[i]);
+  const xSel = el("select", {}, num.map((i) => el("option", { value: i, selected: i === C.x }, d.header[i])));
+  xSel.onchange = () => { C.x = +xSel.value; C.ys = C.ys.filter((i) => i !== C.x); C.xDate = /mjd/i.test(d.header[C.x]); renderChart(); };
+  const dateBox = el("input", { type: "checkbox", checked: C.xDate, title: "Show MJD as calendar date (UTC)" });
+  dateBox.onchange = () => { C.xDate = dateBox.checked; drawChart(); };
+  const ptsBox = el("input", { type: "checkbox", checked: C.points });
+  ptsBox.onchange = () => { C.points = ptsBox.checked; drawChart(); };
+  const yBoxes = num.filter((i) => i !== C.x).map((i) => {
+    const cb = el("input", { type: "checkbox", checked: C.ys.includes(i) });
+    cb.onchange = () => {
+      if (cb.checked && C.ys.length >= MAX_Y) { cb.checked = false; toast(`At most ${MAX_Y} columns at once.`, true); return; }
+      C.ys = cb.checked ? [...C.ys, i] : C.ys.filter((j) => j !== i);
+      drawChart();
+    };
+    return el("label", { class: "ycol" }, cb, d.header[i]);
+  });
+  cols.replaceChildren(
+    el("div", { class: "chart-bar" },
+      el("label", {}, "X ", xSel), el("label", {}, dateBox, " date axis"), el("label", {}, ptsBox, " points"),
+      el("span", { class: "spacer" }),
+      el("span", { class: "muted" }, "drag = zoom, wheel = zoom X, double click = reset"),
+      el("button", { class: "btn small", onclick: () => C.view.reset() }, "Reset zoom"),
+      el("button", { class: "btn small", onclick: () => C.view.png(C.file.replace(/\.csv$/i, "") + "_chart.png") }, "PNG")),
+    el("div", { class: "ycols" }, el("span", { class: "muted" }, "Y "), yBoxes),
+    d.truncated ? el("div", { class: "muted" }, "Only the first rows of this file are shown.") : "");
+  drawChart();
+}
+
+async function drawChart() {
+  const C = S.chart;
+  const file = chartFiles(C.src).find((f) => f.name === C.file);
+  if (!file || !C.view) return;
+  const d = await series(file.path);
+  const num = d.header.map((h, i) => i).filter((i) => d.numeric[i] && i !== C.x);
+  const color = (i) => CHART_COLORS[(C.ys.length <= MAX_Y && num.length > MAX_Y ? C.ys.indexOf(i) : num.indexOf(i)) % MAX_Y];
+  const out = [];
+  const add = (dd, tag, dash) => {
+    const xi = dd.header.indexOf(d.header[C.x]);
+    for (const i of C.ys) {
+      const yi = dd.header.indexOf(d.header[i]);
+      if (xi < 0 || yi < 0 || !dd.numeric[yi]) continue;
+      out.push({ name: d.header[i] + tag, x: dd.columns[xi], y: dd.columns[yi], color: color(i), dash });
+    }
+  };
+  add(d, C.cmp ? `  [${runLabel(C.src)}]` : "", false);
+  if (C.cmp) {
+    const f2 = chartFiles(C.cmp).find((f) => f.name === C.file);
+    if (f2) {
+      try { add(await series(f2.path), `  [${runLabel(C.cmp)}]`, true); } catch (e) { toast(e.message, true); }
+    }
+  }
+  if (S.chart !== C) return;
+  C.view.set(out, { xDate: C.xDate, points: C.points, xLabel: d.header[C.x] });
 }
 
 // ------------------------------------------------------------------ saved configs

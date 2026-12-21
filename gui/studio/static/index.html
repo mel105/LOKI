@@ -67,6 +67,7 @@
       <div class="panel-head">
         <div class="tabs" id="tabs">
           <button data-t="plots" class="on">Plots</button>
+          <button data-t="chart" title="Interactive chart of the CSV outputs, comparison of runs">Chart</button>
           <button data-t="protocol">Protocol</button>
           <button data-t="csv">CSV</button>
           <button data-t="log">Log</button>
@@ -76,6 +77,7 @@
       </div>
       <div class="panel-body">
         <div class="tab" id="t-plots"><div class="muted">Run the program to see its plots.</div></div>
+        <div class="tab" id="t-chart" hidden></div>
         <div class="tab" id="t-protocol" hidden></div>
         <div class="tab" id="t-csv" hidden></div>
         <div class="tab" id="t-log" hidden><pre id="log" class="log"></pre></div>
@@ -89,6 +91,7 @@
 <div id="toast" hidden></div>
 <div id="stopped" hidden><div><b>LOKI Studio was stopped.</b><br>You can close this tab. Start it again from the desktop shortcut.</div></div>
 
+<script src="/static/chart.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
