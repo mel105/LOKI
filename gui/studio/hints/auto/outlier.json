@@ -1,0 +1,162 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.time_format": {
+        "help": "X-axis label format. Empty = inherit from input.time_format."
+    },
+    "plots.enabled.time_series": {
+        "help": "Basic time series line plot"
+    },
+    "plots.enabled.histogram": {
+        "help": "Value histogram"
+    },
+    "plots.enabled.acf": {
+        "help": "Autocorrelation function"
+    },
+    "plots.enabled.qq_plot": {
+        "help": "Quantile-quantile plot"
+    },
+    "plots.enabled.boxplot": {
+        "help": "Box-and-whisker plot"
+    },
+    "plots.enabled.original_series": {
+        "help": "Original series with outlier markers (triangles)"
+    },
+    "plots.enabled.adjusted_series": {
+        "help": "Cleaned (outlier-replaced) series"
+    },
+    "plots.enabled.homog_comparison": {
+        "help": "Original vs cleaned overlay"
+    },
+    "plots.enabled.deseasonalized": {
+        "help": "Residuals with outlier markers (only when deseasonalization is active)"
+    },
+    "plots.enabled.seasonal_overlay": {
+        "help": "Original series + seasonal model overlay (only when deseasonalization is active)"
+    },
+    "plots.enabled.residuals_with_bounds": {
+        "help": "Residuals + detection threshold lines"
+    },
+    "plots.enabled.outlier_overlay": {
+        "help": "Pre-outlier and post-outlier detections on one plot. Relevant only for loki_homogeneity \u2014 ignored by loki_outlier which has a single detection pass."
+    },
+    "plots.enabled.leverage_plot": {
+        "help": "Leverage values h_ii vs time with threshold line and flagged positions. Generated only when detection.method is hat_matrix."
+    },
+    "stats.enabled": {
+        "help": "Enable or disable the hat matrix detector."
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "outlier.deseasonalization.strategy": {
+        "help": "Deseasonalization method.",
+        "options": [
+            "median_year",
+            "moving_average",
+            "none"
+        ]
+    },
+    "outlier.deseasonalization.ma_window_size": {
+        "help": "Window length in samples for moving_average."
+    },
+    "outlier.deseasonalization.median_year_min_years": {
+        "help": "Minimum years per day-of-year slot for median_year. Slots with fewer years return NaN and are not subtracted."
+    },
+    "outlier.detection.method": {
+        "help": "Detection algorithm.",
+        "options": [
+            "mad",
+            "iqr",
+            "zscore",
+            "mad_bounds",
+            "hat_matrix"
+        ]
+    },
+    "outlier.detection.iqr_multiplier": {
+        "help": "Fence width for iqr. Standard: 1.5 (mild), 3.0 (extreme)."
+    },
+    "outlier.detection.mad_multiplier": {
+        "help": "Threshold multiplier for mad and mad_bounds. Roughly equivalent to sigma units after normalisation by 0.6745."
+    },
+    "outlier.detection.zscore_threshold": {
+        "help": "Z-score threshold for zscore. Flags values with |z| > threshold."
+    },
+    "outlier.replacement.strategy": {
+        "help": "Fill method.",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean",
+            "spline"
+        ]
+    },
+    "outlier.replacement.max_fill_length": {
+        "help": "Maximum consecutive outlier positions to fill. 0 = no limit. Set > 0 to leave long gaps as NaN (e.g. instrument outages)."
+    },
+    "outlier.hat_matrix.ar_order": {
+        "help": "AR lag order p. Each row of the design matrix contains p lagged residual values. Higher p captures more temporal context."
+    },
+    "outlier.hat_matrix.significance_level": {
+        "help": "Alpha for the chi-squared threshold. Threshold = chi2_quantile(1 - alpha, p) / n."
+    },
+    "outlier.hat_matrix.enabled": {
+        "help": "Enable or disable the hat matrix detector."
+    }
+}

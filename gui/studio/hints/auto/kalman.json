@@ -1,0 +1,135 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.kalman_overlay": {
+        "help": "Original (grey dots) + filtered (blue line) + smoothed RTS (red line, if enabled) + 2-sigma confidence band (shaded blue). Full series length."
+    },
+    "plots.kalman_innovations": {
+        "help": "t-1]) vs time. Steady-state +/-2sigma band shown as dashed horizontal lines."
+    },
+    "plots.kalman_gain": {
+        "help": "Kalman gain K[t][0] vs time. Shows convergence from initial value to steady-state."
+    },
+    "plots.kalman_uncertainty": {
+        "help": "T]) vs time."
+    },
+    "plots.kalman_forecast": {
+        "help": "Last 1461 observed samples + forecast with 2-sigma prediction interval. Only generated when forecast.steps > 0."
+    },
+    "plots.kalman_diagnostics": {
+        "help": "4-panel residual diagnostics of innovations: residuals vs fitted, Normal Q-Q with 95% bands, histogram with normal fit, ACF. Delegates to loki::Plot::residualDiagnostics()."
+    },
+    "kalman.gap_fill_strategy": {
+        "help": "Gap filling strategy.",
+        "options": [
+            "auto",
+            "linear",
+            "median_year",
+            "none"
+        ]
+    },
+    "kalman.gap_fill_max_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit. Longer gaps remain as NaN and are handled by the filter."
+    },
+    "kalman.model": {
+        "help": "State space model.",
+        "options": [
+            "local_level",
+            "local_trend",
+            "constant_velocity"
+        ]
+    },
+    "kalman.noise.estimation": {
+        "help": "Noise estimation method.",
+        "options": [
+            "manual",
+            "heuristic",
+            "em"
+        ]
+    },
+    "kalman.noise.Q": {
+        "help": "Process noise variance (manual mode only). Must be > 0."
+    },
+    "kalman.noise.R": {
+        "help": "Measurement noise variance (manual mode only). Must be > 0."
+    },
+    "kalman.noise.smoothing_factor": {
+        "help": "Q = R / smoothing_factor (heuristic mode). Must be > 0."
+    },
+    "kalman.noise.Q_init": {
+        "help": "Initial Q for EM algorithm. Must be > 0."
+    },
+    "kalman.noise.R_init": {
+        "help": "Initial R for EM algorithm. Must be > 0."
+    },
+    "kalman.noise.em_max_iter": {
+        "help": "Maximum EM iterations. Must be >= 1."
+    },
+    "kalman.noise.em_tol": {
+        "help": "EM convergence criterion: relative change in log-likelihood. Must be > 0."
+    },
+    "kalman.smoother": {
+        "help": "Backward smoother.",
+        "options": [
+            "rts",
+            "none"
+        ]
+    },
+    "kalman.forecast.steps": {
+        "help": "Number of prediction steps beyond the last observation. 0 = no forecast. Must be >= 0."
+    },
+    "kalman.forecast.confidence_level": {
+        "help": "Confidence level for the prediction interval. The interval is state +/- z * std, where z = 1.96 for 95%."
+    },
+    "kalman.significance_level": {
+        "help": "Reserved for future hypothesis tests on innovations. Not currently used in the pipeline."
+    }
+}

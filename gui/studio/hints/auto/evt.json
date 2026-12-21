@@ -1,0 +1,147 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "evt.method": {
+        "help": "Analysis method. \"pot\", \"block_maxima\", or \"both\".",
+        "options": [
+            "pot",
+            "block_maxima",
+            "both"
+        ]
+    },
+    "evt.time_unit": {
+        "help": "Time unit for lambda (exceedance rate) and return periods.",
+        "options": [
+            "seconds",
+            "minutes",
+            "hours",
+            "days",
+            "years"
+        ]
+    },
+    "evt.return_periods": {
+        "help": "Return periods to estimate, expressed in time_unit units. Must be non-empty."
+    },
+    "evt.confidence_level": {
+        "help": "Confidence level for CI on return levels. Must be in (0, 1)."
+    },
+    "evt.significance_level": {
+        "help": "Alpha for GoF test rejection decisions."
+    },
+    "evt.gap_fill_strategy": {
+        "help": "Gap fill strategy before analysis. \"linear\", \"median_year\", \"spline\", \"none\"."
+    },
+    "evt.gap_fill_max_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "evt.deseasonalization.enabled": {
+        "help": "Enable deseasonalization before EVT."
+    },
+    "evt.deseasonalization.strategy": {
+        "help": "Deseasonalization method. \"none\", \"moving_average\", \"median_year\".",
+        "options": [
+            "median_year",
+            "moving_average",
+            "none"
+        ]
+    },
+    "evt.deseasonalization.ma_window_size": {
+        "help": "MA window in samples for moving_average. For 6-hourly data: 1461 = 1 year."
+    },
+    "evt.deseasonalization.median_year_min_years": {
+        "help": "Minimum years per slot for median_year. Slots with fewer years return NaN."
+    },
+    "evt.threshold.auto": {
+        "help": "If true, use mean excess elbow detection to select the threshold automatically."
+    },
+    "evt.threshold.method": {
+        "help": "Auto-selection method. Only \"mean_excess\" is currently implemented."
+    },
+    "evt.threshold.value": {
+        "help": "Manual threshold value. Used only when auto = false."
+    },
+    "evt.threshold.min_exceedances": {
+        "help": "Minimum required exceedances above the threshold. Must be >= 5. Enforced in both auto and manual modes."
+    },
+    "evt.threshold.n_candidates": {
+        "help": "Number of candidate thresholds evaluated in auto mode. Range spans from the median to the quantile leaving min_exceedances above it."
+    },
+    "evt.ci.enabled": {
+        "help": "Compute confidence intervals for return levels."
+    },
+    "evt.ci.method": {
+        "help": "CI method."
+    },
+    "evt.ci.n_bootstrap": {
+        "help": "Number of bootstrap replicas. Used only when method = \"bootstrap\"."
+    },
+    "evt.ci.max_exceedances_bootstrap": {
+        "help": "Maximum exceedances used in bootstrap resampling. For large n, a random subsample of this size is drawn before resampling."
+    },
+    "evt.block_maxima.block_size": {
+        "help": "Number of samples per block. Must be >= 2."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.evt_mean_excess": {
+        "help": "X>u] vs threshold u. Red dashed line = selected threshold. Linear region indicates valid GPD approximation. POT only."
+    },
+    "plots.evt_stability": {
+        "help": "Two-panel plot: xi (shape) and sigma (scale) stability vs threshold u. Parameters should be approximately constant in the valid GPD region. POT only."
+    },
+    "plots.evt_return_levels": {
+        "help": "Return level estimate (solid blue) + CI bounds (dashed) on log T axis. CI bounds reflect the chosen CI method."
+    },
+    "plots.evt_exceedances": {
+        "help": "Empirical CDF of exceedances (blue dots) vs fitted GPD CDF (red curve). Good fit = dots close to curve. POT only."
+    },
+    "plots.evt_gpd_fit": {
+        "help": "GPD Q-Q plot: theoretical GPD quantiles vs empirical quantiles. Points on the dashed reference line indicate a good fit. POT only."
+    }
+}

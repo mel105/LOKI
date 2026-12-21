@@ -54,6 +54,16 @@ class RegistryTest(unittest.TestCase):
         for m in mods.MODULES:
             self.assertTrue(os.path.isdir(os.path.join(ROOT, "apps", m.app_dir)), m.app_dir)
 
+    def test_generated_hints_are_up_to_date(self):
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(GUI, "tools", "make_hints.py"), "--check"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_every_module_gets_help_text(self):
+        for m in mods.MODULES:
+            self.assertTrue(any("help" in h for h in mods.hints(m).values()), m.id)
+
     def test_hint_options_contain_default_value(self):
         # Only the modules whose configs were checked against the C++ parser.
         for m in (mods.get("outlier"),):

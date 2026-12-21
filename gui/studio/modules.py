@@ -110,7 +110,7 @@ def load_default_config(m: Module, s: Settings) -> dict:
 
 
 def _read_hints(name: str) -> dict:
-    path = os.path.join(HINTS_DIR, name + ".json")
+    path = os.path.join(HINTS_DIR, *name.split("/")) + ".json"
     if not os.path.isfile(path):
         return {}
     with open(path, encoding="utf-8") as f:
@@ -118,9 +118,18 @@ def _read_hints(name: str) -> dict:
 
 
 def hints(m: Module) -> dict:
-    """Field hints keyed by dotted path; module hints override common ones."""
-    out = _read_hints("common")
-    out.update(_read_hints(m.id))
+    """Field hints keyed by dotted path.
+
+    Layers, later ones win per field: generated from CONFIG_REFERENCE.md
+    (hints/auto/, see gui/tools/make_hints.py), hand-written common.json,
+    hand-written <id>.json.
+    """
+    out: dict = {}
+    for layer in ("auto/" + m.id, "common", m.id):
+        for key, h in _read_hints(layer).items():
+            merged = dict(out.get(key, {}))
+            merged.update(h)
+            out[key] = merged
     return out
 
 

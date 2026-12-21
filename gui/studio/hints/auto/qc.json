@@ -1,0 +1,118 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "qc.temporal_enabled": {
+        "help": "Run Section 1: temporal coverage analysis."
+    },
+    "qc.stats_enabled": {
+        "help": "Run Section 2: descriptive statistics."
+    },
+    "qc.outlier_enabled": {
+        "help": "Run Section 3: outlier detection."
+    },
+    "qc.sampling_enabled": {
+        "help": "Run Section 4: sampling rate analysis. Always runs first (required by other sections)."
+    },
+    "qc.seasonal_enabled": {
+        "help": "Run Section 5: seasonal consistency. Auto-disabled when median step > 3600 s."
+    },
+    "qc.hurst_enabled": {
+        "help": "Include Hurst exponent in descriptive stats (R/S analysis). Can be slow for large n."
+    },
+    "qc.ma_window_size": {
+        "help": "Moving average window in samples for trend removal before outlier detection. Should cover one dominant period: daily data -> 365, 6-hourly -> 1461."
+    },
+    "qc.significance_level": {
+        "help": "Alpha for the Jarque-Bera normality test."
+    },
+    "qc.uniformity_threshold": {
+        "help": "Fraction of non-uniform time steps above which Lomb-Scargle is recommended over FFT."
+    },
+    "qc.min_span_years": {
+        "help": "Minimum series span in years for MedianYearSeries gap filling to be recommended."
+    },
+    "qc.outlier.iqr_enabled": {
+        "help": "Enable IQR-based outlier detection."
+    },
+    "qc.outlier.iqr_multiplier": {
+        "help": "IQR fence multiplier. Standard: 1.5 (mild outliers)."
+    },
+    "qc.outlier.mad_enabled": {
+        "help": "Enable MAD-based outlier detection."
+    },
+    "qc.outlier.mad_multiplier": {
+        "help": "Normalised MAD multiplier (~sigma units under normality)."
+    },
+    "qc.outlier.zscore_enabled": {
+        "help": "Enable Z-score outlier detection."
+    },
+    "qc.outlier.zscore_threshold": {
+        "help": "Z-score threshold. Flags values with |z| > threshold."
+    },
+    "qc.seasonal.enabled": {
+        "help": "Enable the seasonal consistency check. Automatically overridden to false when median step > 3600 s (sub-hourly data)."
+    },
+    "qc.seasonal.min_years_per_slot": {
+        "help": "Minimum valid years per MedianYearSeries slot for the profile to be considered reliable."
+    },
+    "qc.seasonal.min_month_coverage": {
+        "help": "Minimum fraction of expected epochs per calendar month below which a month is considered poorly covered. Years with more than 6 poorly-covered months are flagged."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.qc_coverage": {
+        "help": "Time-axis bar chart coloured by worst flag per day (or per epoch for short series). Green = valid, orange = outlier, red = gap."
+    },
+    "plots.qc_histogram": {
+        "help": "Value histogram with fitted normal curve overlay."
+    },
+    "plots.qc_acf": {
+        "help": "ACF of valid observations up to plot_options.acf_max_lag lags."
+    }
+}

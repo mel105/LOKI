@@ -1,0 +1,184 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.time_format": {
+        "help": "X-axis label format. Empty = inherit from input.time_format."
+    },
+    "plots.enabled.time_series": {
+        "help": "Basic time series line plot"
+    },
+    "plots.enabled.histogram": {
+        "help": "Value histogram"
+    },
+    "plots.enabled.acf": {
+        "help": "Autocorrelation function"
+    },
+    "plots.enabled.qq_plot": {
+        "help": "Quantile-quantile plot"
+    },
+    "plots.enabled.boxplot": {
+        "help": "Box-and-whisker plot"
+    },
+    "plots.enabled.filter_overlay": {
+        "help": "Original + filtered series on one plot, two coloured lines."
+    },
+    "plots.enabled.filter_overlay_residuals": {
+        "help": "Two-panel plot: upper = original + filtered overlay, lower = residuals (original - filtered). Main diagnostic plot."
+    },
+    "plots.enabled.filter_residuals": {
+        "help": "Standalone residuals line plot."
+    },
+    "plots.enabled.filter_residuals_acf": {
+        "help": "ACF of residuals with 95% confidence band. Useful for verifying that filter removed the target frequency component."
+    },
+    "plots.enabled.residuals_histogram": {
+        "help": "Histogram of residuals."
+    },
+    "plots.enabled.residuals_qq": {
+        "help": "Q-Q plot of residuals against normal distribution."
+    },
+    "stats.enabled": {
+        "help": "Compute and log descriptive statistics for each loaded series"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "filter.gap_filling.strategy": {
+        "help": "Fill strategy.",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean",
+            "none"
+        ]
+    },
+    "filter.gap_filling.max_fill_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "filter.method": {
+        "help": "Filter algorithm.",
+        "options": [
+            "moving_average",
+            "ema",
+            "weighted_ma",
+            "kernel",
+            "loess",
+            "savitzky_golay",
+            "spline"
+        ]
+    },
+    "filter.auto_window_method": {
+        "help": "Advisor method used when window/bandwidth is 0.",
+        "options": [
+            "silverman_mad",
+            "silverman",
+            "acf_peak"
+        ]
+    },
+    "filter.moving_average.window": {
+        "help": "Symmetric window length in samples (must be odd). 0 = auto via advisor."
+    },
+    "filter.ema.alpha": {
+        "help": "Smoothing factor in (0, 1]. Smaller = smoother. No auto-window applies."
+    },
+    "filter.weighted_ma.weights": {
+        "help": "Symmetric weight vector. Length determines window size. Must be non-empty."
+    },
+    "filter.kernel.bandwidth": {
+        "help": "Fraction of series length used as kernel half-width: k = ceil(bw * n). Range: (0, 1]. 0 = auto via advisor."
+    },
+    "filter.kernel.kernel_type": {
+        "help": "Kernel shape.",
+        "options": [
+            "epanechnikov",
+            "gaussian",
+            "uniform",
+            "triangular"
+        ]
+    },
+    "filter.kernel.gaussian_cutoff": {
+        "help": "Truncation limit for Gaussian kernel in units of h (standard deviations). Ignored for other kernels."
+    },
+    "filter.loess.bandwidth": {
+        "help": "Fraction of series length used as k-nearest-neighbour span. Range: (0, 1]. 0 = auto via advisor."
+    },
+    "filter.loess.degree": {
+        "help": "Polynomial degree for local regression. 1 = linear, 2 = quadratic."
+    },
+    "filter.loess.kernel_type": {
+        "help": "Weighting kernel for local regression.",
+        "options": [
+            "tricube",
+            "epanechnikov",
+            "gaussian"
+        ]
+    },
+    "filter.loess.robust": {
+        "help": "Enable IRLS robust fitting (downweights outliers). Recommended when residuals contain outliers."
+    },
+    "filter.loess.robust_iterations": {
+        "help": "Number of IRLS re-weighting iterations. Only used when robust: true."
+    },
+    "filter.savitzky_golay.window": {
+        "help": "Convolution window length in samples (must be odd and >= degree + 2). 0 = auto via advisor."
+    },
+    "filter.savitzky_golay.degree": {
+        "help": "Polynomial degree for local fitting. Must satisfy degree < window."
+    }
+}

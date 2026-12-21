@@ -1,0 +1,142 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.spectral_psd": {
+        "help": "PSD / periodogram on log-log axes (X = period in days, Y = power). Dominant peaks annotated with rank numbers (red impulse lines)."
+    },
+    "plots.spectral_peaks": {
+        "help": "Annotated peak markers on the PSD plot. Set false to show a clean PSD without annotations. Has no effect if spectral_psd is false."
+    },
+    "plots.spectral_amplitude": {
+        "help": "Amplitude spectrum |X[k]| on log-linear axes (X = period, Y = amplitude in signal units). Useful for interpreting peak strength in physical units. FFT only -- for Lomb-Scargle, amplitude = sqrt(normalised power)."
+    },
+    "plots.spectral_phase": {
+        "help": "Phase spectrum atan2(Im, Re) in radians. Only significant-amplitude frequencies are plotted (threshold: 1% of max amplitude). FFT only -- empty for Lomb-Scargle."
+    },
+    "plots.spectral_spectrogram": {
+        "help": "2-D time-frequency heatmap (STFT). Only generated when spectral.spectrogram.enabled is also true."
+    },
+    "spectral.gap_fill_strategy": {
+        "help": "Gap filling applied before analysis. linear, forward_fill, mean, none.",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean",
+            "none"
+        ]
+    },
+    "spectral.gap_fill_max_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "spectral.method": {
+        "help": "Analysis method.",
+        "options": [
+            "auto",
+            "fft",
+            "lomb_scargle"
+        ]
+    },
+    "spectral.fft.window_function": {
+        "help": "Tapering window applied before FFT.",
+        "options": [
+            "hann",
+            "hamming",
+            "blackman",
+            "flattop",
+            "rectangular"
+        ]
+    },
+    "spectral.fft.welch": {
+        "help": "Enable Welch PSD averaging. Reduces variance at the cost of frequency resolution."
+    },
+    "spectral.fft.welch_segments": {
+        "help": "Number of overlapping segments for Welch. Must be >= 2."
+    },
+    "spectral.fft.welch_overlap": {
+        "help": "Segment overlap fraction in [0, 1)."
+    },
+    "spectral.lomb_scargle.oversampling": {
+        "help": "Frequency grid oversampling factor. Must be >= 1."
+    },
+    "spectral.lomb_scargle.fast_nfft": {
+        "help": "Reserved: NFFT approximation for n >= 100k (not yet implemented)."
+    },
+    "spectral.lomb_scargle.fap_threshold": {
+        "help": "False Alarm Probability threshold for peak reporting. Peaks with FAP > threshold are excluded."
+    },
+    "spectral.spectrogram.enabled": {
+        "help": "Enable STFT computation."
+    },
+    "spectral.spectrogram.window_length": {
+        "help": "STFT window length in samples. Must be >= 4."
+    },
+    "spectral.spectrogram.overlap": {
+        "help": "Window overlap fraction in [0, 1). Higher = more frames = smoother time axis."
+    },
+    "spectral.spectrogram.focus_period_min": {
+        "help": "Lower period bound in days for the frequency zoom. 0.0 = no zoom."
+    },
+    "spectral.spectrogram.focus_period_max": {
+        "help": "Upper period bound in days for the frequency zoom. 0.0 = no zoom."
+    },
+    "spectral.peaks.top_n": {
+        "help": "Maximum number of peaks to report."
+    },
+    "spectral.peaks.min_period_days": {
+        "help": "Ignore peaks with period shorter than this. 0.0 = no lower limit."
+    },
+    "spectral.peaks.max_period_days": {
+        "help": "Ignore peaks with period longer than this. 0.0 = no upper limit."
+    },
+    "spectral.significance_level": {
+        "help": "Reserved for future hypothesis tests on spectral peaks."
+    }
+}

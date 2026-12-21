@@ -1,0 +1,159 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "stats.enabled": {
+        "help": "Run the ADF test."
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "stationarity.deseasonalization.strategy": {
+        "help": "Deseasonalization method.",
+        "options": [
+            "median_year",
+            "moving_average",
+            "none"
+        ]
+    },
+    "stationarity.deseasonalization.ma_window_size": {
+        "help": "Window in samples for moving_average. For 6-hourly data: 1461 = 1 year."
+    },
+    "stationarity.deseasonalization.median_year_min_years": {
+        "help": "Minimum years per slot for median_year."
+    },
+    "stationarity.differencing.apply": {
+        "help": "Apply differencing before running tests."
+    },
+    "stationarity.differencing.order": {
+        "help": "Differencing order. 1 = first differences y[t] - y[t-1]. 2 = second differences. Maximum: 2."
+    },
+    "stationarity.tests.adf.enabled": {
+        "help": "Run the ADF test."
+    },
+    "stationarity.tests.adf.trend_type": {
+        "help": "Deterministic component included in the regression.",
+        "options": [
+            "none",
+            "constant",
+            "trend"
+        ]
+    },
+    "stationarity.tests.adf.lag_selection": {
+        "help": "Method for automatic lag order selection.",
+        "options": [
+            "aic",
+            "bic",
+            "fixed"
+        ]
+    },
+    "stationarity.tests.adf.max_lags": {
+        "help": "Upper bound on lag search. -1 = auto via Schwert (1989): floor(12 * (n/100)^0.25)."
+    },
+    "stationarity.tests.adf.significance_level": {
+        "help": "Alpha for the rejected flag in the protocol."
+    },
+    "stationarity.tests.kpss.enabled": {
+        "help": "Run the KPSS test."
+    },
+    "stationarity.tests.kpss.trend_type": {
+        "help": "Model specification.",
+        "options": [
+            "level",
+            "trend"
+        ]
+    },
+    "stationarity.tests.kpss.significance_level": {
+        "help": "Alpha for the rejected flag. Supported: 0.01, 0.025, 0.05, 0.10."
+    },
+    "stationarity.tests.pp.enabled": {
+        "help": "Run the PP test."
+    },
+    "stationarity.tests.pp.trend_type": {
+        "help": "Same options as ADF: none, constant, trend.",
+        "options": [
+            "none",
+            "constant",
+            "trend"
+        ]
+    },
+    "stationarity.tests.pp.significance_level": {
+        "help": "Alpha for the rejected flag."
+    },
+    "stationarity.tests.runs_test.enabled": {
+        "help": "Run the runs test."
+    },
+    "stationarity.significance_level": {
+        "help": "Alpha for the rejected flag in the protocol."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.enabled.time_series": {
+        "help": "Basic time series line plot"
+    },
+    "plots.enabled.histogram": {
+        "help": "Value histogram"
+    },
+    "plots.enabled.acf": {
+        "help": "Autocorrelation function"
+    },
+    "plots.enabled.qq_plot": {
+        "help": "Quantile-quantile plot"
+    },
+    "plots.enabled.pacf_plot": {
+        "help": "Partial autocorrelation function (PACF) of the residuals with 95% confidence band at +/- 1.96/sqrt(n). Used to identify the AR order p for ARIMA modelling: PACF cuts off sharply at lag p for a pure AR(p) process."
+    }
+}

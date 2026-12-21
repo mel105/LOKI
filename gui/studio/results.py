@@ -67,6 +67,8 @@ def read_csv(path: str, delimiter: str = ";") -> dict:
 
 
 def preview(path: str) -> dict:
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"File not found: {path}")
     lines: List[str] = []
     with open(path, encoding="utf-8", errors="replace") as f:
         for i, line in enumerate(f):

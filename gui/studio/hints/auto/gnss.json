@@ -1,0 +1,199 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "gnss.task": {
+        "help": "Processing task. See Section 24.3."
+    },
+    "gnss.mode": {
+        "help": "Station mode. \"static\" or \"kinematic\"."
+    },
+    "gnss.station": {
+        "help": "Station identifier (up to 9 characters). Used in output file names."
+    },
+    "gnss.year": {
+        "help": "Year of observation (informational, used in logs)."
+    },
+    "gnss.doy": {
+        "help": "Day of year 1--366 (informational)."
+    },
+    "gnss.crx2rnx_path": {
+        "help": "Path to the CRX2RNX binary (Hatanaka decompressor). Relative to the working directory (project root)."
+    },
+    "gnss.nav_file": {
+        "help": "Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to workspace."
+    },
+    "gnss.obs_file": {
+        "help": "Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to workspace."
+    },
+    "gnss.constellations": {
+        "help": "Active constellations. See Section 24.4."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Minimum satellite elevation [deg]. Satellites below this angle are rejected."
+    },
+    "gnss.spp.enabled": {
+        "help": "Enable SPP solver. Also triggered when task = \"spp\"."
+    },
+    "gnss.spp.max_iterations": {
+        "help": "Maximum iterations per epoch. 10--20 is sufficient for static receivers. For kinematic with large position jumps, increase to 30."
+    },
+    "gnss.spp.convergence_threshold_m": {
+        "help": "< threshold [m]."
+    },
+    "gnss.spp.weighting": {
+        "help": "Observation weighting scheme. \"elevation\" = sin\u00b2(el), down-weights low satellites. \"uniform\" = equal weights (not recommended)."
+    },
+    "gnss.ppp.enabled": {
+        "help": "Enable SPP solver. Also triggered when task = \"spp\"."
+    },
+    "gnss.ppp.sp3_file": {
+        "help": "SP3-c/d precise orbit file. Lagrange order-9 interpolation to observation epochs. Required."
+    },
+    "gnss.ppp.clk_file": {
+        "help": "RINEX CLK precise satellite clock file. 30s or 5s sampling. Required."
+    },
+    "gnss.ppp.antex_file": {
+        "help": "IGS ANTEX file for satellite and receiver antenna phase centre offsets (PCO/PCV). Required."
+    },
+    "gnss.ppp.vmf3_file": {
+        "help": "VMF3 grid file for troposphere mapping (replaces Saastamoinen for PPP). Recommended."
+    },
+    "gnss.ppp.ocean_loading_blq": {
+        "help": "BLQ file with ocean loading coefficients. Generate at holt.oso.chalmers.se/loading/. Optional."
+    },
+    "gnss.ppp.if_combination": {
+        "help": "Use ionosphere-free linear combination (L1+L2 / P1+P2). Eliminates first-order ionosphere to ~0.1 mm. Recommended."
+    },
+    "gnss.ppp.ambiguity_resolution": {
+        "help": "Enable PPP-AR using OSB/FCB products. Requires osb_file. Planned."
+    },
+    "gnss.ppp.max_iterations": {
+        "help": "Maximum iterations per epoch. 10--20 is sufficient for static receivers. For kinematic with large position jumps, increase to 30."
+    },
+    "gnss.ppp.convergence_threshold_m": {
+        "help": "< threshold [m]."
+    },
+    "gnss.rtk.enabled": {
+        "help": "Enable SPP solver. Also triggered when task = \"spp\"."
+    },
+    "gnss.rtk.max_iterations": {
+        "help": "Maximum iterations per epoch. 10--20 is sufficient for static receivers. For kinematic with large position jumps, increase to 30."
+    },
+    "gnss.rtk.convergence_threshold_m": {
+        "help": "< threshold [m]."
+    },
+    "gnss.kinematic.process_noise_pos_m2s": {
+        "help": "Position process noise [m\u00b2/s] for the Kalman filter. Higher values allow faster position changes (more agile platform). For a train at 160 km/h use 1.0--10.0. For a pedestrian use 0.1."
+    },
+    "gnss.kinematic.process_noise_clk_m2s": {
+        "help": "Clock process noise [m\u00b2/s]. High value models a free-running quartz oscillator. For a TCXO receiver use 1000--10000."
+    },
+    "gnss.kinematic.output_trajectory": {
+        "help": "Export trajectory as CSV with lat/lon/h per epoch."
+    },
+    "gnss.kinematic.map_visualization": {
+        "help": "Export trajectory as GeoJSON for display on OpenStreetMap. Planned."
+    },
+    "gnss.corrections.ionosphere": {
+        "help": "Ionosphere model. See Section 24.6.1."
+    },
+    "gnss.corrections.troposphere": {
+        "help": "Troposphere model. See Section 24.6.2."
+    },
+    "gnss.corrections.sagnac": {
+        "help": "Sagnac (Earth-rotation) effect. See Section 24.6.3. Critical for SPP accuracy."
+    },
+    "gnss.corrections.solid_tides": {
+        "help": "Solid Earth tides (IERS 2010 step-1). See Section 24.6.4."
+    },
+    "gnss.corrections.ocean_loading": {
+        "help": "Ocean loading. Requires BLQ file. PPP only."
+    },
+    "gnss.corrections.phase_windup": {
+        "help": "Carrier-phase windup. PPP only (carrier phase observations)."
+    },
+    "gnss.corrections.pco_pcv": {
+        "help": "Antenna phase centre corrections. Requires ANTEX file. PPP only."
+    },
+    "gnss.quality.raim": {
+        "help": "Planned"
+    },
+    "gnss.quality.residuals": {
+        "help": "Planned"
+    },
+    "gnss.quality.dop": {
+        "help": "Partial"
+    },
+    "gnss.figures.satcount": {
+        "help": "Number of tracked satellites per epoch, one line per constellation."
+    },
+    "gnss.figures.elevation": {
+        "help": "Min/mean/max satellite elevation per epoch. Sampled every 5th epoch."
+    },
+    "gnss.figures.skyplot_constellation": {
+        "help": "Full-session sky coverage. Colour by constellation (GPS=blue, GLONASS=orange, Galileo=green, BeiDou=red). Line style by constellation (solid/dashed/dotted/dash-dot)."
+    },
+    "gnss.figures.skyplot_prn": {
+        "help": "Full-session sky coverage. Each satellite PRN in a unique colour. Labels at horizon crossing."
+    },
+    "gnss.figures.dop": {
+        "help": "Partial"
+    },
+    "gnss.figures.spp.clockbias": {
+        "help": "Receiver clock bias [m] (top) and [us] (bottom). Two-panel."
+    },
+    "gnss.figures.spp.residuals": {
+        "help": "Mean absolute and RMS pseudorange residuals per epoch [m]."
+    },
+    "gnss.figures.spp.isb": {
+        "help": "Inter-system biases for GLONASS, Galileo, BeiDou relative to GPS [m]. Only produced when multiple constellations are enabled."
+    },
+    "gnss.figures.spp.position_ecef": {
+        "help": "Raw ECEF X, Y, Z time series. Three-panel. Disabled by default (usually not informative for static receivers)."
+    },
+    "gnss.figures.spp.position_error": {
+        "help": "dX, dY, dZ components and 3D error vs reference. Four-panel. Only produced when reference_position.enabled = true."
+    },
+    "gnss.figures.spp.position_scatter": {
+        "help": "Horizontal scatter (dE vs dN) in local ENU frame centred on the reference position. Only produced when reference_position.enabled = true."
+    },
+    "gnss.figures.ppp.position_error": {
+        "help": "dX, dY, dZ components and 3D error vs reference. Four-panel. Only produced when reference_position.enabled = true."
+    },
+    "gnss.figures.ppp.troposphere": {
+        "help": "Troposphere model. See Section 24.6.2."
+    },
+    "gnss.figures.rtk.position_error": {
+        "help": "dX, dY, dZ components and 3D error vs reference. Four-panel. Only produced when reference_position.enabled = true."
+    },
+    "gnss.reference_position.enabled": {
+        "help": "Enable SPP solver. Also triggered when task = \"spp\"."
+    },
+    "gnss.reference_position.x": {
+        "help": "Reference ECEF position [m] in WGS-84."
+    },
+    "gnss.reference_position.y": {
+        "help": "Reference ECEF position [m] in WGS-84."
+    },
+    "gnss.reference_position.z": {
+        "help": "Reference ECEF position [m] in WGS-84."
+    },
+    "gnss.reference_position.source": {
+        "help": "Label for the protocol (e.g. \"ITRF2020\", \"PPP\", \"CSRS-PPP\")."
+    }
+}

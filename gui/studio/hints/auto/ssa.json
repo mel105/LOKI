@@ -1,0 +1,146 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "ssa.gap_fill_strategy": {
+        "help": "Gap filling strategy. Only linear is currently supported."
+    },
+    "ssa.gap_fill_max_length": {
+        "help": "Maximum gap length to fill (in samples). 0 = fill all gaps."
+    },
+    "ssa.deseasonalization.strategy": {
+        "help": "Deseasonalization method: none, median_year, moving_average.",
+        "options": [
+            "none",
+            "median_year",
+            "moving_average"
+        ]
+    },
+    "ssa.deseasonalization.ma_window_size": {
+        "help": "Window in samples for moving_average. For 6-hourly data: 1461 = 1 year."
+    },
+    "ssa.deseasonalization.median_year_min_years": {
+        "help": "Minimum years per slot for median_year."
+    },
+    "ssa.window.window_length": {
+        "help": "Explicit window length in samples. 0 = auto-select."
+    },
+    "ssa.window.period": {
+        "help": "Dominant period in samples. Used in auto-selection when window_length=0."
+    },
+    "ssa.window.period_multiplier": {
+        "help": "Multiplier for auto L: L = period * period_multiplier."
+    },
+    "ssa.window.max_window_length": {
+        "help": "Safety cap on auto-selected L. Critical for high-rate data (ms resolution)."
+    },
+    "ssa.grouping.method": {
+        "help": "Grouping strategy."
+    },
+    "ssa.grouping.wcorr_threshold": {
+        "help": "W-correlation threshold for hierarchical cut (wcorr method)."
+    },
+    "ssa.grouping.kmeans_k": {
+        "help": "Number of clusters for kmeans. 0 = auto via silhouette score."
+    },
+    "ssa.grouping.variance_threshold": {
+        "help": "Cumulative variance fraction for variance method."
+    },
+    "ssa.reconstruction.method": {
+        "help": "Reconstruction method."
+    },
+    "ssa.compute_wcorr": {
+        "help": "Compute the w-correlation matrix. Required for grouping.method=wcorr."
+    },
+    "ssa.significance_level": {
+        "help": "Reserved for future hypothesis tests on SSA components."
+    },
+    "ssa.forecast_tail": {
+        "help": "Number of observed samples shown before the forecast region in the reconstruction plot. In samples."
+    },
+    "ssa.svd_rank": {
+        "help": "Number of eigentriples to compute. 0 = full eigendecomposition of C = X^T*X (only feasible for small L)."
+    },
+    "ssa.svd_oversampling": {
+        "help": "Extra columns in the random projection for accuracy. Working rank = svd_rank + svd_oversampling."
+    },
+    "ssa.svd_power_iter": {
+        "help": "Subspace power iterations. More iterations improve accuracy for slowly decaying spectra at the cost of extra matrix multiplications."
+    },
+    "ssa.wcorr_max_components": {
+        "help": "Maximum number of components used in the w-correlation matrix. 0 = all svd_rank components."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.ssa_scree": {
+        "help": "Eigenvalue spectrum (log scale, bar chart) with cumulative variance curve. Dashed line at 95% cumulative variance."
+    },
+    "plots.ssa_wcorr": {
+        "help": "W-correlation matrix heatmap (r x r). White = well-separated, dark blue = strongly mixed."
+    },
+    "plots.ssa_components": {
+        "help": "First N elementary reconstructed components vs MJD (stacked panels). N controlled by nComponents in plotAll()."
+    },
+    "plots.ssa_reconstruction": {
+        "help": "Original series (grey) + per-group reconstructions overlaid. Noise group shown in separate bottom panel."
+    },
+    "stats.enabled": {
+        "help": "Compute and log descriptive statistics for each loaded series"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    }
+}

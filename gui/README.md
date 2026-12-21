@@ -12,6 +12,10 @@ gui/
 +-- make_shortcut.py        desktop shortcut (Windows) / .desktop entry (Linux)
 +-- studio/                 server, program registry, runner, static page
 |   +-- hints/              option lists and help texts for form fields
+|       +-- auto/           generated from config/CONFIG_REFERENCE.md (do not edit)
+|       +-- common.json     hand-written, overrides auto/
+|       +-- <program>.json  hand-written, overrides both
++-- tools/make_hints.py     regenerates hints/auto/ (run after editing CONFIG_REFERENCE.md)
 +-- tests/                  python -m unittest discover -s gui/tests
 ```
 
@@ -29,6 +33,17 @@ gui/
 3. **Run** writes the config to `<workspace>/OUTPUT/GUI/runs/<program>_<time>.json`
    and starts the binary with `LOKI_WORKSPACE=<workspace>`. Results are the
    output files modified after the run started.
+
+## Field help and options
+
+Hover a field name to see its description. Drop-downs list the values documented
+in `CONFIG_REFERENCE.md`; a value is offered only if the same string exists in the
+C++ sources. *other value...* accepts any string the program may know.
+
+After editing `CONFIG_REFERENCE.md` run `python gui/tools/make_hints.py`.
+It rewrites `hints/auto/` and reports documented values unknown to the code and
+config defaults that are not documented options. A unit test fails when
+`hints/auto/` is out of date.
 
 ## Settings
 

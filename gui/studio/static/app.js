@@ -195,6 +195,7 @@ function pickFile(p) {
 
 // ------------------------------------------------------------------ config form
 
+const OTHER = "\u0000other";
 const OPTION_LABEL = { "": "(empty)", " ": "space", "\t": "tab", ";": "; semicolon", ",": ", comma" };
 
 function hint(path) { return S.mod.hints[path.join(".")] || {}; }
@@ -233,10 +234,26 @@ function fieldRow(key, path, val) {
       if (ok) commit(Number(input.value));
     });
   } else if (typeof val === "string" && h.options) {
-    const opts = h.options.includes(val) ? h.options : [val, ...h.options];
-    input = el("select", { id }, opts.map((o) => el("option", { value: o }, OPTION_LABEL[o] || o)));
+    // Options come from the documentation, which may miss values the program
+    // accepts: "other value..." lets the user type any string.
+    const opts = h.options.includes(val) ? [...h.options] : [val, ...h.options];
+    const fill = () => input.replaceChildren(
+      ...opts.map((o) => el("option", { value: o }, OPTION_LABEL[o] || o)),
+      el("option", { value: OTHER }, "other value..."));
+    input = el("select", { id });
+    fill();
     input.value = val;
-    input.addEventListener("change", () => commit(input.value));
+    let last = val;
+    input.addEventListener("change", () => {
+      if (input.value === OTHER) {
+        const v = prompt(`Value for ${path.join(".")}:`, last);
+        if (v === null) { input.value = last; return; }
+        if (!opts.includes(v)) { opts.unshift(v); fill(); }
+        input.value = v;
+      }
+      last = input.value;
+      commit(input.value);
+    });
   } else if (typeof val === "string") {
     input = el("input", { type: "text", id, value: val, spellcheck: "false" });
     input.addEventListener("input", () => commit(input.value));
