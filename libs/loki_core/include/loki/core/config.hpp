@@ -156,6 +156,7 @@ struct HomogeneityConfig {
     OutlierFilterConfig     postOutlier{};
     DetectionConfig         detection{};
     bool                    applyAdjustment{true};
+    std::string             adjustmentReference{"last"};  ///< "first" | "last"
 };
 
 // -----------------------------------------------------------------------------

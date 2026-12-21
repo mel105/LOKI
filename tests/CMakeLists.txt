@@ -61,6 +61,13 @@ loki_add_test_exe(
     LIBS    loki_core
 )
 
+# --- core/duration ------------------------------------------------------------
+loki_add_test_exe(
+    NAME    test_duration
+    SOURCES unit/core/test_duration.cpp
+    LIBS    loki_core
+)
+
 # --- timeseries/timeStamp -----------------------------------------------------
 loki_add_test_exe(
     NAME    test_timeStamp

@@ -105,6 +105,7 @@
                 "min_segment_length": 1461
             }
         },
-        "apply_adjustment": true
+        "apply_adjustment": true,
+        "adjustment_reference": "last"
     }
 }

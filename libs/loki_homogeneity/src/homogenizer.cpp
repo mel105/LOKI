@@ -215,7 +215,7 @@ Homogenizer::Result Homogenizer::process(const TimeSeries& input) const
     TimeSeries adjusted = working;
 
     if (m_cfg.applyAdjustment && !changePoints.empty()) {
-        SeriesAdjuster adjuster{};
+        SeriesAdjuster adjuster{m_cfg.adjuster};
         adjusted = adjuster.adjust(working, changePoints);
         LOKI_INFO("Homogenizer: series adjustment applied.");
     } else if (changePoints.empty()) {

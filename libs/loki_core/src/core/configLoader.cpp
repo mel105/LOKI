@@ -1,4 +1,5 @@
 #include "loki/core/configLoader.hpp"
+#include "loki/core/duration.hpp"
 
 #include "loki/core/exceptions.hpp"
 #include "loki/core/logger.hpp"
@@ -202,6 +203,11 @@ HomogeneityConfig ConfigLoader::_parseHomogeneity(const nlohmann::json& j)
 
     cfg.applyGapFilling  = getOrDefault<bool>(j, "apply_gap_filling",  true,  false);
     cfg.applyAdjustment  = getOrDefault<bool>(j, "apply_adjustment",   true,  false);
+    cfg.adjustmentReference = getOrDefault<std::string>(j, "adjustment_reference", "last", false);
+    if (cfg.adjustmentReference != "first" && cfg.adjustmentReference != "last") {
+        throw ConfigException("homogeneity.adjustment_reference must be 'first' or 'last', got '"
+                              + cfg.adjustmentReference + "'.");
+    }
 
     if (j.contains("gap_filling")) {
         const auto& gf = j.at("gap_filling");
@@ -231,7 +237,15 @@ HomogeneityConfig ConfigLoader::_parseHomogeneity(const nlohmann::json& j)
         cfg.detection.acfDependenceLimit   = getOrDefault<double>     (d, "acf_dependence_limit",   0.2,   false);
         cfg.detection.correctForDependence = getOrDefault<bool>       (d, "correct_for_dependence", true,  false);
         cfg.detection.minSegmentPoints     = getOrDefault<int>        (d, "min_segment_points",     60,    false);
+        cfg.detection.minSegmentSeconds    = getOrDefault<double>     (d, "min_segment_seconds",    0.0,   false);
         cfg.detection.minSegmentDuration   = getOrDefault<std::string>(d, "min_segment_duration",   "",    false);
+        if (!cfg.detection.minSegmentDuration.empty()) {
+            // Human-readable duration overrides min_segment_seconds.
+            cfg.detection.minSegmentSeconds = parseDurationSeconds(cfg.detection.minSegmentDuration);
+        }
+        if (cfg.detection.minSegmentSeconds < 0.0) {
+            throw ConfigException("homogeneity.detection.min_segment_seconds must be >= 0.");
+        }
         if (d.contains("snht")) {
             const auto& sn = d.at("snht");
             cfg.detection.snht.nPermutations = getOrDefault<int>     (sn, "n_permutations", 999, false);

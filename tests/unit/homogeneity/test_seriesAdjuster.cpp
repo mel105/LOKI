@@ -50,8 +50,24 @@ static ChangePoint makeCP(std::size_t globalIndex, double shift,
     return ChangePoint{globalIndex, mjd, shift, pValue};
 }
 
+/// Adjuster config with the oldest segment as reference.
+static loki::homogeneity::SeriesAdjusterConfig firstRef()
+{
+    loki::homogeneity::SeriesAdjusterConfig cfg;
+    cfg.reference = loki::homogeneity::AdjustmentReference::FIRST;
+    return cfg;
+}
+
+/// Adjuster config with the newest segment as reference.
+static loki::homogeneity::SeriesAdjusterConfig lastRef()
+{
+    loki::homogeneity::SeriesAdjusterConfig cfg;
+    cfg.reference = loki::homogeneity::AdjustmentReference::LAST;
+    return cfg;
+}
+
 // ---------------------------------------------------------------------------
-// Tests
+// Tests -- reference = FIRST
 // ---------------------------------------------------------------------------
 
 TEST_CASE("SeriesAdjuster: empty changePoints returns copy of original", "[seriesadjuster]")
@@ -59,7 +75,7 @@ TEST_CASE("SeriesAdjuster: empty changePoints returns copy of original", "[serie
     const std::vector<double> vals{1.0, 2.0, 3.0, 4.0, 5.0};
     const auto ts = makeSeries(51544.0, vals);
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, {});
 
     REQUIRE(result.size() == vals.size());
@@ -72,7 +88,7 @@ TEST_CASE("SeriesAdjuster: empty changePoints still appends _adj suffix", "[seri
 {
     const auto ts = makeSeries(51544.0, {1.0, 2.0, 3.0}, "pressure");
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, {});
 
     CHECK(result.metadata().componentName == "pressure_adj");
@@ -89,7 +105,7 @@ TEST_CASE("SeriesAdjuster: single change point - left segment unchanged, right s
 
     const std::vector<ChangePoint> cps{makeCP(3, 2.0)};
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, cps);
 
     REQUIRE(result.size() == vals.size());
@@ -117,7 +133,7 @@ TEST_CASE("SeriesAdjuster: two change points - cumulative shifts applied correct
 
     const std::vector<ChangePoint> cps{makeCP(2, 1.0), makeCP(4, 2.0)};
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, cps);
 
     REQUIRE(result.size() == vals.size());
@@ -135,7 +151,7 @@ TEST_CASE("SeriesAdjuster: unordered change points give same result as ordered",
     const std::vector<double> vals{10.0, 10.0, 11.0, 11.0, 12.0, 12.0};
     const auto ts = makeSeries(51544.0, vals);
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
 
     const auto ordered   = adjuster.adjust(ts, {makeCP(2, 1.0), makeCP(4, 2.0)});
     const auto unordered = adjuster.adjust(ts, {makeCP(4, 2.0), makeCP(2, 1.0)});
@@ -155,7 +171,7 @@ TEST_CASE("SeriesAdjuster: change point at index 0 - no reference segment, all p
 
     const std::vector<ChangePoint> cps{makeCP(0, 3.0)};
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, cps);
 
     CHECK(result[0].value == Approx(2.0));
@@ -172,7 +188,7 @@ TEST_CASE("SeriesAdjuster: change point at last index - only last point correcte
 
     const std::vector<ChangePoint> cps{makeCP(4, 1.0)};
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, cps);
 
     for (std::size_t i = 0; i < vals.size(); ++i) {
@@ -184,7 +200,7 @@ TEST_CASE("SeriesAdjuster: out-of-range globalIndex throws AlgorithmException", 
 {
     const auto ts = makeSeries(51544.0, {1.0, 2.0, 3.0});
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
 
     CHECK_THROWS_AS(adjuster.adjust(ts, {makeCP(3, 1.0)}),  loki::AlgorithmException);
     CHECK_THROWS_AS(adjuster.adjust(ts, {makeCP(99, 1.0)}), loki::AlgorithmException);
@@ -194,7 +210,7 @@ TEST_CASE("SeriesAdjuster: metadata name gets _adj suffix", "[seriesadjuster]")
 {
     const auto ts = makeSeries(51544.0, {1.0, 2.0, 3.0, 4.0}, "iwv");
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, {makeCP(2, 0.5)});
 
     CHECK(result.metadata().componentName == "iwv_adj");
@@ -215,7 +231,7 @@ TEST_CASE("SeriesAdjuster: timestamps and flags are preserved unchanged", "[seri
     ts.append(t1, 2.0, 1);
     ts.append(t2, 3.0, 2);
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, {makeCP(2, 0.5)});
 
     CHECK(result[0].time.mjd() == Approx(t0.mjd()));
@@ -234,11 +250,80 @@ TEST_CASE("SeriesAdjuster: negative shift correctly raises values in right segme
     const std::vector<double> vals{13.0, 13.0, 10.0, 10.0};
     const auto ts = makeSeries(51544.0, vals);
 
-    SeriesAdjuster adjuster;
+    SeriesAdjuster adjuster{firstRef()};
     const auto result = adjuster.adjust(ts, {makeCP(2, -3.0)});
 
     CHECK(result[0].value == Approx(13.0));
     CHECK(result[1].value == Approx(13.0));
     CHECK(result[2].value == Approx(13.0));
     CHECK(result[3].value == Approx(13.0));
+}
+
+// ---------------------------------------------------------------------------
+// Tests -- reference = LAST
+// ---------------------------------------------------------------------------
+
+TEST_CASE("SeriesAdjuster: default reference is LAST", "[seriesadjuster]")
+{
+    const SeriesAdjuster::Config cfg{};
+    CHECK(cfg.reference == loki::homogeneity::AdjustmentReference::LAST);
+}
+
+TEST_CASE("SeriesAdjuster LAST: single change point - right unchanged, left shifted", "[seriesadjuster]")
+{
+    // Level rises 10 -> 12 at index 3 (shift = +2). Left segment raised by 2.
+    const std::vector<double> vals{10.0, 10.0, 10.0, 12.0, 12.0};
+    const auto ts = makeSeries(51544.0, vals);
+
+    SeriesAdjuster adjuster{lastRef()};
+    const auto result = adjuster.adjust(ts, {makeCP(3, 2.0)});
+
+    REQUIRE(result.size() == vals.size());
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        CHECK(result[i].value == Approx(12.0));
+    }
+}
+
+TEST_CASE("SeriesAdjuster LAST: two change points - cumulative shifts applied correctly", "[seriesadjuster]")
+{
+    // Segments: [0,1] | [2,3] | [4,5] (reference)
+    // Segment 0: +1 +2 = +3, segment 1: +2, segment 2: 0
+    const std::vector<double> vals{10.0, 10.0, 11.0, 11.0, 13.0, 13.0};
+    const auto ts = makeSeries(51544.0, vals);
+
+    SeriesAdjuster adjuster{lastRef()};
+    const auto result = adjuster.adjust(ts, {makeCP(4, 2.0), makeCP(2, 1.0)});
+
+    REQUIRE(result.size() == vals.size());
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        CHECK(result[i].value == Approx(13.0));
+    }
+}
+
+TEST_CASE("SeriesAdjuster LAST: negative shift lowers values in left segment", "[seriesadjuster]")
+{
+    // Level drops 13 -> 10 at index 2 (shift = -3). Left segment lowered by 3.
+    const std::vector<double> vals{13.0, 13.0, 10.0, 10.0};
+    const auto ts = makeSeries(51544.0, vals);
+
+    SeriesAdjuster adjuster{lastRef()};
+    const auto result = adjuster.adjust(ts, {makeCP(2, -3.0)});
+
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        CHECK(result[i].value == Approx(10.0));
+    }
+}
+
+TEST_CASE("SeriesAdjuster LAST: change point at index 0 - series unchanged", "[seriesadjuster]")
+{
+    // Segment 0 is empty; all points are in the last (reference) segment.
+    const std::vector<double> vals{5.0, 6.0, 7.0};
+    const auto ts = makeSeries(51544.0, vals);
+
+    SeriesAdjuster adjuster{lastRef()};
+    const auto result = adjuster.adjust(ts, {makeCP(0, 3.0)});
+
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        CHECK(result[i].value == Approx(vals[i]));
+    }
 }

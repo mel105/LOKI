@@ -7,6 +7,7 @@ target_sources(loki_core
         src/core/logger.cpp
         src/core/configLoader.cpp
         src/core/directoryScanner.cpp
+        src/core/duration.cpp
         src/timeseries/timeStamp.cpp
         src/timeseries/timeSeries.cpp
         src/timeseries/gapFiller.cpp

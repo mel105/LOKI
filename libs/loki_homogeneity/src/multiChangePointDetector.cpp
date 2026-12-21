@@ -55,6 +55,26 @@ std::vector<ChangePoint> MultiChangePointDetector::detect(
 }
 
 // ----------------------------------------------------------------------------
+// Private helpers
+// ----------------------------------------------------------------------------
+
+bool MultiChangePointDetector::isLongEnough(const std::vector<double>& times,
+                                            std::size_t begin,
+                                            std::size_t end) const
+{
+    if (times.empty() || m_cfg.minSegmentSeconds <= 0.0) {
+        return true;
+    }
+    if (end <= begin) {
+        return false;
+    }
+    // times are MJD (days); the threshold is in seconds.
+    static constexpr double SECONDS_PER_DAY = 86400.0;
+    const double spanSeconds = (times[end - 1] - times[begin]) * SECONDS_PER_DAY;
+    return spanSeconds >= m_cfg.minSegmentSeconds;
+}
+
+// ----------------------------------------------------------------------------
 // Private recursive implementation
 // ----------------------------------------------------------------------------
 
@@ -73,14 +93,8 @@ void MultiChangePointDetector::split(
     }
 
     // --- Guard 2: segment too short (time span) ---
-    if (!times.empty() && m_cfg.minSegmentSeconds > 0.0) {
-        // times are MJD (days); convert threshold from seconds to days
-        static constexpr double SECONDS_PER_DAY = 86400.0;
-        const double spanDays =
-            (times[end - 1] - times[begin]) * SECONDS_PER_DAY;
-        if (spanDays < m_cfg.minSegmentSeconds) {
-            return;
-        }
+    if (!isLongEnough(times, begin, end)) {
+        return;
     }
 
     // --- Run single-segment detector on [begin, end) ---
@@ -101,6 +115,16 @@ void MultiChangePointDetector::split(
 
     // cp.index is relative to the sub-series [begin, end); convert to global
     const std::size_t globalIdx = begin + static_cast<std::size_t>(cp.index);
+
+    // --- Guard 3: both resulting segments must satisfy the minimum length ---
+    // A break that leaves a too-short piece is not accepted; the segment is
+    // then treated as homogeneous.
+    if (globalIdx - begin < m_cfg.minSegmentPoints ||
+        end - globalIdx   < m_cfg.minSegmentPoints ||
+        !isLongEnough(times, begin, globalIdx) ||
+        !isLongEnough(times, globalIdx, end)) {
+        return;
+    }
 
     const double mjd = times.empty() ? 0.0 : times[globalIdx];
 

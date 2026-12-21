@@ -10,6 +10,13 @@ using namespace loki::homogeneity;
 
 // ---------------------------------------------------------------------------
 
+SeriesAdjuster::SeriesAdjuster(Config cfg)
+    : m_cfg{cfg}
+{
+}
+
+// ---------------------------------------------------------------------------
+
 TimeSeries SeriesAdjuster::adjust(const TimeSeries&               original,
                                   const std::vector<ChangePoint>& changePoints) const
 {
@@ -43,22 +50,24 @@ TimeSeries SeriesAdjuster::adjust(const TimeSeries&               original,
 
     const std::size_t numCp = sorted.size();
 
-    // Prefix shift: correction for segment j = cumulative sum of shifts at CP[0..j-1].
-    // Reference segment is the FIRST segment -- no correction applied to it.
-    //
-    //   prefixShift[0] = 0                            (segment 0, reference)
-    //   prefixShift[1] = sorted[0].shift              (segment 1)
-    //   prefixShift[j] = sum of sorted[0..j-1].shift  (segment j)
-    //
-    // Subtracting prefixShift[j] from each value in segment j pulls it toward
-    // the mean level of segment 0.
-    std::vector<double> prefixShift(numCp + 1, 0.0);
-    for (std::size_t j = 0; j < numCp; ++j) {
-        prefixShift[j + 1] = prefixShift[j] + sorted[j].shift;
+    const bool refLast = (m_cfg.reference == AdjustmentReference::LAST);
+
+    // correction[j] is subtracted from every value in segment j.
+    //   FIRST: correction[j] =  sum of sorted[0..j-1].shift  (correction[0]   = 0)
+    //   LAST:  correction[j] = -sum of sorted[j..k-1].shift  (correction[k]   = 0)
+    // Both pull every segment toward the mean level of the reference segment.
+    std::vector<double> correction(numCp + 1, 0.0);
+    if (refLast) {
+        for (std::size_t j = numCp; j > 0; --j) {
+            correction[j - 1] = correction[j] - sorted[j - 1].shift;
+        }
+    } else {
+        for (std::size_t j = 0; j < numCp; ++j) {
+            correction[j + 1] = correction[j] + sorted[j].shift;
+        }
     }
 
-    // Forward pass: assign correction per observation.
-    // segmentIdx = how many CPs have globalIndex <= i (i.e. current segment index).
+    // Forward pass: segmentIdx = number of CPs with globalIndex <= i.
     std::size_t segmentIdx = 0;
 
     for (std::size_t i = 0; i < n; ++i) {
@@ -66,13 +75,13 @@ TimeSeries SeriesAdjuster::adjust(const TimeSeries&               original,
             ++segmentIdx;
         }
 
-        const double adjustedVal = original[i].value - prefixShift[segmentIdx];
+        const double adjustedVal = original[i].value - correction[segmentIdx];
         result.append(original[i].time, adjustedVal, original[i].flag);
     }
 
     LOKI_INFO("SeriesAdjuster: applied " + std::to_string(numCp) +
               " shift(s) to series '" + original.metadata().componentName +
-              "'. Reference = first segment.");
+              "'. Reference = " + (refLast ? "last" : "first") + " segment.");
 
     return result;
 }
