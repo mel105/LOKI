@@ -120,36 +120,12 @@ void CubicSpline::_buildCoefficients(const Config& cfg)
             break;
 
         case BoundaryCondition::NOT_A_KNOT:
-            // Force the first two intervals to form one cubic:
-            //   d[0] = d[1]  =>  (sigma[1]-sigma[0])/h[0] = (sigma[2]-sigma[1])/h[1]
-            //   => h[1]*sigma[0] - (h[0]+h[1])*sigma[1] + h[0]*sigma[2] = 0
-            // First row (i=0):
-            diag[0] =  h[1];
-            sup[0]  = -(h[0] + h[1]);
-            // sub[0] would be for sigma[-1] -- doesn't exist, leave 0.
-            // We need a third entry:  coefficient of sigma[2] is h[0].
-            // Thomas algorithm handles tridiagonal only, so we embed the
-            // h[0]*sigma[2] term by modifying the system slightly.
-            // Standard trick: treat row 0 as   h[1]*s[0] - (h[0]+h[1])*s[1] + h[0]*s[2] = 0
-            // We store the s[2] coefficient in a separate pass after elimination.
-            // Simpler: use the equivalent form normalised so diag[0] is the pivot.
-            //
-            // Row 0 as written above is already tridiagonal if we treat sup[0]
-            // as the coefficient of s[1] and add a "fill-in" at s[2].
-            // We handle this by doing one step of elimination manually before
-            // the Thomas forward sweep.
-            //
-            // Re-encode as a 2-band extra fill: store fill_sup0 = h[0].
-            // The Thomas algorithm below checks for this case via cfg.bc.
-            rhs[0]  = 0.0;
-
-            // Last row (i=n-1): force last two intervals to one cubic:
-            //   (sigma[n-2]-sigma[n-3])/h[n-3] = (sigma[n-1]-sigma[n-2])/h[n-2]
-            //   => h[n-2]*sigma[n-3] - (h[n-3]+h[n-2])*sigma[n-2] + h[n-3]*sigma[n-1] = 0
-            sub[nm1]  = -(h[nm1 - 2] + h[nm1 - 1]);
-            diag[nm1] =  h[nm1 - 2];
-            // coefficient of sigma[n-3] is h[nm1-1]; stored as fill_sub_last.
-            rhs[nm1]  = 0.0;
+            // The third derivative is continuous at x[1] and x[n-2] (the first
+            // two and the last two intervals form one cubic each):
+            //   h[1]*s[0] - (h[0]+h[1])*s[1] + h[0]*s[2] = 0
+            //   h[n-2]*s[n-3] - (h[n-3]+h[n-2])*s[n-2] + h[n-3]*s[n-1] = 0
+            // These rows have three entries, so they are not tridiagonal.
+            // They are applied after the boundary switch (see below).
             break;
 
         case BoundaryCondition::CLAMPED:
@@ -174,48 +150,44 @@ void CubicSpline::_buildCoefficients(const Config& cfg)
 
     // -----------------------------------------------------------------------
     //  Thomas algorithm (tridiagonal solve).
-    //  For NOT_A_KNOT the system has one extra off-diagonal entry per boundary
-    //  row.  We eliminate these fill-ins with one manual step each, then
-    //  run the standard Thomas sweep on the remaining interior rows.
+    //  For NOT_A_KNOT the end rows are first reduced to tridiagonal form.
     // -----------------------------------------------------------------------
 
-    if (cfg.bc == BoundaryCondition::NOT_A_KNOT && n >= 4) {
-        // Extra entry at (0, 2): coefficient h[0].
-        // Eliminate by combining row 0 with row 1 (which has entries at 0,1,2).
-        // Row 1: sub[1]*s[0] + diag[1]*s[1] + sup[1]*s[2] = rhs[1].
-        // Pivot on row 0 to zero out sub[1]:
-        //   factor = sub[1] / diag[0]   (diag[0] = h[1], guaranteed > 0)
-        // But row 0 has entries at columns 0,1,2 (width 3), and row 1 also has
-        // columns 0,1,2 -- so elimination produces a normal tridiagonal row 1.
-        // After elimination, the extra entry at col 2 of row 0 is absorbed.
+    if (cfg.bc == BoundaryCondition::NOT_A_KNOT) {
+        if (n == 3) {
+            // Three knots: not-a-knot gives the interpolating parabola,
+            // i.e. s[0] = s[1] = s[2].
+            diag[0]   =  1.0;
+            sup[0]    = -1.0;
+            rhs[0]    =  0.0;
+            sub[nm1]  = -1.0;
+            diag[nm1] =  1.0;
+            rhs[nm1]  =  0.0;
+        } else {
+            // Express the end values through their neighbours,
+            //   s[0]   = ((h[0]+h[1])*s[1] - h[0]*s[2]) / h[1]
+            //   s[n-1] = ((h[n-3]+h[n-2])*s[n-2] - h[n-2]*s[n-3]) / h[n-3]
+            // and substitute them into rows 1 and n-2. The reduced system for
+            // s[1] .. s[n-2] stays tridiagonal; rows 0 and n-1 are decoupled
+            // and the end values are recovered after the solve.
+            const double c0 = sub[1];
+            diag[1] += c0 * (h[0] + h[1]) / h[1];
+            sup[1]  -= c0 * h[0] / h[1];
+            sub[1]   = 0.0;
 
-        // Forward step for row 0 -> eliminate from row 1.
-        double factor = sub[1] / diag[0];
-        // Row 1 updated: sub[1] -> 0; diag[1] -= factor*sup[0];
-        //                sup[1] -= factor*h[0]; rhs[1] -= factor*rhs[0].
-        diag[1] -= factor * sup[0];
-        sup[1]  -= factor * h[0];   // h[0] is the fill-in at (0,2)
-        rhs[1]  -= factor * rhs[0];
-        sub[1]   = 0.0;
+            const std::size_t prev = nm1 - 1;
+            const double cn = sup[prev];
+            diag[prev] += cn * (h[nm1 - 2] + h[nm1 - 1]) / h[nm1 - 2];
+            sub[prev]  -= cn * h[nm1 - 1] / h[nm1 - 2];
+            sup[prev]   = 0.0;
 
-        // Similarly eliminate the fill-in at (n-1, n-3): coefficient h[nm1-1].
-        // Row n-1 has entries at columns n-3, n-2, n-1.
-        // Row n-2 has entries at columns n-3, n-2, n-1 (standard interior).
-        // Eliminate (n-1, n-3) by combining with row n-2.
-        const std::size_t last = nm1;
-        const std::size_t prev = nm1 - 1;
-        factor = h[nm1 - 1] / diag[prev];
-        // The fill-in is at column prev-1 = n-3; row[prev] has sub at prev-1.
-        // After elimination: sub[last] and the fill-in become zero;
-        // diag[last] and rhs[last] are updated.
-        diag[last] -= factor * sub[prev];
-        // sup[prev] coefficient at col last: update sub of last accordingly.
-        sub[last]   = 0.0;
-        rhs[last]  -= factor * rhs[prev];
-        // Also update diag[last] for the sup[prev] contribution.
-        // sub[last] was h[nm1-1+1] which does not exist; the fill column is
-        // prev-1 (already zero after this step). No sup update needed for last row.
-        (void)factor; // suppress warning if reassigned
+            diag[0]   = 1.0;
+            sup[0]    = 0.0;
+            rhs[0]    = 0.0;
+            sub[nm1]  = 0.0;
+            diag[nm1] = 1.0;
+            rhs[nm1]  = 0.0;
+        }
     }
 
     // Standard Thomas forward elimination (skip rows already processed above).
@@ -241,6 +213,12 @@ void CubicSpline::_buildCoefficients(const Config& cfg)
     sigma[nm1] = rhs[nm1] / diag[nm1];
     for (std::size_t i = nm1; i-- > 0;) {
         sigma[i] = (rhs[i] - sup[i] * sigma[i + 1]) / diag[i];
+    }
+
+    if (cfg.bc == BoundaryCondition::NOT_A_KNOT && n >= 4) {
+        sigma[0]   = ((h[0] + h[1]) * sigma[1] - h[0] * sigma[2]) / h[1];
+        sigma[nm1] = ((h[nm1 - 2] + h[nm1 - 1]) * sigma[nm1 - 1]
+                      - h[nm1 - 1] * sigma[nm1 - 2]) / h[nm1 - 2];
     }
 
     // Compute per-interval b, c, d from sigma.
