@@ -18,6 +18,21 @@
 using namespace loki;
 using namespace loki::clustering;
 
+namespace {
+
+// Eigen::MatrixXd is column-major: row(r).data() does not point to a
+// contiguous row, so copy the row element by element.
+std::vector<double> rowToVector(const Eigen::MatrixXd& m, Eigen::Index r)
+{
+    std::vector<double> v(static_cast<std::size_t>(m.cols()));
+    for (Eigen::Index c = 0; c < m.cols(); ++c) {
+        v[static_cast<std::size_t>(c)] = m(r, c);
+    }
+    return v;
+}
+
+} // namespace
+
 // =============================================================================
 //  Construction
 // =============================================================================
@@ -169,10 +184,8 @@ ClusteringResult ClusteringAnalyzer::run(const TimeSeries& series,
         auto& ci     = result.clusters[static_cast<std::size_t>(c)];
         ci.label     = c;
         ci.name      = labelNames[static_cast<std::size_t>(c)];
-        ci.centroid.assign(centroids.row(c).data(),
-                           centroids.row(c).data() + centroids.cols());
-        ci.centroidRaw.assign(centroidsRaw.row(c).data(),
-                              centroidsRaw.row(c).data() + centroidsRaw.cols());
+        ci.centroid    = rowToVector(centroids, c);
+        ci.centroidRaw = rowToVector(centroidsRaw, c);
     }
 
     // -- Build ClusterPoint vector --------------------------------------------
@@ -184,8 +197,7 @@ ClusteringResult ClusteringAnalyzer::run(const TimeSeries& series,
         pt.label     = labels[i];
 
         // Feature vector (potentially with NaN at edges for derivatives).
-        pt.features.assign(X.row(static_cast<int>(i)).data(),
-                           X.row(static_cast<int>(i)).data() + X.cols());
+        pt.features = rowToVector(X, static_cast<Eigen::Index>(i));
 
         if (pt.label == -1) {
             pt.labelName = "noise";
@@ -197,7 +209,11 @@ ClusteringResult ClusteringAnalyzer::run(const TimeSeries& series,
             if (m_cfg.clustering.method != "dbscan") {
                 const double d2 = (X.row(static_cast<int>(i))
                                    - centroids.row(pt.label)).squaredNorm();
-                clusterInertia[static_cast<std::size_t>(pt.label)] += d2;
+                // Edge points have NaN derivative features; they are
+                // labelled by _handleEdgePoints but left out of the inertia.
+                if (std::isfinite(d2)) {
+                    clusterInertia[static_cast<std::size_t>(pt.label)] += d2;
+                }
                 result.clusters[static_cast<std::size_t>(pt.label)].count++;
             } else {
                 result.clusters[static_cast<std::size_t>(pt.label)].count++;
