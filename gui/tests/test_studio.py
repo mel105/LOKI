@@ -1,0 +1,173 @@
+"""
+Tests of LOKI Studio (standard library unittest).
+
+    python -m unittest discover -s gui/tests -v
+"""
+
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+
+GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, GUI)
+
+from studio import modules as mods  # noqa: E402
+from studio import results  # noqa: E402
+from studio import settings as st  # noqa: E402
+from studio.runner import Runner  # noqa: E402
+from studio.server import App, make_handler  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+ROOT = os.path.dirname(GUI)
+
+
+def make_settings(tmp: str, build: str = "") -> st.Settings:
+    path = os.path.join(tmp, "s.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"loki_root": ROOT, "workspace": os.path.join(tmp, "ws"),
+                   "build_dir": build or os.path.join(tmp, "build")}, f)
+    os.makedirs(os.path.join(tmp, "ws", "INPUT"), exist_ok=True)
+    return st.load(path, local="")
+
+
+class RegistryTest(unittest.TestCase):
+    def test_every_module_has_its_config(self):
+        for m in mods.MODULES:
+            p = os.path.join(ROOT, "config", m.config)
+            self.assertTrue(os.path.isfile(p), p)
+            with open(p, encoding="utf-8") as f:
+                cfg = json.load(f)
+            if m.input_key:
+                node = cfg
+                for k in m.input_key.split("."):
+                    self.assertIn(k, node, f"{m.id}: {m.input_key}")
+                    node = node[k]
+
+    def test_every_module_has_an_app_dir(self):
+        for m in mods.MODULES:
+            self.assertTrue(os.path.isdir(os.path.join(ROOT, "apps", m.app_dir)), m.app_dir)
+
+    def test_hint_options_contain_default_value(self):
+        # Only the modules whose configs were checked against the C++ parser.
+        for m in (mods.get("outlier"),):
+            with open(os.path.join(ROOT, "config", m.config), encoding="utf-8") as f:
+                cfg = json.load(f)
+            for key, h in mods.hints(m).items():
+                node = cfg
+                for k in key.split("."):
+                    node = node.get(k) if isinstance(node, dict) else None
+                if node is not None and "options" in h:
+                    self.assertIn(node, h["options"], f"{m.id}: {key}")
+
+
+class SettingsTest(unittest.TestCase):
+    def test_paths_and_problems(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_settings(tmp)
+            self.assertEqual(s.loki_root, st.norm(ROOT))
+            self.assertTrue(any("Build directory" in p for p in s.problems))
+            self.assertEqual(s.env()[st.WORKSPACE_ENV_VAR], s.workspace)
+
+
+class ResultsTest(unittest.TestCase):
+    def test_inside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(results.inside(os.path.join(tmp, "a", "b.png"), tmp))
+            self.assertFalse(results.inside(os.path.join(tmp, "..", "x"), tmp))
+
+    def test_collect_only_new_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            img = os.path.join(tmp, "OUTPUT", "IMG")
+            os.makedirs(img)
+            old = os.path.join(img, "old.png")
+            open(old, "w").close()
+            os.utime(old, (time.time() - 100, time.time() - 100))
+            open(os.path.join(img, "new.png"), "w").close()
+            open(os.path.join(img, ".tmp_x.png"), "w").close()
+            names = [f["name"] for f in results.collect(tmp, time.time() - 10)["images"]]
+            self.assertEqual(names, ["new.png"])
+
+
+@unittest.skipIf(sys.platform.startswith("win"), "fake binary is a shell script")
+class RunnerTest(unittest.TestCase):
+    def test_run_fake_binary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe_dir = os.path.join(tmp, "build", "apps", "loki_outlier")
+            os.makedirs(exe_dir)
+            exe = os.path.join(exe_dir, "loki_outlier")
+            with open(exe, "w") as f:
+                f.write("#!/bin/sh\necho \"config=$1\"\necho \"ws=$LOKI_WORKSPACE\"\n"
+                        "touch \"$LOKI_WORKSPACE/OUTPUT/IMG/outlier_x.png\"\n")
+            os.chmod(exe, os.stat(exe).st_mode | stat.S_IEXEC)
+            s = make_settings(tmp)
+            run = Runner(s).start("outlier", {"workspace": "..", "input": {"file": "x"}})
+            for _ in range(100):
+                if run.status not in ("starting", "running"):
+                    break
+                time.sleep(0.05)
+            snap = run.snapshot()
+            self.assertEqual(snap["status"], "done", snap)
+            self.assertTrue(any(l.startswith("config=") for l in snap["lines"]))
+            self.assertIn("ws=" + s.workspace, snap["lines"])
+            self.assertEqual([f["name"] for f in snap["outputs"]["images"]], ["outlier_x.png"])
+            with open(run.config_path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["input"]["file"], "x")
+
+
+class ServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.app = App(make_settings(cls.tmp))
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.app))
+        cls.app.httpd = cls.httpd
+        cls.url = f"http://127.0.0.1:{cls.httpd.server_port}"
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def get(self, path):
+        with urllib.request.urlopen(self.url + path) as r:
+            return json.loads(r.read())
+
+    def post(self, path, body):
+        req = urllib.request.Request(self.url + path, json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            return json.loads(r.read())
+
+    def test_state_and_module(self):
+        state = self.get("/api/state")
+        ids = [m["id"] for g in state["groups"] for m in g["modules"]]
+        self.assertEqual(sorted(ids), sorted(m.id for m in mods.MODULES))
+        mod = self.get("/api/module?id=outlier")
+        self.assertIn("outlier", mod["config"])
+        self.assertIn("outlier.detection.method", mod["hints"])
+
+    def test_save_and_load(self):
+        r = self.post("/api/save", {"module": "outlier", "name": "t1", "config": {"a": 1}})
+        self.assertIn("t1", r["saved"])
+        self.assertEqual(self.get("/api/saved?id=outlier&name=t1")["config"], {"a": 1})
+
+    def test_bad_name_and_outside_output_are_refused(self):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.post("/api/save", {"module": "outlier", "name": "../x", "config": {}})
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.get("/api/text?path=" + urllib.request.quote(__file__))
+        self.assertEqual(e.exception.code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -48,3 +48,8 @@ site/
 # -- Third-party binaries (download separately, see tools/hatanaka/README.md) --
 tools/hatanaka/*
 !tools/hatanaka/README.md
+
+# LOKI Studio (gui/): personal settings and Python caches
+gui/loki_studio.local.json
+__pycache__/
+!gui/loki_studio.png

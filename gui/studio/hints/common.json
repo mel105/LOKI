@@ -1,0 +1,26 @@
+{
+    "workspace": {
+        "help": "Ignored when run from LOKI Studio: the workspace from loki_studio.json is passed in LOKI_WORKSPACE.",
+        "readonly": true
+    },
+    "input.file": {"help": "Input filename. Resolved relative to <workspace>/INPUT/. Pick it in the Input panel."},
+    "input.time_format": {
+        "options": ["gpst_seconds", "gpst_week_sow", "utc", "mjd", "unix", "index"],
+        "help": "Time encoding of the time column(s)."
+    },
+    "input.time_columns": {"help": "0-based field indices that form the time token, e.g. 0, 1 for date + time."},
+    "input.delimiter": {"options": [" ", ";", ",", "\t"], "help": "Field separator."},
+    "input.comment_char": {"help": "Lines starting with this character are skipped."},
+    "input.columns": {"help": "1-based indices of value columns, counted after the time field(s)."},
+    "input.merge_strategy": {
+        "options": ["separate", "merge"],
+        "help": "separate = each file is its own series, merge = files concatenated and sorted."
+    },
+    "output.log_level": {"options": ["debug", "info", "warning", "error"]},
+    "plots.output_format": {"options": ["png", "eps", "svg"], "help": "Only png is shown inside LOKI Studio."},
+    "plots.time_format": {
+        "options": ["", "gpst_seconds", "gpst_week_sow", "utc", "mjd", "unix", "index"],
+        "help": "X-axis format. Empty = same as input.time_format."
+    },
+    "stats.nan_policy": {"options": ["skip", "throw", "propagate"]}
+}

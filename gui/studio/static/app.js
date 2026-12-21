@@ -1,0 +1,484 @@
+"use strict";
+// LOKI Studio front end: program tiles, config form generated from JSON,
+// run control with live log, and result viewer (plots, protocol, CSV, log).
+
+const $ = (id) => document.getElementById(id);
+const S = {
+  state: null,       // /api/state
+  mod: null,         // /api/module result
+  defaults: null,    // default config of current module (for "changed" marks)
+  config: null,      // edited config
+  dir: "",           // current directory in the input browser
+  run: null,         // current run snapshot
+  pollTimer: 0,
+  outputs: null,
+  sel: { protocol: "", csv: "", log: "" },
+};
+
+// ------------------------------------------------------------------ helpers
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  };
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k);
+  return e;
+}
+
+let toastTimer = 0;
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = isErr ? "err" : "";
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), isErr ? 6000 : 2500);
+}
+
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " kB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+
+const q = encodeURIComponent;
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+function getAt(obj, path) {
+  return path.reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), obj);
+}
+function setAt(obj, path, val) {
+  let o = obj;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (!isObj(o[path[i]])) o[path[i]] = {};
+    o = o[path[i]];
+  }
+  o[path[path.length - 1]] = val;
+}
+
+// ------------------------------------------------------------------ home
+
+async function loadState() {
+  S.state = await api("/api/state");
+  $("ver").textContent = "v" + S.state.version;
+  const pr = S.state.settings.problems;
+  $("problems").hidden = !pr.length;
+  $("problems").textContent = pr.join("\n");
+  const st = S.state.settings;
+  $("paths").textContent =
+    `LOKI root:  ${st.loki_root}\nBinaries:   ${st.build_dir || "(not found)"}\n` +
+    `Workspace:  ${st.workspace}\nExtra PATH: ${st.extra_path.join("; ") || "-"}\n` +
+    `Change them in ${st.settings_file}`;
+  const root = $("groups");
+  root.replaceChildren();
+  for (const g of S.state.groups) {
+    const tiles = g.modules.map((m) =>
+      el("button", { class: "tile", onclick: () => openModule(m.id) },
+        el("span", { class: "t-title" }, m.title),
+        el("span", { class: "t-desc" }, m.description),
+        m.binary_found ? null : el("span", { class: "t-badge" }, "binary not built")));
+    root.append(el("section", { class: "group" }, el("h2", {}, g.title), el("div", { class: "tiles" }, tiles)));
+  }
+}
+
+function showHome() {
+  stopPolling();
+  $("mod").hidden = true;
+  $("home").hidden = false;
+  history.replaceState(null, "", "/");
+  loadState().catch((e) => toast(e.message, true));
+}
+
+// ------------------------------------------------------------------ program view
+
+async function openModule(id) {
+  try {
+    S.mod = await api("/api/module?id=" + q(id));
+  } catch (e) { toast(e.message, true); return; }
+  S.defaults = clone(S.mod.config);
+  S.config = clone(S.mod.config);
+  S.run = null;
+  S.outputs = null;
+  $("home").hidden = true;
+  $("mod").hidden = false;
+  history.replaceState(null, "", "#" + id);
+  const m = S.mod.module;
+  $("modTitle").textContent = m.title;
+  $("modDesc").textContent = m.description;
+  $("cfgSrc").textContent = "config/" + m.config;
+  $("cfgSrc").title = m.config_path;
+  $("btnRun").disabled = !m.binary_found;
+  $("btnRun").title = m.binary_found ? m.binary : "Not built: " + m.binary;
+  $("inKey").textContent = m.input_key ? "sets " + m.input_key : "file is set in the form";
+  fillSaved(S.mod.saved);
+  setStatus("", "");
+  $("log").textContent = "";
+  renderForm();
+  renderOutputs();
+  selectTab("plots");
+  const cur = m.input_key ? getAt(S.config, m.input_key.split(".")) : "";
+  $("selFile").textContent = cur || "none";
+  $("preview").textContent = "";
+  await browse(S.mod.input_dir);
+  if (cur) previewFile(absInput(cur));
+}
+
+function fillSaved(list) {
+  const sel = $("savedSel");
+  sel.replaceChildren(el("option", { value: "" }, list.length ? "saved configs..." : "no saved configs"),
+    ...list.map((n) => el("option", { value: n }, n)));
+}
+
+// ------------------------------------------------------------------ input browser
+
+function absInput(rel) {
+  if (/^([A-Za-z]:)?[\\/]/.test(rel)) return rel;
+  return S.mod.input_dir + "/" + rel;
+}
+
+async function browse(dir) {
+  let d;
+  try { d = await api("/api/files?dir=" + q(dir || "")); } catch (e) { toast(e.message, true); return; }
+  S.dir = d.path;
+  S.parent = d.parent;
+  $("dirPath").value = d.path;
+  const cur = S.mod.module.input_key ? String(getAt(S.config, S.mod.module.input_key.split(".")) || "") : "";
+  const curAbs = cur ? absInput(cur).replace(/\\/g, "/") : "";
+  const items = [
+    ...d.dirs.map((n) => el("div", { class: "item dir", ondblclick: () => browse(d.path + "/" + n),
+      onclick: () => browse(d.path + "/" + n) }, n)),
+    ...d.files.map((f) => {
+      const p = d.path + "/" + f.name;
+      return el("div", { class: "item" + (p === curAbs ? " sel" : ""), onclick: () => pickFile(p) },
+        el("span", {}, f.name), el("span", { class: "sz" }, fmtSize(f.size)));
+    }),
+  ];
+  $("dirList").replaceChildren(...(items.length ? items : [el("div", { class: "item muted" }, "(empty)")]));
+}
+
+async function previewFile(p) {
+  try {
+    const r = await api("/api/preview?path=" + q(p));
+    $("preview").textContent = r.lines.join("\n");
+  } catch (e) { $("preview").textContent = e.message; }
+}
+
+function pickFile(p) {
+  const key = S.mod.module.input_key;
+  const inDir = S.mod.input_dir + "/";
+  const val = p.startsWith(inDir) ? p.slice(inDir.length) : p;
+  if (key) {
+    setAt(S.config, key.split("."), val);
+    renderForm();
+  }
+  $("selFile").textContent = key ? val : p + "  (not used - set the file in the form)";
+  browse(S.dir);
+  previewFile(p);
+}
+
+// ------------------------------------------------------------------ config form
+
+const OPTION_LABEL = { "": "(empty)", " ": "space", "\t": "tab", ";": "; semicolon", ",": ", comma" };
+
+function hint(path) { return S.mod.hints[path.join(".")] || {}; }
+
+function arrayKind(arr) {
+  if (arr.every((v) => typeof v === "number")) return "num";
+  if (arr.every((v) => typeof v === "string")) return "str";
+  return "json";
+}
+
+function markChanged(row, path) {
+  const now = JSON.stringify(getAt(S.config, path));
+  const def = JSON.stringify(getAt(S.defaults, path));
+  row.classList.toggle("changed", now !== def);
+  updateJson();
+}
+
+function fieldRow(key, path, val) {
+  const h = hint(path);
+  const id = "f_" + path.join("__");
+  const label = el("label", { for: id, title: (h.help ? h.help + "\n\n" : "") + path.join(".") }, key);
+  if (h.help) label.classList.add("has-help");
+  let input;
+  const row = el("div", { class: "field" });
+  const commit = (v) => { setAt(S.config, path, v); markChanged(row, path); };
+
+  if (typeof val === "boolean") {
+    input = el("input", { type: "checkbox", id });
+    input.checked = val;
+    input.addEventListener("change", () => commit(input.checked));
+  } else if (typeof val === "number") {
+    input = el("input", { type: "number", id, step: "any", value: String(val) });
+    input.addEventListener("input", () => {
+      const ok = input.value.trim() !== "" && Number.isFinite(Number(input.value));
+      input.classList.toggle("bad", !ok);
+      if (ok) commit(Number(input.value));
+    });
+  } else if (typeof val === "string" && h.options) {
+    const opts = h.options.includes(val) ? h.options : [val, ...h.options];
+    input = el("select", { id }, opts.map((o) => el("option", { value: o }, OPTION_LABEL[o] || o)));
+    input.value = val;
+    input.addEventListener("change", () => commit(input.value));
+  } else if (typeof val === "string") {
+    input = el("input", { type: "text", id, value: val, spellcheck: "false" });
+    input.addEventListener("input", () => commit(input.value));
+  } else if (Array.isArray(val) && arrayKind(val) !== "json") {
+    const kind = arrayKind(val);
+    input = el("input", { type: "text", id, value: val.join(", "), spellcheck: "false",
+      title: kind === "num" || !val.length ? "Comma-separated numbers" : "Comma-separated values" });
+    input.addEventListener("input", () => {
+      const parts = input.value.split(",").map((s) => s.trim()).filter((s) => s !== "");
+      const nums = parts.map(Number);
+      const asNum = kind === "num" || (!val.length && nums.every(Number.isFinite));
+      const ok = !asNum || nums.every(Number.isFinite);
+      input.classList.toggle("bad", !ok);
+      if (ok) commit(asNum ? nums : parts);
+    });
+  } else {
+    // arrays of objects, null and anything else: raw JSON
+    input = el("textarea", { id, spellcheck: "false" });
+    input.value = JSON.stringify(val, null, 1);
+    input.addEventListener("input", () => {
+      try { commit(JSON.parse(input.value)); input.classList.remove("bad"); }
+      catch { input.classList.add("bad"); }
+    });
+  }
+  if (h.readonly) input.disabled = true;
+  row.append(label, input);
+  markChanged(row, path);
+  return row;
+}
+
+function section(key, path, obj, open) {
+  const body = el("div", { class: "sec-body" });
+  for (const [k, v] of Object.entries(obj)) {
+    const p = [...path, k];
+    body.append(isObj(v) ? section(k, p, v, false) : fieldRow(k, p, v));
+  }
+  const h = hint(path);
+  return el("details", { class: "sec", open }, el("summary", { title: h.help || path.join(".") }, key), body);
+}
+
+function renderForm() {
+  const form = $("form");
+  const openKeys = new Set([...form.querySelectorAll(":scope > details[open] > summary")].map((s) => s.textContent));
+  const first = !form.childElementCount;
+  form.replaceChildren();
+  const loose = el("div", { class: "sec-body" });
+  for (const [k, v] of Object.entries(S.config)) {
+    if (isObj(v)) {
+      const open = first ? (k === "input" || k === S.mod.module.id) : openKeys.has(k);
+      form.append(section(k, [k], v, open));
+    } else {
+      loose.append(fieldRow(k, [k], v));
+    }
+  }
+  if (loose.childElementCount) form.prepend(el("details", { class: "sec" }, el("summary", {}, "general"), loose));
+  updateJson();
+}
+
+function updateJson() { $("json").textContent = JSON.stringify(S.config, null, 4); }
+
+// ------------------------------------------------------------------ run
+
+function setStatus(cls, text) {
+  const s = $("runStatus");
+  s.className = "status " + cls;
+  s.textContent = text;
+}
+
+async function runProgram() {
+  if ($("form").querySelector(".bad")) { toast("Fix the fields marked red first.", true); return; }
+  try {
+    S.run = await api("/api/run", { module: S.mod.module.id, config: S.config });
+  } catch (e) { toast(e.message, true); return; }
+  $("log").textContent = "";
+  S.outputs = null;
+  renderOutputs();
+  selectTab("log");
+  handleSnapshot(S.run);
+}
+
+function handleSnapshot(snap) {
+  S.run = snap;
+  if (snap.lines.length) {
+    const log = $("log");
+    const atBottom = log.parentElement.scrollTop + log.parentElement.clientHeight >= log.parentElement.scrollHeight - 20;
+    log.textContent += snap.lines.join("\n") + "\n";
+    if (atBottom) log.parentElement.scrollTop = log.parentElement.scrollHeight;
+  }
+  const running = snap.status === "running" || snap.status === "starting";
+  $("btnRun").hidden = running;
+  $("btnStop").hidden = !running;
+  if (running) {
+    setStatus("running", `running ${snap.elapsed.toFixed(0)} s`);
+    S.pollTimer = setTimeout(poll, 500);
+    return;
+  }
+  const label = { done: "finished", failed: "failed", stopped: "stopped" }[snap.status] || snap.status;
+  setStatus(snap.status, `${label} in ${snap.elapsed} s`);
+  if (snap.error) {
+    $("log").textContent += "\n[LOKI Studio] " + snap.error + "\n";
+    if (snap.status !== "done") toast(snap.error, true);
+  }
+  S.outputs = snap.outputs || null;
+  renderOutputs();
+  const o = S.outputs;
+  if (snap.status === "done" && o && o.images.length) selectTab("plots");
+}
+
+async function poll() {
+  if (!S.run) return;
+  try {
+    handleSnapshot(await api(`/api/run?id=${q(S.run.id)}&from=${S.run.next}`));
+  } catch (e) {
+    toast(e.message, true);
+    S.pollTimer = setTimeout(poll, 2000);
+  }
+}
+
+function stopPolling() { clearTimeout(S.pollTimer); S.pollTimer = 0; }
+
+async function stopRun() {
+  if (S.run) await api("/api/stop", { id: S.run.id }).catch((e) => toast(e.message, true));
+}
+
+// ------------------------------------------------------------------ results
+
+function selectTab(t) {
+  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.t === t);
+  for (const p of document.querySelectorAll(".tab")) p.hidden = p.id !== "t-" + t;
+}
+
+function setCount(t, n) {
+  const b = $("tabs").querySelector(`[data-t="${t}"]`);
+  b.querySelector(".cnt")?.remove();
+  if (n) b.append(el("span", { class: "cnt" }, String(n)));
+}
+
+function renderOutputs() {
+  const o = S.outputs || { images: [], protocols: [], csv: [], logs: [] };
+  setCount("plots", o.images.length);
+  setCount("protocol", o.protocols.length);
+  setCount("csv", o.csv.length);
+
+  const plots = $("t-plots");
+  if (!S.outputs) plots.replaceChildren(el("div", { class: "muted" }, "Run the program to see its plots."));
+  else if (!o.images.length) plots.replaceChildren(el("div", { class: "muted" }, "No new PNG/SVG files in OUTPUT/IMG."));
+  else {
+    const stamp = Date.now();
+    plots.replaceChildren(el("div", { class: "gallery" }, o.images.map((f) =>
+      el("div", { class: "thumb", onclick: () => openViewer(f, stamp) },
+        el("img", { src: `/api/output?path=${q(f.path)}&t=${stamp}`, loading: "lazy", alt: f.name }),
+        el("div", { class: "cap" }, f.name)))));
+  }
+  fileTab("protocol", o.protocols, showText);
+  fileTab("csv", o.csv, showCsv);
+}
+
+function fileTab(t, files, show) {
+  const box = $("t-" + t);
+  if (!files.length) {
+    box.replaceChildren(el("div", { class: "muted" }, S.outputs ? "No new files." : "Run the program first."));
+    return;
+  }
+  const content = el("div", {});
+  const bar = el("div", { class: "filebar" });
+  const pick = (f) => {
+    S.sel[t] = f.path;
+    for (const b of bar.children) b.classList.toggle("on", b.dataset.p === f.path);
+    show(f, content);
+  };
+  for (const f of files) bar.append(el("button", { class: "btn small", "data-p": f.path, onclick: () => pick(f) }, f.name));
+  box.replaceChildren(bar, content);
+  pick(files.find((f) => f.path === S.sel[t]) || files[0]);
+}
+
+async function showText(f, box) {
+  try {
+    const r = await api("/api/text?path=" + q(f.path));
+    box.replaceChildren(el("pre", { class: "proto" }, r.text));
+  } catch (e) { box.replaceChildren(el("div", { class: "muted" }, e.message)); }
+}
+
+async function showCsv(f, box) {
+  try {
+    const r = await api("/api/csv?path=" + q(f.path));
+    const t = el("table", { class: "csv" },
+      el("thead", {}, el("tr", {}, r.header.map((h) => el("th", {}, h)))),
+      el("tbody", {}, r.rows.map((row) => el("tr", {}, row.map((c) => el("td", {}, c))))));
+    box.replaceChildren(t, r.truncated ? el("div", { class: "muted" }, "Showing the first rows only.") : "");
+  } catch (e) { box.replaceChildren(el("div", { class: "muted" }, e.message)); }
+}
+
+function openViewer(f, stamp) {
+  $("viewerImg").src = `/api/output?path=${q(f.path)}&t=${stamp}`;
+  $("viewerName").textContent = f.name;
+  $("viewer").hidden = false;
+}
+
+// ------------------------------------------------------------------ saved configs
+
+async function saveConfig() {
+  const name = prompt("Save configuration as (letters, digits, _ - .):", S.mod.module.id + "_custom");
+  if (!name) return;
+  try {
+    const r = await api("/api/save", { module: S.mod.module.id, name, config: S.config });
+    fillSaved(r.saved);
+    $("savedSel").value = name;
+    toast("Saved to " + r.path);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadConfig() {
+  const name = $("savedSel").value;
+  if (!name) { toast("Choose a saved configuration first.", true); return; }
+  try {
+    const r = await api(`/api/saved?id=${q(S.mod.module.id)}&name=${q(name)}`);
+    S.config = r.config;
+    $("cfgSrc").textContent = "saved: " + name;
+    renderForm();
+    toast("Loaded " + name);
+  } catch (e) { toast(e.message, true); }
+}
+
+function loadDefault() {
+  S.config = clone(S.defaults);
+  $("cfgSrc").textContent = "config/" + S.mod.module.config;
+  renderForm();
+}
+
+// ------------------------------------------------------------------ wiring
+
+$("btnHome").onclick = showHome;
+$("btnSettings").onclick = () => ($("paths").hidden = !$("paths").hidden);
+$("btnRun").onclick = runProgram;
+$("btnStop").onclick = stopRun;
+$("btnSave").onclick = saveConfig;
+$("btnLoad").onclick = loadConfig;
+$("btnDefault").onclick = loadDefault;
+$("btnUp").onclick = () => browse(S.parent || S.dir);
+$("dirPath").addEventListener("keydown", (e) => { if (e.key === "Enter") browse($("dirPath").value); });
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) selectTab(b.dataset.t); });
+$("viewer").onclick = () => ($("viewer").hidden = true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("viewer").hidden = true; });
+
+loadState().then(() => {
+  const id = location.hash.slice(1);
+  if (id) openModule(id);
+}).catch((e) => toast(e.message, true));
