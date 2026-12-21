@@ -60,3 +60,8 @@ python gui/make_shortcut.py         # desktop shortcut, then double-click it
 ```
 
 Requires Python 3.8+. No extra packages.
+
+- **Quit** (top right) stops the server. Starting LOKI Studio again also stops an
+  older instance still running on the same port, so the browser never shows a stale one.
+- Settings and binaries are re-checked each time the home screen loads: after a
+  new build press F5, no restart needed.

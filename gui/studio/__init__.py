@@ -6,4 +6,4 @@ program, runs the compiled binary and shows the plots, protocol, CSV and log
 the binary wrote into <workspace>/OUTPUT/.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

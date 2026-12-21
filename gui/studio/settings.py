@@ -135,8 +135,14 @@ def load(path: str = SETTINGS_FILE, local: str = LOCAL_SETTINGS_FILE) -> Setting
         build = _find_build_dir(s.loki_root) or ""
     s.build_dir = norm(build) if build else ""
     if not s.build_dir or not os.path.isdir(s.build_dir):
-        s.problems.append("Build directory with LOKI binaries not found - set 'build_dir' "
-                          "in gui/loki_studio.local.json (e.g. build/release).")
+        if raw["build_dir"]:
+            s.problems.append(f"build_dir '{s.build_dir}' from loki_studio(.local).json "
+                              "does not exist.")
+        else:
+            searched = norm(os.path.join(s.loki_root, "build"))
+            s.problems.append(f"No LOKI binaries found in {searched}/<preset>/apps/. Build them "
+                              "(./scripts/loki.sh build all release --copy-dlls) or set "
+                              "'build_dir' in gui/loki_studio.local.json.")
 
     ws = raw["workspace"] or _default_workspace(s.loki_root)
     if not os.path.isabs(ws):

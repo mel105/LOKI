@@ -468,7 +468,17 @@ function loadDefault() {
 
 // ------------------------------------------------------------------ wiring
 
+async function quitStudio() {
+  const running = S.run && (S.run.status === "running" || S.run.status === "starting");
+  if (running && !confirm("A program is still running. Quit LOKI Studio anyway?")) return;
+  stopPolling();
+  try { await api("/api/quit", {}); } catch { /* server already gone */ }
+  $("stopped").hidden = false;
+}
+
 $("btnHome").onclick = showHome;
+$("btnQuit").onclick = quitStudio;
+$("btnQuit2").onclick = quitStudio;
 $("btnSettings").onclick = () => ($("paths").hidden = !$("paths").hidden);
 $("btnRun").onclick = runProgram;
 $("btnStop").onclick = stopRun;

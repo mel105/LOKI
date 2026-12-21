@@ -17,6 +17,7 @@
     <span class="brand-ver" id="ver"></span>
     <span class="spacer"></span>
     <button class="btn" id="btnSettings" title="Paths used by LOKI Studio">Paths</button>
+    <button class="btn" id="btnQuit" title="Stop LOKI Studio">Quit</button>
   </header>
   <div id="problems" class="banner warn" hidden></div>
   <div id="paths" class="banner" hidden></div>
@@ -36,6 +37,7 @@
     <button class="btn" id="btnDefault" title="Reload config/<program>.json">Default</button>
     <button class="btn primary" id="btnRun">Run</button>
     <button class="btn danger" id="btnStop" hidden>Stop</button>
+    <button class="btn" id="btnQuit2" title="Stop LOKI Studio">Quit</button>
   </header>
 
   <div id="modGrid">
@@ -85,6 +87,7 @@
 
 <div id="viewer" hidden><img id="viewerImg" alt=""><div id="viewerName"></div></div>
 <div id="toast" hidden></div>
+<div id="stopped" hidden><div><b>LOKI Studio was stopped.</b><br>You can close this tab. Start it again from the desktop shortcut.</div></div>
 
 <script src="/static/app.js"></script>
 </body>
