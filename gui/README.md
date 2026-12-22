@@ -79,12 +79,17 @@ LOKI workspace, so the programs and scripts need no change:
 ## Python plots
 
 After a run Studio draws static plots from the CSV files with matplotlib and shows
-them first in the *Plots* tab, before the gnuplot ones. Files go to `OUTPUT/IMG` in
+them first in the *Plots* tab. Files go to `OUTPUT/IMG` in
 the format set by `plots.output_format`. Programs done so far:
 
 - **Homogeneity**: `overview`, `segments`, `season`, `outliers`, `diagnostics`
 - **Outlier**: `overview`, `detail`, `counts`, `season`, `diagnostics`, and
   `hat_matrix` for that detection method
+
+**Homogeneity** no longer uses gnuplot in Studio: the flags in `plots.enabled` have no
+effect there and the config stored with the run has them all off. The other programs
+still draw their gnuplot plots too. Started from the command line, or in Studio without
+matplotlib, `loki_homogeneity` draws with gnuplot as before.
 
 matplotlib is optional. Without it everything else works and the log says that the
 Python plots were skipped. Install it for the Python that starts Studio:

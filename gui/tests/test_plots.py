@@ -1,5 +1,6 @@
 """Tests of the Python plots (studio.plots). Skipped when matplotlib is missing."""
 
+import json
 import math
 import os
 import sys
@@ -187,6 +188,39 @@ class CsvNamesTest(unittest.TestCase):
     def test_series_name(self):
         self.assertEqual(plots.PLOTTERS["outlier"].series_name("A_b_hat_matrix"), "A_b")
         self.assertEqual(plots.PLOTTERS["homogeneity"].series_name("homogeneity_A_b"), "A_b")
+
+
+class GnuplotOffTest(unittest.TestCase):
+    CONFIG = {"input": {"file": "x"},
+              "plots": {"output_format": "pdf", "enabled": {"acf": True, "my_flag": True}}}
+
+    def test_all_flags_off_and_the_rest_kept(self):
+        out = plots.without_gnuplot("homogeneity", self.CONFIG)
+        self.assertEqual(out["input"], {"file": "x"})
+        self.assertEqual(out["plots"]["output_format"], "pdf")
+        flags = out["plots"]["enabled"]
+        self.assertFalse(any(flags.values()))
+        self.assertTrue({"my_flag", "leverage_plot", "change_points"} <= set(flags))
+        self.assertTrue(self.CONFIG["plots"]["enabled"]["acf"])      # the original stays
+
+    def test_flags_cover_the_program_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = mods.load_default_config(mods.get("homogeneity"), make_settings(tmp))
+        self.assertTrue(set(cfg["plots"]["enabled"])
+                        <= set(plots.GNUPLOT_REPLACED["homogeneity"]))
+
+    def test_other_programs_keep_gnuplot(self):
+        self.assertIs(plots.without_gnuplot("outlier", self.CONFIG), self.CONFIG)
+
+    def test_gnuplot_stays_without_matplotlib(self):
+        with mock.patch.object(plots, "missing_packages", return_value="No module"):
+            self.assertIs(plots.without_gnuplot("homogeneity", self.CONFIG), self.CONFIG)
+
+    def test_run_config_has_the_plots_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Run(mods.get("homogeneity"), make_settings(tmp), self.CONFIG)
+            with open(run.config_path, encoding="utf-8") as f:
+                self.assertFalse(json.load(f)["plots"]["enabled"]["acf"])
 
 
 class WithoutMatplotlibTest(unittest.TestCase):

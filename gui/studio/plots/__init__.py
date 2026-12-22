@@ -25,7 +25,6 @@ DEFAULT_FORMAT = "png"
 REQUIREMENTS = "requirements-plots.txt"     # in gui/
 
 
-
 @dataclass(frozen=True)
 class CsvNames:
     """How a program names the CSV files its plots are drawn from."""
@@ -51,6 +50,16 @@ PLOTTERS: Dict[str, CsvNames] = {
     "outlier": CsvNames(suffixes=("_outlier", "_hat_matrix")),
 }
 
+# Programs whose gnuplot plots were replaced by the Python ones, with all their plot
+# flags. A flag missing in the config counts as switched on, so every one is listed.
+GNUPLOT_REPLACED: Dict[str, Tuple[str, ...]] = {
+    "homogeneity": (
+        "time_series", "comparison", "histogram", "acf", "pacf_plot", "qq_plot", "boxplot",
+        "original_series", "adjusted_series", "homog_comparison", "deseasonalized",
+        "seasonal_overlay", "residuals_with_bounds", "outlier_overlay", "leverage_plot",
+        "change_points", "shift_magnitudes", "correction_curve"),
+}
+
 # matplotlib settings are global, so only one thread draws at a time.
 _LOCK = threading.Lock()
 
@@ -58,6 +67,22 @@ _LOCK = threading.Lock()
 def is_input(program: str, name: str) -> bool:
     """True if the program's plots are drawn from the CSV file with this name."""
     return program in PLOTTERS and PLOTTERS[program].match(name)
+
+
+def without_gnuplot(program: str, config: dict) -> dict:
+    """Copy of the config with the gnuplot plots off, or the config itself.
+
+    The config is returned unchanged when the program still needs gnuplot or when
+    the Python plots cannot be drawn: the user must not end up without any plot.
+    """
+    if program not in GNUPLOT_REPLACED or missing_packages():
+        return config
+    section = config.get("plots")
+    section = section if isinstance(section, dict) else {}
+    enabled = section.get("enabled")
+    flags = dict.fromkeys([*(enabled if isinstance(enabled, dict) else ()),
+                           *GNUPLOT_REPLACED[program]], False)
+    return {**config, "plots": {**section, "enabled": flags}}
 
 
 def missing_packages() -> str:

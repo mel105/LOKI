@@ -53,7 +53,9 @@ class Run:
         self.lock = threading.Lock()
         self.python_plots: List[str] = []      # images drawn by studio.plots
         self.config = config
-        self.config_path = self._write_config(config)
+        run_config = plots.without_gnuplot(module.id, config)
+        self.gnuplot_off = run_config is not config
+        self.config_path = self._write_config(run_config)
 
     def _write_config(self, config: dict) -> str:
         d = history.runs_dir(self.settings.workspace)
@@ -87,6 +89,8 @@ class Run:
         cmd = [exe, self.config_path, *(DOWNLOAD_ARGS if self.download else ())]
         self._add("$ " + " ".join(cmd))
         self._add(f"  LOKI_WORKSPACE={self.settings.workspace}")
+        if self.gnuplot_off:
+            self._add("[LOKI Studio] Plots are drawn in Python, gnuplot is off for this program")
         if self.module.id == DOWNLOAD_MODULE:
             try:
                 note = projects.share_antex(self.settings, self.config)
