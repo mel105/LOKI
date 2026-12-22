@@ -61,8 +61,10 @@ LOKI workspace, so the programs and scripts need no change:
   workspace from the settings; its files are never moved or deleted.
 - **Open INPUT folder** opens the folder in the file manager, to copy data there.
 - **GNSS program, own RINEX files**: copy them to `INPUT/GNSS/campaign` and click
-  them in the *Input* panel; a second click removes the file. Several files are
-  processed as one session, so pick files of one antenna only. *Day of the data*
+  them in the *Input* panel; a second click removes the file. *All OBS files* selects
+  every listed file at once. Several files are processed as one session, so pick
+  files of one antenna only: type a part of the name (e.g. `212C`) to list just
+  those. NAV files of the receiver are not needed, *Download data* gets them. *Day of the data*
   is filled in from the RINEX header, or choose it in the calendar.
 - **Download data** (GNSS program) runs `loki_gnss --download-only` with the
   settings in the form and stores the files in the open project.

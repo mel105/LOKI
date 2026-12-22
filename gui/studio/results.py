@@ -146,7 +146,8 @@ def preview(path: str) -> dict:
             "obs_date": rinex_obs_date(path)}
 
 
-def list_dir(path: str) -> dict:
+def list_dir(path: str, rinex: bool = False) -> dict:
+    """Directories and files of path; rinex adds the day of each RINEX OBS file."""
     dirs, files = [], []
     for name in sorted(os.listdir(path), key=str.lower):
         if name.startswith("."):
@@ -155,7 +156,10 @@ def list_dir(path: str) -> dict:
         if os.path.isdir(p):
             dirs.append(name)
         elif os.path.isfile(p):
-            files.append({"name": name, "size": os.path.getsize(p)})
+            f = {"name": name, "size": os.path.getsize(p)}
+            if rinex:
+                f["obs_date"] = rinex_obs_date(p)
+            files.append(f)
     parent = os.path.dirname(os.path.abspath(path))
     return {"path": os.path.abspath(path).replace("\\", "/"),
             "parent": parent.replace("\\", "/"), "dirs": dirs, "files": files}

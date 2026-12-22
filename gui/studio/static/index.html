@@ -77,6 +77,11 @@
           <button class="btn small" id="btnUp" title="Parent directory">..</button>
           <input type="text" id="dirPath" spellcheck="false">
         </div>
+        <div class="obs-row" id="obsRow" hidden>
+          <label title="Select or clear all observation files in the list"><input type="checkbox" id="obsAll"> All OBS files <span class="muted" id="obsCount"></span></label>
+          <input type="text" id="obsFilter" spellcheck="false" placeholder="name contains, e.g. 212C" title="Show only OBS files with this text in the name. Select files of one antenna only.">
+          <label title="Navigation and other files in this directory"><input type="checkbox" id="obsOther"> Show other files</label>
+        </div>
         <div id="dirList" class="list"></div>
         <h3>Selected file</h3>
         <div id="selFile" class="muted">none</div>
