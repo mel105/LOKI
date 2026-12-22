@@ -8,8 +8,11 @@ are the files there modified after the run started.
 from __future__ import annotations
 
 import csv
+import datetime
+import gzip
 import math
 import os
+import zlib
 from typing import Dict, List, Optional
 
 OUTPUT_KINDS = {"IMG": "images", "PROTOCOLS": "protocols", "CSV": "csv", "LOG": "logs"}
@@ -19,6 +22,7 @@ MAX_TEXT_BYTES = 4_000_000
 MAX_CSV_ROWS = 2000
 MAX_PREVIEW_LINES = 60
 MAX_SERIES_ROWS = 500_000
+MAX_RINEX_HEADER_LINES = 2000
 
 
 def collect(workspace: str, since: float) -> Dict[str, List[dict]]:
@@ -101,16 +105,45 @@ def read_series(path: str, delimiter: str = ";") -> dict:
             "rows": len(cols[0]) if cols else 0, "truncated": truncated}
 
 
+def _open_text(path: str):
+    if path.lower().endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
+
+
+def rinex_obs_date(path: str) -> Optional[str]:
+    """Day of the first observation ("YYYY-MM-DD") from a RINEX OBS header.
+
+    Works for .gz and Hatanaka files too: they keep the header as plain text.
+    Returns None when the file is not RINEX OBS or its header has no date.
+    """
+    try:
+        with _open_text(path) as f:
+            for i, line in enumerate(f):
+                label = line[60:].strip()
+                if i >= MAX_RINEX_HEADER_LINES or label == "END OF HEADER":
+                    return None
+                if i == 0 and label not in ("RINEX VERSION / TYPE", "CRINEX VERS   / TYPE"):
+                    return None
+                if label == "TIME OF FIRST OBS":
+                    y, m, d = (int(v) for v in line[:60].split()[:3])
+                    return datetime.date(y, m, d).isoformat()
+    except (OSError, EOFError, ValueError, zlib.error):
+        pass
+    return None
+
+
 def preview(path: str) -> dict:
     if not os.path.isfile(path):
         raise FileNotFoundError(f"File not found: {path}")
     lines: List[str] = []
-    with open(path, encoding="utf-8", errors="replace") as f:
+    with _open_text(path) as f:
         for i, line in enumerate(f):
             if i >= MAX_PREVIEW_LINES:
                 break
             lines.append(line.rstrip("\r\n"))
-    return {"path": path.replace("\\", "/"), "lines": lines, "size": os.path.getsize(path)}
+    return {"path": path.replace("\\", "/"), "lines": lines, "size": os.path.getsize(path),
+            "obs_date": rinex_obs_date(path)}
 
 
 def list_dir(path: str) -> dict:

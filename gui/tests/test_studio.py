@@ -4,6 +4,7 @@ Tests of LOKI Studio (standard library unittest).
     python -m unittest discover -s gui/tests -v
 """
 
+import gzip
 import json
 import os
 import shutil
@@ -130,6 +131,31 @@ class ResultsTest(unittest.TestCase):
             self.assertEqual(d["columns"][0], [60000.0, 60000.5])
             self.assertEqual(d["columns"][1], [])
             self.assertEqual(d["columns"][2], [1.5, None])
+
+
+class RinexTest(unittest.TestCase):
+    HEAD = ("     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\n"
+            "  2025     2    28    12    34   56.5000000     GPS         TIME OF FIRST OBS\n"
+            "                                                            END OF HEADER\n")
+
+    def date(self, name, text, opener=open):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, name)
+            with opener(p, "wt") as f:
+                f.write(text)
+            r = results.preview(p)
+            self.assertEqual(r["lines"][0], text.splitlines()[0])
+            return r["obs_date"]
+
+    def test_day_from_header(self):
+        self.assertEqual(self.date("a.rnx", self.HEAD), "2025-02-28")
+        self.assertEqual(self.date("a.rnx.gz", self.HEAD, gzip.open), "2025-02-28")
+        crx = "3.0                 COMPACT RINEX FORMAT                    CRINEX VERS   / TYPE\n"
+        self.assertEqual(self.date("a.crx", crx + self.HEAD), "2025-02-28")
+
+    def test_other_files_have_no_day(self):
+        self.assertIsNone(self.date("a.txt", "1990-01-01 00:00:00 0.098\n"))
+        self.assertIsNone(self.date("a.rnx", self.HEAD.replace("  2025 ", "  abcd ")))
 
 
 class HistoryTest(unittest.TestCase):
