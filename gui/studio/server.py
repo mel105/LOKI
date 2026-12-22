@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Optional
 
 from . import __version__
+from . import history
 from . import modules as mods
 from . import results
 from .runner import Runner
@@ -208,6 +209,13 @@ def make_handler(app: App):
                 return self._json({"text": results.read_text(app.output_path(q.get("path", "")))})
             if path == "/api/csv":
                 return self._json(results.read_csv(app.output_path(q.get("path", ""))))
+            if path == "/api/series":
+                return self._json(results.read_series(app.output_path(q.get("path", ""))))
+            if path == "/api/history":
+                m = mods.get(q.get("id", ""))
+                ws = app.settings.workspace
+                return self._json({"runs": history.listing(ws, m.id),
+                                   "current": results.collect(ws, 0)["csv"]})
             raise ApiError(404, "Not found.")
 
         def _post(self):

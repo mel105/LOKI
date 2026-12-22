@@ -4,7 +4,7 @@
     "input": {
         "mode": "single_file",
         "file": "SENSOR_DATA.txt",
-        "time_format": "gpst_second",
+        "time_format": "gpst_seconds",
         "time_columns": [0],
         "delimiter": ";",
         "comment_char": "%",

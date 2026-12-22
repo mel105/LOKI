@@ -11,7 +11,12 @@ gui/
 +-- loki_studio.local.json  your settings (optional, gitignored)
 +-- make_shortcut.py        desktop shortcut (Windows) / .desktop entry (Linux)
 +-- studio/                 server, program registry, runner, static page
+|   +-- history.py          CSV archive of finished runs (chart comparison)
 |   +-- hints/              option lists and help texts for form fields
+|       +-- auto/           generated from config/CONFIG_REFERENCE.md (do not edit)
+|       +-- common.json     hand-written, overrides auto/
+|       +-- <program>.json  hand-written, overrides both
++-- tools/make_hints.py     regenerates hints/auto/ (run after editing CONFIG_REFERENCE.md)
 +-- tests/                  python -m unittest discover -s gui/tests
 ```
 
@@ -29,6 +34,33 @@ gui/
 3. **Run** writes the config to `<workspace>/OUTPUT/GUI/runs/<program>_<time>.json`
    and starts the binary with `LOKI_WORKSPACE=<workspace>`. Results are the
    output files modified after the run started.
+
+## Chart tab
+
+Interactive chart of the CSV files a run wrote, drawn in the browser without any
+extra library (works offline).
+
+- **Run / File**: which run and which CSV file. Every finished run keeps a copy of
+  its CSV files in `OUTPUT/GUI/runs/<program>_<date>_<time>/` (the last 20 runs per
+  program), because the next run overwrites `OUTPUT/CSV`.
+  *OUTPUT/CSV (files now on disk)* shows files from command-line runs too.
+- **X / Y**: columns to plot (up to 8 Y columns). An `mjd` column is shown as a
+  calendar date (UTC).
+- **Compare with**: the same file from another run, drawn dashed in the same colours.
+- Drag a box to zoom (a flat box zooms only X), mouse wheel zooms X, double click
+  resets. Hover shows the values, a click on a legend item hides the series.
+  **PNG** saves the chart as an image.
+
+## Field help and options
+
+Hover a field name to see its description. Drop-downs list the values documented
+in `CONFIG_REFERENCE.md`; a value is offered only if the same string exists in the
+C++ sources. *other value...* accepts any string the program may know.
+
+After editing `CONFIG_REFERENCE.md` run `python gui/tools/make_hints.py`.
+It rewrites `hints/auto/` and reports documented values unknown to the code and
+config defaults that are not documented options. A unit test fails when
+`hints/auto/` is out of date.
 
 ## Settings
 

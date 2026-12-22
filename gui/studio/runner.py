@@ -15,11 +15,11 @@ import time
 import uuid
 from typing import Dict, List, Optional
 
+from . import history
 from . import modules as mods
 from . import results
 from .settings import Settings, is_windows
 
-RUN_CONFIG_SUBDIR = ("OUTPUT", "GUI", "runs")
 MAX_LINES = 20000
 
 
@@ -37,13 +37,14 @@ class Run:
         self.started = time.time()
         self.finished: Optional[float] = None
         self.proc: Optional[subprocess.Popen] = None
+        self.stopping = False
         self.lock = threading.Lock()
         self.config_path = self._write_config(config)
 
     def _write_config(self, config: dict) -> str:
-        d = os.path.join(self.settings.workspace, *RUN_CONFIG_SUBDIR)
+        d = history.runs_dir(self.settings.workspace)
         os.makedirs(d, exist_ok=True)
-        stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.started))
+        stamp = history.stamp(self.started)
         path = os.path.join(d, f"{self.module.id}_{stamp}.json").replace("\\", "/")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(config, f, indent=4)
@@ -88,15 +89,24 @@ class Run:
         for line in self.proc.stdout:
             self._add(line)
         self.returncode = self.proc.wait()
-        self.finished = time.time()
-        if self.status != "stopped":
-            self.status = "done" if self.returncode == 0 else "failed"
+        status = "stopped" if self.stopping else self.status
+        if status != "stopped":
+            status = "done" if self.returncode == 0 else "failed"
             if self.returncode != 0:
                 self.error = f"{self.module.exe} exited with code {self.returncode}."
+        try:
+            outs = results.collect(self.settings.workspace, self.started)
+            history.archive(self.settings.workspace, self.module.id, self.started,
+                            status, outs["csv"], self.config_path)
+        except OSError as exc:
+            self._add(f"[LOKI Studio] Could not archive CSV outputs: {exc}")
+        # Status last: the page stops polling once it sees a final status.
+        self.finished = time.time()
+        self.status = status
 
     def stop(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
-            self.status = "stopped"
+            self.stopping = True
             self.error = "Stopped by user."
             self.proc.terminate()
 

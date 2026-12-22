@@ -260,7 +260,6 @@ residuals rather than the raw signal.
 | `iqr_multiplier` | float | `1.5` | Fence width for `iqr`. Standard: 1.5 (mild), 3.0 (extreme). |
 | `mad_multiplier` | float | `3.0` | Threshold multiplier for `mad` and `mad_bounds`. Roughly equivalent to sigma units after normalisation by 0.6745. |
 | `zscore_threshold` | float | `3.0` | Z-score threshold for `zscore`. Flags values with `|z| > threshold`. |
-| `hat_matrix` | DEH-based (Hau & Tong, 1989). Detects geometrically remote state vectors via hat matrix leverage values h_ii. Does not depend on estimated AR coefficients. Use when residual-based methods fail to detect innovation outliers or masked outliers. |
 
 ### method options
 
@@ -270,6 +269,7 @@ residuals rather than the raw signal.
 | `iqr` | IQR-based (box-plot rule). Flags values outside `Q1/Q3 +/- k * IQR`. |
 | `zscore` | Z-score. Flags values with `|z| > threshold`. Assumes approximate normality. |
 | `mad_bounds` | Global MAD bounds on the raw series without deseasonalization. Best for coarse removal of physically impossible values (sensor overflow, resets). |
+| `hat_matrix` | DEH-based (Hau & Tong, 1989). Detects geometrically remote state vectors via hat matrix leverage values h_ii. Does not depend on estimated AR coefficients. Use when residual-based methods fail to detect innovation outliers or masked outliers. See 5.4. |
 
 ### 5.3 outlier.replacement
 
@@ -287,6 +287,7 @@ Controls how detected outlier positions are filled after removal.
 | `linear` | Linear interpolation between the nearest valid neighbours. Best for smooth signals. |
 | `forward_fill` | Copy the last valid value forward. Best for step-like or slowly varying signals. |
 | `mean` | Replace with the series mean. Use only when temporal order is not meaningful. |
+| `spline` | Spline interpolation through the valid neighbours (GapFiller SPLINE). |
 
 ### Example
 
@@ -764,6 +765,7 @@ Selects the smoothing algorithm.
 | `kernel` | `KernelSmoother` | Climatological and GNSS data |
 | `loess` | `LoessFilter` | Climatological data, locally adaptive |
 | `savitzky_golay` | `SavitzkyGolayFilter` | ms / high-frequency data, peak preservation |
+| `spline` | `SplineFilter` | Smooth curve through (optionally subsampled) data, see `filter.spline` |
 
 ### auto_window_method options
 
@@ -978,6 +980,7 @@ Selects the regression model.
 | `trend` | `TrendEstimator` | Joint OLS fit of linear trend + `K` harmonics. Coefficients: `[a0, a1, s1, c1, ..., sK, cK]`. CSV includes separate trend and seasonal columns. |
 | `robust` | `RobustRegressor` | IRLS polynomial regression. Downweights outliers via Huber or Bisquare weight function. |
 | `calibration` | `CalibrationRegressor` | Total Least Squares (TLS) via SVD. Minimises orthogonal distances -- use when both `x` and `y` have measurement error. Residuals are orthogonal; `cofactorX` is not available. |
+| `nonlinear` | `NonlinearRegressor` | Levenberg-Marquardt fit of a parametric model (exponential, logistic, ...). See 8.13. |
 
 > **X-axis convention**: All regressors use `x = mjd - tRef` (days relative to first
 > valid observation) for numerical stability. `tRef` is stored in `RegressionResult`

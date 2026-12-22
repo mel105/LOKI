@@ -1,0 +1,70 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.geod_covariance_panel": {
+        "help": "Covariance panel per point (monte_carlo task)."
+    },
+    "plots.geod_distance_bar": {
+        "help": "Bar chart of geodesic distances (distance task)."
+    },
+    "geodesy.task": {
+        "help": "Pipeline task. See Section 22.2."
+    },
+    "geodesy.output_system": {
+        "help": "Target coordinate system. See Section 22.5."
+    },
+    "geodesy.ellipsoid": {
+        "help": "Reference ellipsoid. See Section 22.4."
+    },
+    "geodesy.ref_body": {
+        "help": "Reference surface for ENU origin reduction. \"ellipsoid\" or \"sphere\"."
+    },
+    "geodesy.distance_method": {
+        "help": "Distance formula. \"vincenty\" (accurate, iterative) or \"haversine\" (fast, spherical approximation)."
+    },
+    "geodesy.mc_samples": {
+        "help": "Number of Monte Carlo samples for covariance validation. Used only for task = \"monte_carlo\"."
+    },
+    "geodesy.mc_tolerance": {
+        "help": "Maximum acceptable relative difference between analytical and empirical variance diagonal."
+    },
+    "geodesy.confidence_level": {
+        "help": "Confidence level for error ellipse computation. Used in covariance panel plots."
+    },
+    "geodesy.enu_origin.lat": {
+        "help": "Geodetic latitude of ENU origin."
+    },
+    "geodesy.enu_origin.lon": {
+        "help": "Geodetic longitude of ENU origin."
+    },
+    "geodesy.enu_origin.h": {
+        "help": "Ellipsoidal height of ENU origin."
+    },
+    "geodesy.input.file": {
+        "help": "Input file name, relative to workspace/INPUT/. Required."
+    },
+    "geodesy.input.delimiter": {
+        "help": "Column delimiter."
+    },
+    "geodesy.input.coord_system": {
+        "help": "Input coordinate system. See Section 22.5."
+    },
+    "geodesy.input.state_size": {
+        "help": "Number of coordinate components. Always 3 for current systems."
+    }
+}

@@ -18,6 +18,7 @@ import urllib.request
 GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, GUI)
 
+from studio import history  # noqa: E402
 from studio import modules as mods  # noqa: E402
 from studio import results  # noqa: E402
 from studio import settings as st  # noqa: E402
@@ -53,6 +54,16 @@ class RegistryTest(unittest.TestCase):
     def test_every_module_has_an_app_dir(self):
         for m in mods.MODULES:
             self.assertTrue(os.path.isdir(os.path.join(ROOT, "apps", m.app_dir)), m.app_dir)
+
+    def test_generated_hints_are_up_to_date(self):
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(GUI, "tools", "make_hints.py"), "--check"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_every_module_gets_help_text(self):
+        for m in mods.MODULES:
+            self.assertTrue(any("help" in h for h in mods.hints(m).values()), m.id)
 
     def test_hint_options_contain_default_value(self):
         # Only the modules whose configs were checked against the C++ parser.
@@ -105,6 +116,42 @@ class ResultsTest(unittest.TestCase):
             names = [f["name"] for f in results.collect(tmp, time.time() - 10)["images"]]
             self.assertEqual(names, ["new.png"])
 
+    def test_read_series(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "a.csv")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("mjd;utc;value\n60000.0;2023-02-25 00:00:00;1.5\n60000.5;x;nan\n")
+            d = results.read_series(p)
+            self.assertEqual(d["header"], ["mjd", "utc", "value"])
+            self.assertEqual(d["numeric"], [True, False, True])
+            self.assertEqual(d["columns"][0], [60000.0, 60000.5])
+            self.assertEqual(d["columns"][1], [])
+            self.assertEqual(d["columns"][2], [1.5, None])
+
+
+class HistoryTest(unittest.TestCase):
+    def test_archive_listing_and_prune(self):
+        with tempfile.TemporaryDirectory() as ws:
+            csv_dir = os.path.join(ws, "OUTPUT", "CSV")
+            os.makedirs(csv_dir)
+            src = os.path.join(csv_dir, "x_outlier.csv")
+            with open(src, "w") as f:
+                f.write("mjd;v\n1;2\n")
+            os.makedirs(history.runs_dir(ws))
+            t0 = time.mktime((2026, 1, 1, 0, 0, 0, 0, 0, -1))
+            for i in range(history.KEEP_RUNS + 2):
+                t = t0 + i
+                cfg = os.path.join(history.runs_dir(ws), f"outlier_{history.stamp(t)}.json")
+                open(cfg, "w").close()
+                history.archive(ws, "outlier", t, "done", [{"name": "x_outlier.csv", "path": src}], cfg)
+            runs = history.listing(ws, "outlier")
+            self.assertEqual(len(runs), history.KEEP_RUNS)
+            self.assertEqual(runs[0]["id"], f"outlier_{history.stamp(t0 + history.KEEP_RUNS + 1)}")
+            self.assertEqual([c["name"] for c in runs[0]["csv"]], ["x_outlier.csv"])
+            self.assertFalse(os.path.exists(os.path.join(
+                history.runs_dir(ws), f"outlier_{history.stamp(t0)}.json")))
+            self.assertEqual(history.listing(ws, "filter"), [])
+
 
 @unittest.skipIf(sys.platform.startswith("win"), "fake binary is a shell script")
 class RunnerTest(unittest.TestCase):
@@ -115,7 +162,8 @@ class RunnerTest(unittest.TestCase):
             exe = os.path.join(exe_dir, "loki_outlier")
             with open(exe, "w") as f:
                 f.write("#!/bin/sh\necho \"config=$1\"\necho \"ws=$LOKI_WORKSPACE\"\n"
-                        "touch \"$LOKI_WORKSPACE/OUTPUT/IMG/outlier_x.png\"\n")
+                        "touch \"$LOKI_WORKSPACE/OUTPUT/IMG/outlier_x.png\"\n"
+                        "echo 'mjd;v' > \"$LOKI_WORKSPACE/OUTPUT/CSV/outlier_x.csv\"\n")
             os.chmod(exe, os.stat(exe).st_mode | stat.S_IEXEC)
             s = make_settings(tmp)
             run = Runner(s).start("outlier", {"workspace": "..", "input": {"file": "x"}})
@@ -130,6 +178,8 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual([f["name"] for f in snap["outputs"]["images"]], ["outlier_x.png"])
             with open(run.config_path, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["input"]["file"], "x")
+            runs = history.listing(s.workspace, "outlier")
+            self.assertEqual([c["name"] for c in runs[0]["csv"]], ["outlier_x.csv"])
 
 
 class ServerTest(unittest.TestCase):
@@ -189,6 +239,22 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.get("/api/text?path=" + urllib.request.quote(__file__))
         self.assertEqual(e.exception.code, 403)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.get("/api/series?path=" + urllib.request.quote(__file__))
+        self.assertEqual(e.exception.code, 403)
+
+    def test_history_and_series(self):
+        ws = self.app.settings.workspace
+        csv_dir = os.path.join(ws, "OUTPUT", "CSV")
+        os.makedirs(csv_dir, exist_ok=True)
+        p = os.path.join(csv_dir, "h_outlier.csv")
+        with open(p, "w") as f:
+            f.write("mjd;v\n1;2\n")
+        r = self.get("/api/history?id=outlier")
+        self.assertEqual(r["runs"], [])
+        self.assertIn("h_outlier.csv", [c["name"] for c in r["current"]])
+        d = self.get("/api/series?path=" + urllib.request.quote(p))
+        self.assertEqual(d["columns"], [[1.0], [2.0]])
 
 
 if __name__ == "__main__":

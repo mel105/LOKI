@@ -1,0 +1,139 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.spatial_heatmap": {
+        "help": "Interpolated grid as a pm3d colour map."
+    },
+    "plots.spatial_scatter": {
+        "help": "Input scatter points coloured by value. Requires cross_validate: true (point coordinates come from the CV result)."
+    },
+    "plots.spatial_variogram": {
+        "help": "Empirical variogram bins + fitted model curve. Only generated for method = \"kriging\"."
+    },
+    "plots.spatial_crossval": {
+        "help": "LOO error scatter map \u2014 each input point coloured by its LOO prediction error."
+    },
+    "plots.spatial_variance": {
+        "help": "Kriging prediction variance grid as a colour map. Only generated for method = \"kriging\"."
+    },
+    "spatial.method": {
+        "help": "Interpolation method. See Section 21.3."
+    },
+    "spatial.cross_validate": {
+        "help": "Run leave-one-out cross-validation. Writes a CV CSV and CV plot."
+    },
+    "spatial.confidence_level": {
+        "help": "Confidence level for Kriging CI bands. Must be in (0, 1). Ignored for non-Kriging methods."
+    },
+    "spatial.input.file": {
+        "help": "Input file name, relative to workspace/INPUT/. Required."
+    },
+    "spatial.input.delimiter": {
+        "help": "Column delimiter character. Use \" \" to split on any whitespace. Use \";\", \",\", or \"\\t\" for fixed delimiters."
+    },
+    "spatial.input.comment_prefix": {
+        "help": "Prefix that marks a line as a comment. Accepted values: \"#\", \"%\", \"!\", \"//\", \";\", \"*\". Any other value raises ConfigException."
+    },
+    "spatial.input.x_column": {
+        "help": "0-based column index of the X coordinate."
+    },
+    "spatial.input.y_column": {
+        "help": "0-based column index of the Y coordinate."
+    },
+    "spatial.input.value_columns": {
+        "help": "0-based indices of value columns to interpolate. Empty array = all columns except x_column and y_column."
+    },
+    "spatial.input.no_data_value": {
+        "help": "Sentinel value for missing observations."
+    },
+    "spatial.input.no_data_tolerance": {
+        "help": "Values within |v - no_data_value| <= tolerance are treated as missing."
+    },
+    "spatial.input.coordinate_unit": {
+        "help": "Informational label for the coordinate unit: \"m\", \"km\", \"deg\", \"rad\", or \"\". No transformation is applied."
+    },
+    "spatial.grid.resolution_x": {
+        "help": "Grid spacing in the X direction. 0 = auto."
+    },
+    "spatial.grid.resolution_y": {
+        "help": "Grid spacing in the Y direction. 0 = auto (same as X)."
+    },
+    "spatial.grid.x_min": {
+        "help": "Grid left boundary. 0 with x_max = 0 = auto from data."
+    },
+    "spatial.grid.x_max": {
+        "help": "Grid right boundary."
+    },
+    "spatial.grid.y_min": {
+        "help": "Grid bottom boundary."
+    },
+    "spatial.grid.y_max": {
+        "help": "Grid top boundary."
+    },
+    "spatial.kriging.method": {
+        "help": "Interpolation method. See Section 21.3."
+    },
+    "spatial.kriging.known_mean": {
+        "help": "Global mean for Simple Kriging. Ignored for other variants."
+    },
+    "spatial.kriging.trend_degree": {
+        "help": "Polynomial drift degree for Universal Kriging. Valid: 1 or 2."
+    },
+    "spatial.kriging.variogram.model": {
+        "help": "Theoretical variogram model. See table below."
+    },
+    "spatial.kriging.variogram.n_lag_bins": {
+        "help": "Number of lag bins for the empirical variogram. Must be >= 3."
+    },
+    "spatial.kriging.variogram.max_lag": {
+        "help": "Maximum lag distance for binning. 0 = auto (half of max pairwise distance)."
+    },
+    "spatial.kriging.variogram.nugget": {
+        "help": "Initial nugget for WLS fitting. 0 = estimated from data."
+    },
+    "spatial.kriging.variogram.sill": {
+        "help": "Initial sill for WLS fitting. 0 = estimated from data."
+    },
+    "spatial.kriging.variogram.range": {
+        "help": "Initial range for WLS fitting. 0 = estimated from data."
+    },
+    "spatial.idw.power": {
+        "help": "Distance decay exponent. Higher values give more weight to nearby points. Must be > 0."
+    },
+    "spatial.rbf.kernel": {
+        "help": "RBF kernel type. See table below."
+    },
+    "spatial.rbf.epsilon": {
+        "help": "Shape parameter. 0 = auto: 1 / (sqrt(n) * medianNNdist). Ignored for thin_plate_spline and cubic."
+    },
+    "spatial.bspline_surface.degree_u": {
+        "help": "B-spline degree in the X (U) direction. Valid: 1\u20135."
+    },
+    "spatial.bspline_surface.degree_v": {
+        "help": "B-spline degree in the Y (V) direction. Valid: 1\u20135."
+    },
+    "spatial.bspline_surface.n_ctrl_u": {
+        "help": "Control points in U. Must be >= degree_u + 1."
+    },
+    "spatial.bspline_surface.n_ctrl_v": {
+        "help": "Control points in V. Must be >= degree_v + 1."
+    },
+    "spatial.bspline_surface.knot_placement": {
+        "help": "\"uniform\" or \"chord_length\"."
+    }
+}

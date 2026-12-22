@@ -1,0 +1,112 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.spline_overlay": {
+        "help": "Original series + fitted B-spline + CI band."
+    },
+    "plots.spline_residuals": {
+        "help": "Residuals vs sample index with reference lines at 0, \u00b1RMSE, \u00b12\u00b7RMSE."
+    },
+    "plots.spline_basis": {
+        "help": "All basis functions N_{i,p}(t) plotted over [0, 1] with knot positions. Disabled by default \u2014 cluttered for nCtrl > 20."
+    },
+    "plots.spline_knots": {
+        "help": "Original series with vertical dashed lines at interior knot positions."
+    },
+    "plots.spline_cv": {
+        "help": "CV RMSE vs nCtrl curve with optimal nCtrl marked. Only generated when CV was run (auto mode)."
+    },
+    "plots.spline_diagnostics": {
+        "help": "4-panel residual diagnostics: ACF, histogram, QQ plot, fitted vs residuals. Delegates to Plot::residualDiagnostics()."
+    },
+    "spline.method": {
+        "help": "Fitting method. Only \"bspline\" is implemented. \"nurbs\" is a placeholder that raises an exception if requested."
+    },
+    "spline.gap_fill_strategy": {
+        "help": "Pre-processing gap fill applied before fitting. \"linear\", \"spline\", \"none\"."
+    },
+    "spline.gap_fill_max_length": {
+        "help": "Maximum gap length to fill in samples. 0 = unlimited."
+    },
+    "spline.confidence_level": {
+        "help": "Confidence level for the CI band in the overlay plot. Must be in (0, 1)."
+    },
+    "spline.significance_level": {
+        "help": "Significance level for residual diagnostics."
+    },
+    "spline.bspline.degree": {
+        "help": "Polynomial degree of each spline piece. Valid range: 1\u20135."
+    },
+    "spline.bspline.fit_mode": {
+        "help": "Fitting mode. See Section 20.3.2."
+    },
+    "spline.bspline.n_control_points": {
+        "help": "Number of control points. 0 = automatic via CV."
+    },
+    "spline.bspline.n_control_min": {
+        "help": "Lower bound for the CV search range."
+    },
+    "spline.bspline.n_control_max": {
+        "help": "Upper bound for the CV search range. 0 = auto: min(n/5, 200)."
+    },
+    "spline.bspline.knot_placement": {
+        "help": "Knot placement method. See Section 20.3.3."
+    },
+    "spline.bspline.cv_folds": {
+        "help": "Number of folds for k-fold cross-validation. Valid range: 2\u201320."
+    },
+    "spline.bspline.exact_interpolation_max_n": {
+        "help": "Maximum number of observations allowed in exact_interpolation mode."
+    },
+    "spline.nurbs.degree": {
+        "help": "Polynomial degree of each spline piece. Valid range: 1\u20135."
+    }
+}

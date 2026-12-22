@@ -1,0 +1,190 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.time_format": {
+        "help": "X-axis label format. Empty = inherit from input.time_format."
+    },
+    "plots.enabled.time_series": {
+        "help": "Basic time series line plot"
+    },
+    "plots.enabled.histogram": {
+        "help": "Value histogram"
+    },
+    "plots.enabled.acf": {
+        "help": "Autocorrelation function"
+    },
+    "plots.enabled.qq_plot": {
+        "help": "Quantile-quantile plot"
+    },
+    "plots.enabled.boxplot": {
+        "help": "Box-and-whisker plot"
+    },
+    "plots.enabled.regression_overlay": {
+        "help": "Original series + fitted curve on one plot."
+    },
+    "plots.enabled.regression_residuals": {
+        "help": "Residuals vs time with zero baseline."
+    },
+    "plots.enabled.regression_qq_bands": {
+        "help": "QQ plot of residuals with confidence bands."
+    },
+    "plots.enabled.regression_cdf_plot": {
+        "help": "ECDF of residuals vs theoretical normal CDF."
+    },
+    "plots.enabled.regression_residual_acf": {
+        "help": "ACF of residuals with 95% confidence band (+/- 1.96/sqrt(n)). Useful for detecting autocorrelation in residuals."
+    },
+    "plots.enabled.regression_residual_hist": {
+        "help": "Histogram of residuals with fitted normal curve."
+    },
+    "plots.enabled.regression_influence": {
+        "help": "Cook's distance bar chart with 4/n threshold line."
+    },
+    "plots.enabled.regression_leverage": {
+        "help": "Leverage h_ii vs standardized residuals scatter. Reference lines at 2p/n (leverage) and +/-2 (residuals)."
+    },
+    "stats.enabled": {
+        "help": "Compute and log descriptive statistics for each loaded series"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "regression.gap_filling.strategy": {
+        "help": "Fill strategy.",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean",
+            "none"
+        ]
+    },
+    "regression.gap_filling.max_fill_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "regression.method": {
+        "help": "Regression algorithm.",
+        "options": [
+            "linear",
+            "polynomial",
+            "harmonic",
+            "trend",
+            "robust",
+            "calibration",
+            "nonlinear"
+        ]
+    },
+    "regression.polynomial_degree": {
+        "help": "Polynomial degree for polynomial and robust methods. Degree 1 is equivalent to linear regression."
+    },
+    "regression.harmonic_terms": {
+        "help": "Number of sin/cos pairs K. Each pair adds 2 parameters."
+    },
+    "regression.period": {
+        "help": "Fundamental period in days. Sub-harmonics are T/1, T/2, ..., T/K."
+    },
+    "regression.robust": {
+        "help": "Enable IRLS robust estimation. For robust method this is always forced true."
+    },
+    "regression.robust_iterations": {
+        "help": "Maximum number of IRLS re-weighting iterations."
+    },
+    "regression.robust_weight_fn": {
+        "help": "Weight function.",
+        "options": [
+            "bisquare",
+            "huber"
+        ]
+    },
+    "regression.compute_prediction": {
+        "help": "If true, evaluate the fitted model beyond the data range."
+    },
+    "regression.prediction_horizon": {
+        "help": "Days beyond the last observation to predict."
+    },
+    "regression.confidence_level": {
+        "help": "Confidence level for confidence and prediction intervals (e.g. 0.95 = 95%)."
+    },
+    "regression.significance_level": {
+        "help": "Alpha level for hypothesis tests in diagnostics and protocol. Used for F-test (ANOVA) and Breusch-Pagan rejection decisions."
+    },
+    "regression.cv_folds": {
+        "help": "Number of folds for k-fold CV. Clamped to min(100, n/2) with a warning. For OLS polynomial regression, analytical LOO-CV via hat matrix is used regardless of this setting. For robust fits, k-fold CV is always used."
+    },
+    "regression.nonlinear.model": {
+        "help": "Parametric model to fit. See model table below."
+    },
+    "regression.nonlinear.initial_params": {
+        "help": "Starting parameter vector for LM. Length must match the model. Strongly recommended -- LM convergence is sensitive to starting values."
+    },
+    "regression.nonlinear.max_iterations": {
+        "help": "Maximum LM iterations. Increase to 200-500 for difficult problems."
+    },
+    "regression.nonlinear.grad_tol": {
+        "help": "Gradient convergence criterion: stop when max(J^T r) < grad_tol. Tighter values require more iterations but give a more precise solution."
+    },
+    "regression.nonlinear.step_tol": {
+        "help": "Step convergence criterion: stop when relative step size < step_tol."
+    },
+    "regression.nonlinear.lambda_init": {
+        "help": "Initial Marquardt damping parameter. Larger values make the first steps more like gradient descent (safer but slower). If LM diverges immediately, try 1e-1 or 1.0."
+    },
+    "regression.nonlinear.lambda_factor": {
+        "help": "Damping increase/decrease factor on step rejection/acceptance. Standard value, rarely needs changing."
+    }
+}

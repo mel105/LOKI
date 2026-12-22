@@ -8,8 +8,9 @@ are the files there modified after the run started.
 from __future__ import annotations
 
 import csv
+import math
 import os
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 OUTPUT_KINDS = {"IMG": "images", "PROTOCOLS": "protocols", "CSV": "csv", "LOG": "logs"}
 IMAGE_EXT = (".png", ".svg")
@@ -17,6 +18,7 @@ TIME_SLACK_S = 2.0      # file systems with coarse mtime (FAT, network shares)
 MAX_TEXT_BYTES = 4_000_000
 MAX_CSV_ROWS = 2000
 MAX_PREVIEW_LINES = 60
+MAX_SERIES_ROWS = 500_000
 
 
 def collect(workspace: str, since: float) -> Dict[str, List[dict]]:
@@ -66,7 +68,42 @@ def read_csv(path: str, delimiter: str = ";") -> dict:
     return {"header": rows[0] if rows else [], "rows": rows[1:], "truncated": truncated}
 
 
+def _num(cell: str) -> Optional[float]:
+    try:
+        v = float(cell)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def read_series(path: str, delimiter: str = ";") -> dict:
+    """Numeric columns of a LOKI CSV for charting; non-numeric cells become None.
+
+    A column is numeric when at least one of its cells parses as a number.
+    """
+    header: List[str] = []
+    cols: List[List[Optional[float]]] = []
+    truncated = False
+    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+        for i, row in enumerate(csv.reader(f, delimiter=delimiter)):
+            if i == 0:
+                header = [h.strip() for h in row]
+                cols = [[] for _ in header]
+                continue
+            if i > MAX_SERIES_ROWS:
+                truncated = True
+                break
+            for j, c in enumerate(cols):
+                c.append(_num(row[j]) if j < len(row) else None)
+    numeric = [any(v is not None for v in c) for c in cols]
+    return {"header": header, "numeric": numeric,
+            "columns": [c if n else [] for c, n in zip(cols, numeric)],
+            "rows": len(cols[0]) if cols else 0, "truncated": truncated}
+
+
 def preview(path: str) -> dict:
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"File not found: {path}")
     lines: List[str] = []
     with open(path, encoding="utf-8", errors="replace") as f:
         for i, line in enumerate(f):
