@@ -55,6 +55,7 @@ struct PppSolverConfig {
     double elevMaskDeg{10.0};
     bool   phaseWindup{true};
     bool   pcoPcv{false};
+    bool   solidTides{false};  ///< IERS 2010 step-1 solid Earth tide (Moon + Sun).
     bool   applyOsb{true};
 
     PppFilterConfig filter{};

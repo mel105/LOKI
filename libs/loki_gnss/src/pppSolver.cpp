@@ -507,6 +507,15 @@ std::vector<PppResult> PppSolver::solveAll(
         double rx, ry, rz;
         filter.position(rx, ry, rz);
 
+        // Solid Earth tide: the antenna is displaced from its conventional
+        // (tide-free) position by up to ~0.3 m with a semi-diurnal period.
+        // The displacement is the same for all satellites of the epoch.
+        std::array<double, 3> tideDisp{0.0, 0.0, 0.0};
+        if (m_cfg.solidTides)
+            tideDisp = SolidTidesModel::displacement({rx, ry, rz},
+                                                     epoch.time.week,
+                                                     epoch.time.sow);
+
         std::vector<PppObservation> pppObs;
         pppObs.reserve(epoch.satellites.size());
 
@@ -567,6 +576,18 @@ std::vector<PppResult> PppSolver::solveAll(
                                                     rot, {rx, ry, rz});
                 o.ifCode  -= pco;
                 o.ifPhase -= pco;
+            }
+
+            // Solid tide: range to the displaced antenna is
+            // rho - dot(d, e_los); add dot(d, e_los) to move the observation
+            // back to the conventional position the filter estimates.
+            if (m_cfg.solidTides) {
+                const double lx = o.satX - rx, ly = o.satY - ry, lz = o.satZ - rz;
+                const double ln = std::sqrt(lx*lx + ly*ly + lz*lz);
+                const double proj = (tideDisp[0]*lx + tideDisp[1]*ly
+                                   + tideDisp[2]*lz) / ln;
+                o.ifCode  += proj;
+                o.ifPhase += proj;
             }
 
             // Phase windup.
