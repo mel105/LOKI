@@ -44,8 +44,13 @@ static TimeSeries buildSeries(const std::vector<double>& values)
 
 static std::vector<double> cleanValues()
 {
+    // 40 points: with only 20 points two large outliers inflate the sample
+    // standard deviation so much that the smaller one falls below z = 3
+    // (masking effect), which is correct Z-score behaviour, not a bug.
     return { -0.5, 0.3, -0.2, 0.8, -0.6, 0.1, 0.4, -0.3, 0.7, -0.1,
-              0.2, -0.4,  0.6, 0.0, -0.7,  0.5, 0.3, -0.5,  0.1,  0.4 };
+              0.2, -0.4,  0.6, 0.0, -0.7,  0.5, 0.3, -0.5,  0.1,  0.4,
+              0.3, -0.6,  0.2, -0.1, 0.5, -0.4, 0.0, 0.6, -0.3,  0.1,
+             -0.2,  0.4, -0.5,  0.7, -0.1, 0.2, -0.7, 0.3,  0.5, -0.3 };
 }
 
 static std::vector<double> valuesWithOutliers()

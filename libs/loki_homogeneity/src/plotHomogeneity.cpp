@@ -59,7 +59,7 @@ void PlotHomogeneity::plotAll(const TimeSeries&          original,
     // Only produced when at least one pass actually detected something.
     const bool hasOutliers = (result.preOutlierDetection.nOutliers  > 0 ||
                               result.postOutlierDetection.nOutliers > 0);
-    if (hasOutliers) {
+    if (p.outlierOverlay && hasOutliers) {
         try {
             loki::outlier::PlotOutlier outlierPlotter(m_cfg);
             outlierPlotter.plotOutlierOverlay(original,
@@ -70,10 +70,10 @@ void PlotHomogeneity::plotAll(const TimeSeries&          original,
         }
     }
 
-    // Residuals with detection bounds -- always rendered when either pass ran.
+    // Residuals with detection bounds -- rendered when either pass ran.
     const bool eitherPassRan = (result.preOutlierDetection.n  > 0 ||
                                 result.postOutlierDetection.n > 0);
-    if (p.deseasonalized && eitherPassRan) {
+    if (p.residualsWithBounds && eitherPassRan) {
         try {
             // Build a TimeSeries of residuals for the plotter.
             loki::TimeSeries residualSeries(original.metadata());

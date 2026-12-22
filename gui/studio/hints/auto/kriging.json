@@ -1,0 +1,121 @@
+{
+    "input.mode": {
+        "help": "Kriging mode. Only \"temporal\" is implemented. \"spatial\" and \"space_time\" are placeholders."
+    },
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.kriging_variogram": {
+        "help": "Empirical variogram bins and fitted theoretical curve with nugget/sill/range annotations."
+    },
+    "plots.kriging_predictions": {
+        "help": "Original series (red circles), Kriging estimate (blue line), and 95% CI band (pink fill)."
+    },
+    "plots.kriging_crossval": {
+        "help": "Two-panel LOO cross-validation: errors vs sample index (top) and standardised error histogram vs N(0,1) (bottom)."
+    },
+    "kriging.mode": {
+        "help": "Kriging mode. Only \"temporal\" is implemented. \"spatial\" and \"space_time\" are placeholders."
+    },
+    "kriging.method": {
+        "help": "Kriging estimator. \"simple\", \"ordinary\", \"universal\"."
+    },
+    "kriging.gap_fill_strategy": {
+        "help": "Pre-processing gap fill before variogram fitting. \"linear\", \"spline\", \"none\"."
+    },
+    "kriging.gap_fill_max_length": {
+        "help": "Maximum gap length to fill in samples. 0 = unlimited."
+    },
+    "kriging.known_mean": {
+        "help": "Known global mean mu. Used only when method = \"simple\"."
+    },
+    "kriging.trend_degree": {
+        "help": "Polynomial degree of the drift function. Used only when method = \"universal\". Valid range: 1\u20135."
+    },
+    "kriging.cross_validate": {
+        "help": "Run leave-one-out cross-validation after fitting."
+    },
+    "kriging.confidence_level": {
+        "help": "Confidence level for prediction intervals. Must be in (0, 1)."
+    },
+    "kriging.significance_level": {
+        "help": "Significance level for diagnostics."
+    },
+    "kriging.variogram.model": {
+        "help": "Theoretical model. See Section 19.4.1."
+    },
+    "kriging.variogram.n_lag_bins": {
+        "help": "Number of equal-width lag bins for the empirical variogram."
+    },
+    "kriging.variogram.max_lag": {
+        "help": "Maximum lag in MJD days. 0 = auto (half the total time span)."
+    },
+    "kriging.variogram.nugget": {
+        "help": "Initial nugget for WLS fitting. 0 = estimate from data."
+    },
+    "kriging.variogram.sill": {
+        "help": "Initial sill for WLS fitting. 0 = estimate from data."
+    },
+    "kriging.variogram.range": {
+        "help": "Initial range for WLS fitting. 0 = estimate from data."
+    },
+    "kriging.prediction.enabled": {
+        "help": "Enable prediction beyond the observation grid."
+    },
+    "kriging.prediction.horizon_days": {
+        "help": "Forecast horizon in MJD days beyond the last observation."
+    },
+    "kriging.prediction.n_steps": {
+        "help": "Number of uniformly spaced steps within the horizon."
+    },
+    "kriging.prediction.target_mjd": {
+        "help": "Explicit MJD values at which to predict (optional)."
+    }
+}

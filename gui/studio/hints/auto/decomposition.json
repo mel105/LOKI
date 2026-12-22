@@ -1,0 +1,109 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "decomposition.method": {
+        "help": "Decomposition algorithm."
+    },
+    "decomposition.period": {
+        "help": "Period of the seasonal component in samples. Must be >= 2."
+    },
+    "decomposition.gap_fill_strategy": {
+        "help": "Gap filling applied before decomposition. linear, forward_fill, or mean.",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean"
+        ]
+    },
+    "decomposition.gap_fill_max_length": {
+        "help": "Maximum gap length to fill (samples). 0 = unlimited."
+    },
+    "decomposition.classical.trend_filter": {
+        "help": "Trend estimator. Only moving_average is currently implemented."
+    },
+    "decomposition.classical.seasonal_type": {
+        "help": "Slot aggregation method. median or mean.",
+        "options": [
+            "median",
+            "mean"
+        ]
+    },
+    "decomposition.stl.n_inner": {
+        "help": "Inner loop iterations (seasonal + trend pass per outer step). Must be >= 1."
+    },
+    "decomposition.stl.n_outer": {
+        "help": "Outer robustness iterations. 0 = no robustness weighting (equivalent to non-robust STL)."
+    },
+    "decomposition.stl.s_degree": {
+        "help": "Local polynomial degree for the seasonal LOESS smoother. 1 or 2."
+    },
+    "decomposition.stl.t_degree": {
+        "help": "Local polynomial degree for the trend LOESS smoother. 1 or 2."
+    },
+    "decomposition.stl.s_bandwidth": {
+        "help": "Seasonal LOESS bandwidth as a fraction of subseries length. 0.0 = auto (1.5 / period)."
+    },
+    "decomposition.stl.t_bandwidth": {
+        "help": "Trend LOESS bandwidth as a fraction of series length. 0.0 = auto (1.5 * period / n)."
+    },
+    "decomposition.significance_level": {
+        "help": "Reserved for future hypothesis tests on residuals."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.enabled.decomp_overlay": {
+        "help": "Original series (grey) with trend overlaid (red). Shows how well the trend follows the long-term evolution."
+    },
+    "plots.enabled.decomp_panels": {
+        "help": "3-panel stacked figure: trend (top), seasonal (middle), residual (bottom). Standard decomposition visualisation."
+    },
+    "plots.enabled.decomp_diagnostics": {
+        "help": "4-panel residual diagnostics: residuals vs index, Normal Q-Q plot with 95% confidence bands, histogram with normal fit, and ACF of residuals."
+    }
+}

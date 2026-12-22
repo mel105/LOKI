@@ -19,8 +19,10 @@ double KrigingBase::_cov(double h) const
         // Intrinsic model: use -gamma convention
         return -variogramEval(h, m_variogram);
     }
-    // Stationary models: C(h) = sill - gamma(h)
-    if (h <= 0.0) return m_c0;
+    // Stationary models: C(h) = sill - gamma(h), so C(0) = sill. The fit()
+    // methods initialise m_c0 from _cov(0.0), so C(0) must not be read
+    // from m_c0 here (it would stay at its initial value 0).
+    if (h <= 0.0) return m_variogram.sill;
     return m_variogram.sill - variogramEval(h, m_variogram);
 }
 

@@ -1,0 +1,171 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time format. See Section 23.4."
+    },
+    "input.delimiter": {
+        "help": "Column delimiter. Use \"\\\\t\" for tab."
+    },
+    "input.comment_char": {
+        "help": "Lines beginning with this character are skipped."
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.time_format": {
+        "help": "Time format. See Section 23.4."
+    },
+    "stats.enabled": {
+        "help": "Compute and log descriptive statistics for each loaded series"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "multivariate.input.sync_strategy": {
+        "help": "Time axis synchronisation. \"inner\" or \"outer\"."
+    },
+    "multivariate.input.sync_tolerance_seconds": {
+        "help": "Timestamp match tolerance in seconds."
+    },
+    "multivariate.preprocessing.standardize": {
+        "help": "Zero-mean unit-variance scaling per channel."
+    },
+    "multivariate.preprocessing.apply_gap_filling": {
+        "help": "Run GapFiller after synchronisation."
+    },
+    "multivariate.preprocessing.gap_filling.strategy": {
+        "help": "Gap fill method."
+    },
+    "multivariate.preprocessing.gap_filling.max_fill_length": {
+        "help": "Max gap length to fill (samples). 0 = unlimited."
+    },
+    "multivariate.ccf.enabled": {
+        "help": "Enable CCF."
+    },
+    "multivariate.ccf.max_lag": {
+        "help": "Maximum lag in samples."
+    },
+    "multivariate.ccf.significance_level": {
+        "help": "Threshold for significance flag."
+    },
+    "multivariate.pca.enabled": {
+        "help": "Enable PCA."
+    },
+    "multivariate.pca.n_components": {
+        "help": "Number of components. 0 = auto via variance_threshold."
+    },
+    "multivariate.pca.variance_threshold": {
+        "help": "Auto-select: retain components until cumulative variance \u2265 threshold."
+    },
+    "multivariate.pca.use_randomized_svd": {
+        "help": "Use Halko 2011 randomized SVD. Recommended for p > 500 or n > 10 000."
+    },
+    "multivariate.pca.randomized_svd_oversampling": {
+        "help": "Extra columns in random projection for accuracy."
+    },
+    "multivariate.mssa.enabled": {
+        "help": "Enable MSSA."
+    },
+    "multivariate.mssa.window": {
+        "help": "Embedding window L in samples (not days)."
+    },
+    "multivariate.mssa.n_components": {
+        "help": "Number of eigentriples to reconstruct."
+    },
+    "multivariate.mssa.use_randomized_svd": {
+        "help": "Use randomized SVD for large trajectory matrices."
+    },
+    "multivariate.var.enabled": {
+        "help": "Enable VAR."
+    },
+    "multivariate.var.max_order": {
+        "help": "Maximum lag order to search."
+    },
+    "multivariate.var.order_criterion": {
+        "help": "IC for order selection. \"aic\", \"bic\", \"hqc\"."
+    },
+    "multivariate.var.granger": {
+        "help": "Run pairwise Granger F-tests."
+    },
+    "multivariate.var.granger_significance_level": {
+        "help": "Threshold for Granger significance flag."
+    },
+    "multivariate.factor.enabled": {
+        "help": "Enable Factor Analysis."
+    },
+    "multivariate.factor.n_factors": {
+        "help": "Number of latent factors k. Must be < p."
+    },
+    "multivariate.factor.rotation": {
+        "help": "Rotation method. \"varimax\" or \"none\"."
+    },
+    "multivariate.factor.max_iter": {
+        "help": "Maximum iterations for communality convergence."
+    },
+    "multivariate.factor.tolerance": {
+        "help": "Convergence tolerance on communality change."
+    },
+    "multivariate.cca.enabled": {
+        "help": "Enable CCA."
+    },
+    "multivariate.cca.group_x": {
+        "help": "0-based channel indices for variable set X."
+    },
+    "multivariate.cca.group_y": {
+        "help": "0-based channel indices for variable set Y."
+    },
+    "multivariate.cca.n_components": {
+        "help": "))."
+    },
+    "multivariate.lda.enabled": {
+        "help": "Enable LDA/QDA."
+    },
+    "multivariate.lda.groups_column": {
+        "help": "Channel name or 1-based index carrying integer group labels."
+    },
+    "multivariate.lda.use_qda": {
+        "help": "false = LDA, true = QDA."
+    },
+    "multivariate.mahalanobis.enabled": {
+        "help": "Enable Mahalanobis detection."
+    },
+    "multivariate.mahalanobis.robust": {
+        "help": "Use MCD robust estimator. Recommended when outliers are present."
+    },
+    "multivariate.mahalanobis.significance_level": {
+        "help": "Chi\u00b2 quantile threshold level \u03b1."
+    },
+    "multivariate.manova.enabled": {
+        "help": "Enable MANOVA."
+    },
+    "multivariate.manova.groups_column": {
+        "help": "Channel name or 1-based index with group labels."
+    },
+    "multivariate.manova.significance_level": {
+        "help": "Significance level for all four tests."
+    }
+}

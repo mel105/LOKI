@@ -43,6 +43,7 @@ macro(loki_add_test_exe)
     target_include_directories(${ARG_NAME}
         PRIVATE
             ${CMAKE_SOURCE_DIR}/libs/loki_core/include
+            ${CMAKE_SOURCE_DIR}/tests/common
     )
 
     catch_discover_tests(${ARG_NAME}
@@ -51,102 +52,34 @@ macro(loki_add_test_exe)
 endmacro()
 
 # =============================================================================
-# Test executables
+# Unit tests -- one CMakeLists.txt per module in tests/unit/<module>/
 # =============================================================================
 
-# --- core/exceptions ----------------------------------------------------------
-loki_add_test_exe(
-    NAME    test_exceptions
-    SOURCES unit/core/test_exceptions.cpp
-    LIBS    loki_core
-)
+add_subdirectory(unit/core)
+add_subdirectory(unit/timeseries)
+add_subdirectory(unit/stats)
+add_subdirectory(unit/math)
+add_subdirectory(unit/outlier)
+add_subdirectory(unit/homogeneity)
+add_subdirectory(unit/filter)
+add_subdirectory(unit/regression)
+add_subdirectory(unit/stationarity)
+add_subdirectory(unit/arima)
+add_subdirectory(unit/spectral)
+add_subdirectory(unit/kalman)
+add_subdirectory(unit/geodesy)
+add_subdirectory(unit/ssa)
+add_subdirectory(unit/decomposition)
+add_subdirectory(unit/evt)
+add_subdirectory(unit/simulate)
+add_subdirectory(unit/multivariate)
+add_subdirectory(unit/clustering)
+add_subdirectory(unit/qc)
+add_subdirectory(unit/kriging)
+add_subdirectory(unit/gnss)
 
-# --- core/duration ------------------------------------------------------------
-loki_add_test_exe(
-    NAME    test_duration
-    SOURCES unit/core/test_duration.cpp
-    LIBS    loki_core
-)
+# =============================================================================
+# End-to-end tests -- every program on the sample data in samples/
+# =============================================================================
 
-# --- timeseries/timeStamp -----------------------------------------------------
-loki_add_test_exe(
-    NAME    test_timeStamp
-    SOURCES unit/timeseries/test_timeStamp.cpp
-    LIBS    loki_core
-)
-
-# --- timeseries/timeSeries ----------------------------------------------------
-loki_add_test_exe(
-    NAME    test_timeSeries
-    SOURCES unit/timeseries/test_timeSeries.cpp
-    LIBS    loki_core
-)
-
-# --- stats/descriptive --------------------------------------------------------
-loki_add_test_exe(
-    NAME    test_descriptive
-    SOURCES unit/stats/test_descriptive.cpp
-    LIBS    loki_core
-)
-
-# --- stats/summarize + NanPolicy ----------------------------------------------
-loki_add_test_exe(
-    NAME    test_summarize
-    SOURCES unit/stats/test_summarize.cpp
-    LIBS    loki_core
-)
-
-# --- changepoint detector -----------------------------------------------------
-loki_add_test_exe(
-    NAME    test_changePointDetector
-    SOURCES unit/homogeneity/test_changePointDetector.cpp
-    LIBS    loki_homogeneity loki_core
-)
-
-# --- multi-changepoint detector -----------------------------------------------
-loki_add_test_exe(
-    NAME    test_multiChangePointDetector
-    SOURCES unit/homogeneity/test_multiChangePointDetector.cpp
-    LIBS    loki_homogeneity loki_core
-)
-
-# --- gap filler----------------------------------------------------------------
-loki_add_test_exe(
-    NAME    test_gapFiller
-    SOURCES unit/homogeneity/test_gapFiller.cpp
-    LIBS    loki_homogeneity loki_core
-)
-
-# --- median year series constructor -------------------------------------------
-loki_add_test_exe(
-    NAME    test_medianYearSeries
-    SOURCES unit/homogeneity/test_medianYearSeries.cpp
-    LIBS    loki_core loki_homogeneity
-)
-
-# --- signal filter ------------------------------------------------------------
-loki_add_test_exe(
-    NAME    test_filter
-    SOURCES unit/stats/test_filter.cpp
-    LIBS    loki_core
-)
- 
-# --- time series deseasonalising ----------------------------------------------
-loki_add_test_exe(
-    NAME    test_deseasonalizer
-    SOURCES unit/homogeneity/test_deseasonalizer.cpp
-    LIBS    loki_core loki_homogeneity
-)
-
-# --- time series adjustment ----------------------------------------------
-loki_add_test_exe(
-    NAME    test_seriesAdjuster
-    SOURCES unit/homogeneity/test_seriesAdjuster.cpp
-    LIBS    loki_core loki_homogeneity
-)
-# --- GNSS precise-product parsers (CLK, ANTEX) --------------------------------
-loki_add_test_exe(
-    NAME    test_gnssProductParsers
-    SOURCES unit/gnss/test_gnssProductParsers.cpp
-    LIBS    loki_gnss loki_core
-)
+add_subdirectory(e2e)

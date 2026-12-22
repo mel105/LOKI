@@ -1,0 +1,289 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.time_format": {
+        "help": "X-axis label format. Empty = inherit from input.time_format."
+    },
+    "plots.enabled.time_series": {
+        "help": "Basic time series line plot"
+    },
+    "plots.enabled.comparison": {
+        "help": "Two-series overlay (generic)"
+    },
+    "plots.enabled.histogram": {
+        "help": "Value histogram"
+    },
+    "plots.enabled.acf": {
+        "help": "Autocorrelation function"
+    },
+    "plots.enabled.qq_plot": {
+        "help": "Quantile-quantile plot"
+    },
+    "plots.enabled.boxplot": {
+        "help": "Box-and-whisker plot"
+    },
+    "plots.enabled.original_series": {
+        "help": "Original series with outlier markers (triangles)"
+    },
+    "plots.enabled.seasonal_overlay": {
+        "help": "Original series + seasonal model overlay (only when deseasonalization is active)"
+    },
+    "plots.enabled.deseasonalized": {
+        "help": "Residuals with outlier markers (only when deseasonalization is active)"
+    },
+    "plots.enabled.change_points": {
+        "help": "Residuals with vertical lines at detected change points"
+    },
+    "plots.enabled.adjusted_series": {
+        "help": "Cleaned (outlier-replaced) series"
+    },
+    "plots.enabled.homog_comparison": {
+        "help": "Original vs cleaned overlay"
+    },
+    "plots.enabled.shift_magnitudes": {
+        "help": "Bar chart of shift magnitude at each change point"
+    },
+    "plots.enabled.correction_curve": {
+        "help": "Original series + cumulative correction step function"
+    },
+    "plots.enabled.outlier_overlay": {
+        "help": "Pre-outlier and post-outlier detections on one plot. Relevant only for loki_homogeneity \u2014 ignored by loki_outlier which has a single detection pass."
+    },
+    "plots.enabled.residuals_with_bounds": {
+        "help": "Residuals + detection threshold lines"
+    },
+    "stats.enabled": {
+        "help": "Enable pre-outlier removal"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "homogeneity.apply_gap_filling": {
+        "help": "Enable gap filling step"
+    },
+    "homogeneity.gap_filling.strategy": {
+        "help": "Fill strategy: linear, forward_fill, mean, spline, none",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean",
+            "spline",
+            "none"
+        ]
+    },
+    "homogeneity.gap_filling.max_fill_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "homogeneity.gap_filling.gap_threshold_factor": {
+        "help": "Multiplier on expected step to detect a gap."
+    },
+    "homogeneity.gap_filling.min_series_years": {
+        "help": "Minimum span for median_year gap filling. Ignored for spline."
+    },
+    "homogeneity.pre_outlier.enabled": {
+        "help": "Enable pre-outlier removal"
+    },
+    "homogeneity.pre_outlier.method": {
+        "help": "Detection method: mad_bounds, mad, iqr, zscore",
+        "options": [
+            "mad_bounds",
+            "mad",
+            "iqr",
+            "zscore"
+        ]
+    },
+    "homogeneity.pre_outlier.mad_multiplier": {
+        "help": "Use high value (5.0+) for coarse filtering only"
+    },
+    "homogeneity.pre_outlier.iqr_multiplier": {
+        "help": "IQR fence width"
+    },
+    "homogeneity.pre_outlier.zscore_threshold": {
+        "help": "Z-score threshold"
+    },
+    "homogeneity.pre_outlier.replacement_strategy": {
+        "help": "Fill strategy for detected positions: linear, forward_fill, mean",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean"
+        ]
+    },
+    "homogeneity.pre_outlier.max_fill_length": {
+        "help": "Maximum consecutive positions to fill"
+    },
+    "homogeneity.deseasonalization.strategy": {
+        "help": "Deseasonalization method: median_year, moving_average, none",
+        "options": [
+            "median_year",
+            "moving_average",
+            "none"
+        ]
+    },
+    "homogeneity.deseasonalization.ma_window_size": {
+        "help": "Window size in samples for moving_average strategy"
+    },
+    "homogeneity.deseasonalization.median_year_min_years": {
+        "help": "Minimum years of data required to build the median year profile"
+    },
+    "homogeneity.post_outlier.enabled": {
+        "help": "Enable pre-outlier removal"
+    },
+    "homogeneity.post_outlier.method": {
+        "help": "Detection method: mad_bounds, mad, iqr, zscore",
+        "options": [
+            "mad_bounds",
+            "mad",
+            "iqr",
+            "zscore"
+        ]
+    },
+    "homogeneity.post_outlier.mad_multiplier": {
+        "help": "Use high value (5.0+) for coarse filtering only"
+    },
+    "homogeneity.post_outlier.iqr_multiplier": {
+        "help": "IQR fence width"
+    },
+    "homogeneity.post_outlier.zscore_threshold": {
+        "help": "Z-score threshold"
+    },
+    "homogeneity.post_outlier.replacement_strategy": {
+        "help": "Fill strategy for detected positions: linear, forward_fill, mean",
+        "options": [
+            "linear",
+            "forward_fill",
+            "mean"
+        ]
+    },
+    "homogeneity.post_outlier.max_fill_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "homogeneity.detection.method": {
+        "help": "Detection algorithm: yao_davis, snht, pelt, bocpd",
+        "options": [
+            "yao_davis",
+            "snht",
+            "pelt",
+            "bocpd"
+        ]
+    },
+    "homogeneity.detection.min_segment_points": {
+        "help": "Minimum number of observations of every segment. A change point is rejected if the segment on its left or right would be shorter. Used by yao_davis and snht. Ignored by pelt and bocpd (use their own min_segment_length instead)."
+    },
+    "homogeneity.detection.min_segment_duration": {
+        "help": "Human-readable minimum time span of every segment. Format: number + unit, units ms, s, min, h, d, y (1 y = 365.25 d), e.g. \"500ms\", \"15min\", \"6h\", \"365d\", \"1y\". Overrides min_segment_seconds. Invalid format throws a config error."
+    },
+    "homogeneity.detection.min_segment_seconds": {
+        "help": "Minimum time span of every segment in seconds (0 = off). Same rule as min_segment_points, used by yao_davis and snht."
+    },
+    "homogeneity.detection.significance_level": {
+        "help": "p-value threshold for yao_davis and snht. Not used by pelt or bocpd."
+    },
+    "homogeneity.detection.acf_dependence_limit": {
+        "help": "ACF lag-1 limit above which dependence correction is applied (yao_davis only)."
+    },
+    "homogeneity.detection.snht.n_permutations": {
+        "help": "Number of Monte Carlo permutations for p-value estimation. Use 4999 for publication-quality results."
+    },
+    "homogeneity.detection.snht.seed": {
+        "help": "RNG seed. 0 = non-deterministic. Set a fixed value (e.g. 42) for reproducibility."
+    },
+    "homogeneity.detection.pelt.penalty_type": {
+        "help": "Penalty function: bic, aic, mbic, fixed",
+        "options": [
+            "bic",
+            "aic",
+            "mbic",
+            "fixed"
+        ]
+    },
+    "homogeneity.detection.pelt.fixed_penalty": {
+        "help": "Penalty value when penalty_type == \"fixed\""
+    },
+    "homogeneity.detection.pelt.min_segment_length": {
+        "help": "Minimum observations in any segment"
+    },
+    "homogeneity.detection.bocpd.hazard_lambda": {
+        "help": "Expected run length (average samples between CPs). Set to expected segment length in samples."
+    },
+    "homogeneity.detection.bocpd.prior_mean": {
+        "help": "Prior mean of the segment mean (NIX model). Set to the expected mean of deseasonalized residuals."
+    },
+    "homogeneity.detection.bocpd.prior_var": {
+        "help": "Prior precision weight kappa_0. Smaller = vaguer prior on mean."
+    },
+    "homogeneity.detection.bocpd.prior_alpha": {
+        "help": "InverseGamma shape prior. Use >= 2.0 for well-defined prior variance mean."
+    },
+    "homogeneity.detection.bocpd.prior_beta": {
+        "help": "InverseGamma scale prior. Set close to actual series variance."
+    },
+    "homogeneity.detection.bocpd.threshold": {
+        "help": "Posterior probability threshold for declaring a CP. Range (0, 1)."
+    },
+    "homogeneity.detection.bocpd.min_segment_length": {
+        "help": "Minimum samples between consecutive detected CPs."
+    },
+    "homogeneity.apply_adjustment": {
+        "help": "Apply shift corrections to produce the homogenized series. Set false to detect only without modifying the series."
+    },
+    "homogeneity.adjustment_reference": {
+        "help": "Reference segment left unchanged: \"last\" (newest, usual climatological convention) or \"first\" (oldest). All other segments are shifted toward the mean level of the reference segment."
+    }
+}

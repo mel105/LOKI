@@ -1,0 +1,150 @@
+{
+    "input.mode": {
+        "help": "Pipeline mode. \"synthetic\" or \"bootstrap\"."
+    },
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "simulate.mode": {
+        "help": "Pipeline mode. \"synthetic\" or \"bootstrap\"."
+    },
+    "simulate.model": {
+        "help": "Generative model. \"arima\", \"ar\" (alias for arima with q=0), or \"kalman\"."
+    },
+    "simulate.n": {
+        "help": "Length of each generated series in samples. Must be >= 1. Used only in synthetic mode; in bootstrap mode the length is taken from the input series."
+    },
+    "simulate.seed": {
+        "help": "RNG seed for reproducibility. 0 = non-deterministic (random_device). Each simulation uses seed + simIndex internally."
+    },
+    "simulate.n_simulations": {
+        "help": "Number of independent realizations to generate (B). Must be >= 1."
+    },
+    "simulate.gap_fill_strategy": {
+        "help": "Gap fill strategy. \"linear\", \"forward_fill\", \"median_year\", \"spline\", \"none\"."
+    },
+    "simulate.gap_fill_max_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "simulate.bootstrap_method": {
+        "help": "Bootstrap CI method for parameter estimation.",
+        "options": [
+            "block",
+            "percentile",
+            "bca"
+        ]
+    },
+    "simulate.confidence_level": {
+        "help": "Confidence level for all bootstrap CIs. Must be in (0, 1)."
+    },
+    "simulate.significance_level": {
+        "help": "Reserved for future diagnostics."
+    },
+    "simulate.arima.p": {
+        "help": "AR order."
+    },
+    "simulate.arima.d": {
+        "help": "Differencing order. 0 = stationary process. 1 = integrated (random walk character)."
+    },
+    "simulate.arima.q": {
+        "help": "MA order."
+    },
+    "simulate.arima.sigma": {
+        "help": "Innovation standard deviation. Must be > 0."
+    },
+    "simulate.kalman.model": {
+        "help": "State space model. \"local_level\", \"local_trend\", or \"constant_velocity\"."
+    },
+    "simulate.kalman.Q": {
+        "help": "Process noise variance. Must be > 0."
+    },
+    "simulate.kalman.R": {
+        "help": "Observation noise variance. Must be > 0."
+    },
+    "simulate.inject_outliers.enabled": {
+        "help": "Enable outlier injection."
+    },
+    "simulate.inject_outliers.fraction": {
+        "help": "Fraction of samples to perturb. Range [0, 1]. 0.01 = 1% of samples."
+    },
+    "simulate.inject_outliers.magnitude": {
+        "help": "Spike magnitude in units of the series. Applied with a random sign per outlier."
+    },
+    "simulate.inject_gaps.enabled": {
+        "help": "Enable outlier injection."
+    },
+    "simulate.inject_gaps.n_gaps": {
+        "help": "Number of gap regions per replica."
+    },
+    "simulate.inject_gaps.max_length": {
+        "help": "Maximum gap length in samples. Actual length is uniform in [1, max_length]."
+    },
+    "simulate.inject_shifts.enabled": {
+        "help": "Enable outlier injection."
+    },
+    "simulate.inject_shifts.n_shifts": {
+        "help": "Number of step changes per replica."
+    },
+    "simulate.inject_shifts.magnitude": {
+        "help": "Spike magnitude in units of the series. Applied with a random sign per outlier."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.simulate_overlay": {
+        "help": "First 20 replicas overlaid as thin light-blue lines + median (dark blue) + original series if in bootstrap mode (red)."
+    },
+    "plots.simulate_envelope": {
+        "help": "Filled percentile bands: 5--95% (light blue) and 25--75% (medium blue) + median line + original if available."
+    },
+    "plots.simulate_bootstrap_dist": {
+        "help": "Histogram of per-simulation means with CI bounds (blue = lower/upper, red = estimate). Bootstrap mode only."
+    },
+    "plots.simulate_acf_comparison": {
+        "help": "ACF impulse plot of the original series (red) vs mean ACF of simulations (blue dots). Bootstrap mode only."
+    }
+}

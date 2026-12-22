@@ -128,7 +128,7 @@ TEST_CASE("MedianYearSeries: daily series -> slotsPerDay = 1", "[medianyear]")
     auto ts = makeDailyConstant(2000, 6, 1.0);
     MedianYearSeries mys{ts};
     CHECK(mys.slotsPerDay() == 1);
-    CHECK(mys.profileSize() == 366);
+    CHECK(mys.profileSize() == 365);
 }
 
 TEST_CASE("MedianYearSeries: 6-hourly series -> slotsPerDay = 4", "[medianyear]")
@@ -136,7 +136,7 @@ TEST_CASE("MedianYearSeries: 6-hourly series -> slotsPerDay = 4", "[medianyear]"
     auto ts = make6HourlyConstant(2000, 6, 1.0);
     MedianYearSeries mys{ts};
     CHECK(mys.slotsPerDay() == 4);
-    CHECK(mys.profileSize() == static_cast<std::size_t>(366 * 4));
+    CHECK(mys.profileSize() == static_cast<std::size_t>(365 * 4));
 }
 
 // =============================================================================
@@ -170,16 +170,20 @@ TEST_CASE("MedianYearSeries: constant 6-hourly series -> all slots return same v
 //  NaN slots -- under-populated
 // =============================================================================
 
-TEST_CASE("MedianYearSeries: slots with fewer than minYears values return NaN", "[medianyear]")
+TEST_CASE("MedianYearSeries: under-populated slot is interpolated from neighbours", "[medianyear]")
 {
-    // Build a 6-year daily series but leave Jan 1 missing in all years.
+    // 6-year daily series with Jan 1 missing in all years. Dec 31 = 2.0,
+    // Jan 2 = 4.0, all other days 1.0 except these two neighbours.
     TimeSeries ts;
-    for (int y = 2000; y < 2006; ++y) {
-        TimeStamp jan1(y, 1, 1);
+    for (int y = 2001; y < 2007; ++y) {
         const double endMjd = TimeStamp(y + 1, 1, 1).mjd();
-        double mjd = jan1.mjd() + 1.0; // skip Jan 1
+        double mjd = TimeStamp(y, 1, 1).mjd() + 1.0; // skip Jan 1
         while (mjd < endMjd) {
-            ts.append(TimeStamp::fromMjd(mjd), 1.0);
+            const TimeStamp t = TimeStamp::fromMjd(mjd);
+            double v = 1.0;
+            if (t.month() == 1  && t.day() == 2)  v = 4.0;
+            if (t.month() == 12 && t.day() == 31) v = 2.0;
+            ts.append(t, v);
             mjd += 1.0;
         }
     }
@@ -188,13 +192,60 @@ TEST_CASE("MedianYearSeries: slots with fewer than minYears values return NaN", 
     cfg.minYears = 5;
     MedianYearSeries mys{ts, cfg};
 
-    // Jan 1 slot should be NaN (0 values).
-    const double v = mys.valueAt(TimeStamp(2003, 1, 1));
-    CHECK(isNaN(v));
+    // Jan 1 (0 values) lies between Dec 31 (2.0) and Jan 2 (4.0) across the
+    // year boundary -> linear interpolation gives 3.0.
+    CHECK_THAT(mys.valueAt(TimeStamp(2003, 1, 1)), Catch::Matchers::WithinAbs(3.0, 1e-9));
+    CHECK_THAT(mys.valueAt(TimeStamp(2003, 1, 2)), Catch::Matchers::WithinAbs(4.0, 1e-9));
+}
 
-    // Jan 2 slot should be valid.
-    const double v2 = mys.valueAt(TimeStamp(2003, 1, 2));
-    CHECK_FALSE(isNaN(v2));
+TEST_CASE("MedianYearSeries: profile is NaN only when no slot is valid", "[medianyear]")
+{
+    // 3 years of data with minYears = 5: no slot reaches the minimum.
+    auto ts = makeDailyConstant(2000, 3, 2.0);
+    MedianYearSeries::Config cfg;
+    cfg.minYears = 5;
+    MedianYearSeries mys{ts, cfg};
+    CHECK(isNaN(mys.valueAt(TimeStamp(2001, 6, 15))));
+}
+
+TEST_CASE("MedianYearSeries: Dec 31 of a leap year is not NaN", "[medianyear]")
+{
+    // 6 years of 8-hourly data containing one leap year (2024). Before the fix
+    // Dec 31 of a leap year had its own slot with only 1 value -> NaN.
+    TimeSeries ts;
+    const double step = 8.0 / 24.0;
+    double mjd = TimeStamp(2021, 1, 1).mjd();
+    const double endMjd = TimeStamp(2027, 1, 1).mjd();
+    while (mjd < endMjd - 1e-9) {
+        ts.append(TimeStamp::fromMjd(mjd), 1.0);
+        mjd += step;
+    }
+    MedianYearSeries mys{ts};
+    for (std::size_t i = 0; i < ts.size(); ++i) {
+        REQUIRE_FALSE(isNaN(mys.valueAt(ts[i].time)));
+    }
+}
+
+TEST_CASE("MedianYearSeries: Feb 29 shares the Feb 28 slot, Mar 1 aligned in all years", "[medianyear]")
+{
+    // Value encodes the calendar date (month*100 + day), identical every year.
+    TimeSeries ts;
+    for (int y = 2000; y < 2010; ++y) {
+        const double endMjd = TimeStamp(y + 1, 1, 1).mjd();
+        for (double mjd = TimeStamp(y, 1, 1).mjd(); mjd < endMjd; mjd += 1.0) {
+            const TimeStamp t = TimeStamp::fromMjd(mjd);
+            const double v = (t.month() == 2 && t.day() == 29)
+                             ? 228.0
+                             : static_cast<double>(t.month() * 100 + t.day());
+            ts.append(t, v);
+        }
+    }
+    MedianYearSeries mys{ts};
+
+    CHECK_THAT(mys.valueAt(TimeStamp(2004, 2, 29)), Catch::Matchers::WithinAbs(228.0, 1e-9));
+    CHECK_THAT(mys.valueAt(TimeStamp(2004, 3, 1)),  Catch::Matchers::WithinAbs(301.0, 1e-9));
+    CHECK_THAT(mys.valueAt(TimeStamp(2005, 3, 1)),  Catch::Matchers::WithinAbs(301.0, 1e-9));
+    CHECK_THAT(mys.valueAt(TimeStamp(2004, 12, 31)), Catch::Matchers::WithinAbs(1231.0, 1e-9));
 }
 
 // =============================================================================

@@ -1,0 +1,20 @@
+{
+    "outlier.deseasonalization.strategy": {
+        "options": ["median_year", "moving_average", "none"],
+        "help": "median_year needs resolution >= 1 hour; for sub-hourly data use moving_average."
+    },
+    "outlier.deseasonalization.ma_window_size": {"help": "Window in samples for moving_average: daily 365, 6-hourly 1461, hourly 8760."},
+    "outlier.deseasonalization.median_year_min_years": {"help": "Minimum years per day-of-year slot for median_year."},
+    "outlier.detection.method": {
+        "options": ["mad", "iqr", "zscore", "mad_bounds", "hat_matrix"],
+        "help": "mad = robust (recommended), iqr = box-plot rule, zscore = assumes normality, mad_bounds = global bounds on raw series, hat_matrix = leverage based (Hau and Tong)."
+    },
+    "outlier.detection.iqr_multiplier": {"help": "Fence width for iqr: 1.5 mild, 3.0 extreme."},
+    "outlier.detection.mad_multiplier": {"help": "Threshold for mad and mad_bounds (about sigma units)."},
+    "outlier.detection.zscore_threshold": {"help": "Flags values with |z| > threshold."},
+    "outlier.replacement.strategy": {
+        "options": ["linear", "forward_fill", "mean", "spline"],
+        "help": "How detected outliers are filled."
+    },
+    "outlier.replacement.max_fill_length": {"help": "Max consecutive positions to fill. 0 = no limit."}
+}

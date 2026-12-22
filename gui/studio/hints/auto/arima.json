@@ -1,0 +1,156 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "stats.enabled": {
+        "help": "Compute and log descriptive statistics for each loaded series"
+    },
+    "stats.nan_policy": {
+        "help": "How to handle NaN values in statistics",
+        "options": [
+            "skip",
+            "throw",
+            "propagate"
+        ]
+    },
+    "stats.hurst": {
+        "help": "Compute Hurst exponent (can be slow for large series)"
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "eps",
+            "svg"
+        ]
+    },
+    "plots.enabled.time_series": {
+        "help": "Time series of deseasonalized residuals."
+    },
+    "plots.enabled.histogram": {
+        "help": "Histogram of model residuals (after fitting)."
+    },
+    "plots.enabled.acf": {
+        "help": "ACF of model residuals -- should show no significant autocorrelation for a well-specified model."
+    },
+    "plots.enabled.pacf_plot": {
+        "help": "PACF of model residuals."
+    },
+    "arima.gap_fill_strategy": {
+        "help": "Gap filling strategy. Only linear is currently supported."
+    },
+    "arima.gap_fill_max_length": {
+        "help": "Maximum gap length to fill (in samples). 0 = fill all gaps."
+    },
+    "arima.deseasonalization.strategy": {
+        "help": "Deseasonalization method: median_year, moving_average, none.",
+        "options": [
+            "median_year",
+            "moving_average",
+            "none"
+        ]
+    },
+    "arima.deseasonalization.ma_window_size": {
+        "help": "Window in samples for moving_average. For 6-hourly data: 1461 = 1 year."
+    },
+    "arima.deseasonalization.median_year_min_years": {
+        "help": "Minimum years per slot for median_year."
+    },
+    "arima.auto_order": {
+        "help": "If true, select (p, q) by AIC/BIC grid search over [0..max_p] x [0..max_q]."
+    },
+    "arima.p": {
+        "help": "AR order. Used only if auto_order=false."
+    },
+    "arima.d": {
+        "help": "Differencing order. -1 = auto via StationarityAnalyzer. 0, 1, 2 = fixed."
+    },
+    "arima.q": {
+        "help": "MA order. Used only if auto_order=false."
+    },
+    "arima.max_p": {
+        "help": "Upper bound for p in grid search."
+    },
+    "arima.max_q": {
+        "help": "Upper bound for q in grid search."
+    },
+    "arima.criterion": {
+        "help": "Order selection criterion: aic or bic.",
+        "options": [
+            "aic",
+            "bic"
+        ]
+    },
+    "arima.seasonal.P": {
+        "help": "Seasonal AR order."
+    },
+    "arima.seasonal.D": {
+        "help": "Seasonal differencing order. Applied before ordinary differencing."
+    },
+    "arima.seasonal.Q": {
+        "help": "Seasonal MA order."
+    },
+    "arima.seasonal.s": {
+        "help": "Seasonal period in samples. 0 = no seasonal component."
+    },
+    "arima.fitter.method": {
+        "help": "Fitting method. Only css is currently implemented. mle is reserved for future use."
+    },
+    "arima.fitter.max_iterations": {
+        "help": "Reserved for future MLE use."
+    },
+    "arima.fitter.tol": {
+        "help": "Reserved for future MLE use."
+    },
+    "arima.compute_forecast": {
+        "help": "Compute and export an h-step-ahead forecast."
+    },
+    "arima.forecast_horizon": {
+        "help": "Forecast horizon in days. Converted to samples using the observed time step."
+    },
+    "arima.confidence_level": {
+        "help": "Confidence level for prediction intervals. Currently fixed at 95% (1.96 sigma)."
+    },
+    "arima.significance_level": {
+        "help": "Alpha used for the Ljung-Box diagnostic and for StationarityAnalyzer when d=-1."
+    }
+}

@@ -459,12 +459,11 @@ void HomogeneityAnalyzer::_writeProtocol(const TimeSeries&       original,
             << "   " << std::setw(10) << std::setprecision(6)
                      << std::showpos << cp.shift << std::noshowpos;
         if (hasPValue) {
+            // p = 0.0 here means numerical underflow of a very strong break.
             if (cp.pValue >= 0.001)
                 ofs << "   " << std::setprecision(4) << cp.pValue;
-            else if (cp.pValue > 0.0)
-                ofs << "    < 0.001";
             else
-                ofs << "         --";
+                ofs << "    < 0.001";
         }
         ofs << "\n";
     }

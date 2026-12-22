@@ -1,0 +1,126 @@
+{
+    "input.file": {
+        "help": "Input filename. Resolved relative to <workspace>/INPUT/."
+    },
+    "input.time_format": {
+        "help": "Time encoding.",
+        "options": [
+            "gpst_seconds",
+            "gpst_week_sow",
+            "utc",
+            "mjd",
+            "unix",
+            "index"
+        ]
+    },
+    "input.time_columns": {
+        "help": "0-based field indices that form the time token. Use [0, 1] when date and time are in separate columns."
+    },
+    "input.delimiter": {
+        "help": "Field separator. Use \" \" for space-delimited files."
+    },
+    "input.comment_char": {
+        "help": "Lines starting with this character are skipped."
+    },
+    "input.columns": {
+        "help": "1-based field numbers of the value columns, counted over the whole line including the time field(s): date time value -> [3]. A number that points at a time field loads all columns."
+    },
+    "input.merge_strategy": {
+        "help": "How to combine multiple files.",
+        "options": [
+            "separate",
+            "merge"
+        ]
+    },
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "clustering.method": {
+        "help": "Clustering algorithm. \"kmeans\" or \"dbscan\"."
+    },
+    "clustering.gap_fill_strategy": {
+        "help": "Gap fill strategy before feature extraction. \"linear\", \"forward_fill\", \"mean\", \"none\"."
+    },
+    "clustering.gap_fill_max_length": {
+        "help": "Maximum consecutive gap samples to fill. 0 = no limit."
+    },
+    "clustering.features.value": {
+        "help": "Use the raw series value v[t] as a feature."
+    },
+    "clustering.features.derivative": {
+        "help": "Use the signed first difference v[t] - v[t-1]. Positive = increasing, negative = decreasing."
+    },
+    "clustering.features.abs_derivative": {
+        "help": "Use |v[t] - v[t-1]|. Magnitude of change only, direction discarded."
+    },
+    "clustering.features.second_derivative": {
+        "help": "Use v[t] - 2*v[t-1] + v[t-2]. Rate of change of the rate of change."
+    },
+    "clustering.features.slope": {
+        "help": "Use the OLS slope over a sliding window of slope_window samples. Positive = sustained increase, negative = sustained decrease."
+    },
+    "clustering.features.slope_window": {
+        "help": "Window length in samples for the OLS slope estimator. Must be >= 2."
+    },
+    "clustering.kmeans.k": {
+        "help": "Number of clusters. 0 = auto-select via silhouette score in [k_min, k_max]."
+    },
+    "clustering.kmeans.k_min": {
+        "help": "Lower bound for auto k selection."
+    },
+    "clustering.kmeans.k_max": {
+        "help": "Upper bound for auto k selection."
+    },
+    "clustering.kmeans.max_iter": {
+        "help": "Maximum iterations per run."
+    },
+    "clustering.kmeans.n_init": {
+        "help": "Number of independent random restarts. Best result (lowest inertia) is kept."
+    },
+    "clustering.kmeans.tol": {
+        "help": "Convergence criterion: maximum centroid shift per iteration."
+    },
+    "clustering.kmeans.init": {
+        "help": "Initialisation method. \"kmeans++\" or \"random\"."
+    },
+    "clustering.kmeans.labels": {
+        "help": "User-defined cluster names. See label assignment below."
+    },
+    "clustering.dbscan.eps": {
+        "help": "Neighbourhood radius in z-score normalised feature space. 0.0 = auto-estimate via k-NN elbow method."
+    },
+    "clustering.dbscan.min_pts": {
+        "help": "Minimum number of points within eps for a point to be a core point."
+    },
+    "clustering.dbscan.metric": {
+        "help": "Distance metric. \"euclidean\" or \"manhattan\"."
+    },
+    "clustering.outlier.enabled": {
+        "help": "If true, DBSCAN noise points (label = -1) are flagged as outliers in the labels CSV (outlier_flag = 1)."
+    },
+    "clustering.significance_level": {
+        "help": "Reserved for future hypothesis tests."
+    },
+    "plots.output_format": {
+        "help": "Image format: png, eps, svg",
+        "options": [
+            "png",
+            "svg"
+        ]
+    },
+    "plots.clustering_labels": {
+        "help": "Time axis with coloured dots per cluster label. X-axis uses relative time in seconds for series shorter than 1 day; MJD otherwise. DBSCAN noise points shown as red circles."
+    },
+    "plots.clustering_scatter": {
+        "help": "2-D scatter of feature[0] vs feature[1], coloured by label. Only generated when >= 2 features are active. DBSCAN noise as red crosses."
+    },
+    "plots.clustering_silhouette": {
+        "help": "Per-cluster silhouette bar chart with global mean dashed line. Only generated for k-means."
+    }
+}

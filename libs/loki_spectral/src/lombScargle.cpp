@@ -109,26 +109,26 @@ SpectralResult LombScargle::compute(const std::vector<double>& times,
 }
 
 // -----------------------------------------------------------------------------
-//  Public static: fap  (Baluev 2008 analytic approximation)
+//  Public static: fap  (Scargle 1982, M independent frequencies)
 // -----------------------------------------------------------------------------
 
-double LombScargle::fap(double z, int nFreqs, int /*nObs*/)
+double LombScargle::fap(double z, int nFreqs, int nObs)
 {
-    // W ~ nFreqs (effective number of independent frequencies for an
-    // oversampled grid; a mild overestimate that keeps the approximation
-    // conservative).
-    const double W   = static_cast<double>(nFreqs);
-    const double ez  = std::exp(-z);
-
-    // Baluev (2008) eq. 6: FAP ~ W * sqrt(z) * exp(-z) for large z.
-    // For small z we use the simpler M*exp(-z) form to avoid sqrt(0).
-    double fapVal;
-    if (z > 0.1) {
-        fapVal = W * std::sqrt(z) * ez;
-    } else {
-        fapVal = W * ez;
+    if (nFreqs < 1 || nObs < 1 || z <= 0.0) {
+        return 1.0;
     }
-    // Clamp to [0, 1]
+
+    // _power() returns P = P_S / n, where P_S is the classical Scargle (1982)
+    // power normalised by the signal variance. Under white noise P_S follows
+    // an exponential distribution: Prob(P_S > zS) = exp(-zS).
+    const double zS = z * static_cast<double>(nObs);
+
+    // M independent frequencies: FAP = 1 - (1 - exp(-zS))^M. Using all grid
+    // frequencies (oversampled) as M is a mild overestimate, so the FAP is
+    // conservative. expm1/log1p keep precision for very small FAP values.
+    const double M   = static_cast<double>(nFreqs);
+    const double fapVal = -std::expm1(M * std::log1p(-std::exp(-zS)));
+
     return std::min(1.0, std::max(0.0, fapVal));
 }
 
