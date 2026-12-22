@@ -73,6 +73,12 @@ private:
      * @return        Vector of PCV values [mm].
      */
     static std::vector<double> parsePcvRow(const std::string& line);
+
+    /**
+     * @brief Parses a VALID FROM / VALID UNTIL line.
+     * @return GPS total seconds, or 0.0 if the line is malformed.
+     */
+    static double parseEpoch(const std::string& line);
 };
 
 } // namespace loki::gnss

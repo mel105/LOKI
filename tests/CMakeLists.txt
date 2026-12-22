@@ -144,3 +144,9 @@ loki_add_test_exe(
     SOURCES unit/homogeneity/test_seriesAdjuster.cpp
     LIBS    loki_core loki_homogeneity
 )
+# --- GNSS precise-product parsers (CLK, ANTEX) --------------------------------
+loki_add_test_exe(
+    NAME    test_gnssProductParsers
+    SOURCES unit/gnss/test_gnssProductParsers.cpp
+    LIBS    loki_gnss loki_core
+)

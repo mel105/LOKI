@@ -114,15 +114,16 @@ bool ClkParser::parseDataRecord(const std::string& line, ClkRecord& rec)
     else if (typeStr == "DR") rec.type = ClkType::DR;
     else                      rec.type = ClkType::MS;
 
-    // Name field: cols 3-6 for satellites (3 chars), up to col 9 for receivers.
-    // Most robust: take chars 3..10, trim whitespace.
+    // Name field: first whitespace-delimited token after the 2-char type.
+    // A fixed-width substring would swallow the leading digits of the year
+    // (e.g. "G20  202"), so the satellite would never match the clock index.
     if (line.size() < 10) return false;
     {
-        std::string raw = line.substr(3, 8);
-        const auto f = raw.find_first_not_of(' ');
-        const auto l = raw.find_last_not_of(' ');
+        const auto f = line.find_first_not_of(' ', 2);
         if (f == std::string::npos) return false;
-        rec.name = raw.substr(f, l - f + 1);
+        const auto l = line.find(' ', f);
+        rec.name = line.substr(f, (l == std::string::npos) ? std::string::npos
+                                                           : l - f);
     }
 
     // Epoch and data values: parse from col 8 onward.

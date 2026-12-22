@@ -956,6 +956,25 @@ sp3Orbit.cpp builds O(log n) clock index at construction.
 Processing time: ~19 seconds (was 15 minutes with linear search).
 DO NOT revert to linear search.
 
+### PPP fixes (Dec 2026) -- root cause of the wrong results
+- ClkParser stored names as "G20  202" (fixed-width slice incl. year digits),
+  so the CLK index never matched and clocks came from the nearest SP3 epoch
+  without interpolation. Name is now the first token after the record type.
+- Sp3Orbit returns an invalid SatState when no CLK/SP3 clock covers the epoch
+  (previously clock = 0.0 -> errors of tens of km, e.g. G13 CLK gap).
+- Transmission time is t_rx - P/c - dt_sat; Sagnac rotation uses the geometric
+  travel time |r_sat - r_rcv|/c, not P/c (which contains the receiver clock).
+- ANTEX: frequency label read from cols 4-6 (was never matched -> PCO never
+  applied); VALID FROM/UNTIL parsed; satellite PCO looked up by PRN + epoch,
+  nominal yaw-steering body frame; receiver PCO sign fixed.
+- Validation (GPS only, IGS0OPSFIN SP3/CLK, CAS DCB, DOY 075/2024):
+  WTZR vs IGS coordinates: E +0.01, N -0.02, U +0.13 m (2nd half of day).
+- The GOPE "reference_position" in gnss.json is the RINEX header APPROX
+  position, NOT a precise coordinate: it is off by ~0.69 m E / 0.58 m N.
+  Use CSRS-PPP or IGS/EPN SINEX coordinates for accuracy assessment.
+- Still missing: solid Earth tides in PPP (U varies +-0.2 m over the day),
+  receiver PCV, LLI-based slip detection, outlier screening, Galileo test.
+
 ### OSB correction -- verified correct
 osbCorrection() in pppSolver.cpp:
   GPS: correction = -GPS_ALPHA * (OSB_C1C - OSB_C1W) * c/1e9  [m, added to ifCode]
