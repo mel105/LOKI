@@ -6,7 +6,6 @@
 #include "loki/stats/descriptive.hpp"
 #include "loki/timeseries/deseasonalizer.hpp"
 #include "loki/timeseries/gapFiller.hpp"
-#include "loki/timeseries/medianYearSeries.hpp"
 #include "loki/outlier/plotOutlier.hpp"
 #include "loki/outlier/outlierCleaner.hpp"
 #include "loki/outlier/outlierResult.hpp"
@@ -84,80 +83,6 @@ buildDetector(const loki::OutlierConfig::DetectionSection& det)
     if (m == "hat_matrix") return nullptr;
     LOKI_WARNING("outlier.detection.method '" + m + "' unknown -- falling back to 'mad'.");
     return std::make_unique<loki::outlier::MadDetector>(det.madMultiplier);
-}
-
-// ----------------------------------------------------------------------------
-//  Build OutlierCleaner::Config
-// ----------------------------------------------------------------------------
-
-static loki::outlier::OutlierCleaner::Config
-buildCleanerConfig(const loki::OutlierConfig& cfg)
-{
-    loki::outlier::OutlierCleaner::Config c;
-    const std::string& rs = cfg.replacement.strategy;
-    if      (rs == "forward_fill") { c.fillStrategy = loki::GapFiller::Strategy::FORWARD_FILL; }
-    else if (rs == "mean")         { c.fillStrategy = loki::GapFiller::Strategy::MEAN;         }
-    else if (rs == "spline")       { c.fillStrategy = loki::GapFiller::Strategy::SPLINE;       }
-    else                           { c.fillStrategy = loki::GapFiller::Strategy::LINEAR;       }
-    c.maxFillLength = static_cast<std::size_t>(std::max(0, cfg.replacement.maxFillLength));
-    return c;
-}
-
-// ----------------------------------------------------------------------------
-//  Build GapFiller::Strategy from replacement config string
-// ----------------------------------------------------------------------------
-
-static loki::GapFiller::Strategy
-replacementStrategy(const loki::OutlierConfig& cfg)
-{
-    const std::string& rs = cfg.replacement.strategy;
-    if (rs == "forward_fill") return loki::GapFiller::Strategy::FORWARD_FILL;
-    if (rs == "mean")         return loki::GapFiller::Strategy::MEAN;
-    if (rs == "spline")       return loki::GapFiller::Strategy::SPLINE;
-    return loki::GapFiller::Strategy::LINEAR;
-}
-
-// ----------------------------------------------------------------------------
-//  Deseasonalize
-// ----------------------------------------------------------------------------
-
-struct DeseasonalizeResult {
-    std::vector<double> seasonal;
-    bool                hasComponent;
-};
-
-static DeseasonalizeResult
-runDeseasonalize(const loki::TimeSeries&                              ts,
-                 const loki::OutlierConfig::DeseasonalizationSection& dsCfg,
-                 loki::Deseasonalizer::Result&                        dsResult)
-{
-    loki::Deseasonalizer::Config cfg;
-    cfg.maWindowSize = dsCfg.maWindowSize;
-
-    if      (dsCfg.strategy == "median_year")    { cfg.strategy = loki::Deseasonalizer::Strategy::MEDIAN_YEAR;    }
-    else if (dsCfg.strategy == "moving_average") { cfg.strategy = loki::Deseasonalizer::Strategy::MOVING_AVERAGE; }
-    else                                         { cfg.strategy = loki::Deseasonalizer::Strategy::NONE;            }
-
-    if (cfg.strategy == loki::Deseasonalizer::Strategy::NONE) {
-        dsResult.residuals = {};
-        dsResult.seasonal  = std::vector<double>(ts.size(), 0.0);
-        dsResult.series    = ts;
-        return {std::vector<double>(ts.size(), 0.0), false};
-    }
-
-    loki::Deseasonalizer ds(cfg);
-
-    if (cfg.strategy == loki::Deseasonalizer::Strategy::MEDIAN_YEAR) {
-        loki::MedianYearSeries::Config myCfg;
-        myCfg.minYears = dsCfg.medianYearMinYears;
-        const loki::MedianYearSeries profile(ts, myCfg);
-        auto lookup = [&profile](const ::TimeStamp& t) { return profile.valueAt(t); };
-        dsResult = ds.deseasonalize(ts, lookup);
-    } else {
-        dsResult = ds.deseasonalize(ts);
-    }
-
-    return {dsResult.seasonal, true};
 }
 
 // ----------------------------------------------------------------------------
@@ -489,7 +414,8 @@ int main(int argc, char* argv[])
     if (!useHatMatrix) {
         detector = buildDetector(cfg.outlier.detection);
         if (detector) {
-            const auto cleanerCfg = buildCleanerConfig(cfg.outlier);
+            const auto cleanerCfg = loki::outlier::OutlierCleaner::makeConfig(
+                cfg.outlier.replacement.strategy, cfg.outlier.replacement.maxFillLength);
             cleaner = std::make_unique<loki::outlier::OutlierCleaner>(cleanerCfg, *detector);
         }
     }
@@ -505,9 +431,13 @@ int main(int argc, char* argv[])
                       + "  n=" + std::to_string(ts.size()) + " ---");
 
             try {
-                loki::Deseasonalizer::Result dsResult;
-                const auto [seasonal, hasComponent] =
-                    runDeseasonalize(ts, cfg.outlier.deseasonalization, dsResult);
+                const auto& dsCfg = cfg.outlier.deseasonalization;
+                const loki::Deseasonalizer::Result dsResult = loki::Deseasonalizer::run(
+                    ts, loki::DeseasonalizationConfig{
+                            dsCfg.strategy, dsCfg.maWindowSize, dsCfg.medianYearMinYears});
+                const std::vector<double>& seasonal = dsResult.seasonal;
+                const bool hasComponent = loki::Deseasonalizer::strategyFromString(dsCfg.strategy)
+                                          != loki::Deseasonalizer::Strategy::NONE;
 
                 LOKI_INFO("Deseasonalization: strategy="
                           + cfg.outlier.deseasonalization.strategy);
@@ -557,7 +487,8 @@ int main(int argc, char* argv[])
                         toOutlierResult(ts, hmResult);
 
                     // Build cleaned series: mark outliers as NaN, fill, reconstruct
-                    const loki::GapFiller::Strategy fillStrat = replacementStrategy(cfg.outlier);
+                    const loki::GapFiller::Strategy fillStrat =
+                        loki::outlier::OutlierCleaner::fillStrategyFromString(cfg.outlier.replacement.strategy);
                     const std::size_t maxFill = static_cast<std::size_t>(
                         std::max(0, cfg.outlier.replacement.maxFillLength));
 

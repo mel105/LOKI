@@ -1,9 +1,11 @@
 #include <loki/outlier/outlierCleaner.hpp>
 #include <loki/core/exceptions.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
 
 using namespace loki;
 
@@ -12,6 +14,22 @@ namespace loki::outlier {
 // -----------------------------------------------------------------------------
 // Construction
 // -----------------------------------------------------------------------------
+
+GapFiller::Strategy OutlierCleaner::fillStrategyFromString(const std::string& name)
+{
+    if (name == "forward_fill") return GapFiller::Strategy::FORWARD_FILL;
+    if (name == "mean")         return GapFiller::Strategy::MEAN;
+    if (name == "spline")       return GapFiller::Strategy::SPLINE;
+    return GapFiller::Strategy::LINEAR;
+}
+
+OutlierCleaner::Config OutlierCleaner::makeConfig(const std::string& strategy, int maxFillLength)
+{
+    Config c;
+    c.fillStrategy  = fillStrategyFromString(strategy);
+    c.maxFillLength = static_cast<std::size_t>(std::max(0, maxFillLength));
+    return c;
+}
 
 OutlierCleaner::OutlierCleaner(Config cfg, const OutlierDetector& detector)
     : m_cfg(cfg)

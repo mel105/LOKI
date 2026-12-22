@@ -208,13 +208,8 @@ HomogenizerConfig HomogeneityAnalyzer::_buildHomogenizerConfig() const
     hcfg.preOutlier  = mapOutlier(h.preOutlier,  5.0);
     hcfg.postOutlier = mapOutlier(h.postOutlier, 3.0);
 
-    {
-        const std::string& s = h.deseasonalization.strategy;
-        if      (s == "median_year")    hcfg.deseasonalizer.strategy = Deseasonalizer::Strategy::MEDIAN_YEAR;
-        else if (s == "moving_average") hcfg.deseasonalizer.strategy = Deseasonalizer::Strategy::MOVING_AVERAGE;
-        else                            hcfg.deseasonalizer.strategy = Deseasonalizer::Strategy::NONE;
-        hcfg.deseasonalizer.maWindowSize = h.deseasonalization.maWindowSize;
-    }
+    hcfg.deseasonalizer.strategy     = Deseasonalizer::strategyFromString(h.deseasonalization.strategy);
+    hcfg.deseasonalizer.maWindowSize = h.deseasonalization.maWindowSize;
 
     hcfg.detector.method           = h.detection.method;
     hcfg.detector.minSegmentPoints = static_cast<std::size_t>(

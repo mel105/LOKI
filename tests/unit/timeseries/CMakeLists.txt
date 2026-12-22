@@ -12,3 +12,9 @@ loki_add_test_exe(
     SOURCES test_timeSeries.cpp
     LIBS    loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_deseasonalizerRun
+    SOURCES test_deseasonalizerRun.cpp
+    LIBS    loki_core
+)

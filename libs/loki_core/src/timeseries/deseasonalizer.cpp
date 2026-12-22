@@ -1,4 +1,5 @@
 #include <loki/timeseries/deseasonalizer.hpp>
+#include <loki/timeseries/medianYearSeries.hpp>
 #include <loki/stats/filter.hpp>
 #include <loki/core/logger.hpp>
 
@@ -53,6 +54,41 @@ Deseasonalizer::Result Deseasonalizer::deseasonalize(
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
+
+Deseasonalizer::Strategy Deseasonalizer::strategyFromString(const std::string& name)
+{
+    if (name == "median_year")    return Strategy::MEDIAN_YEAR;
+    if (name == "moving_average") return Strategy::MOVING_AVERAGE;
+    return Strategy::NONE;
+}
+
+Deseasonalizer::Result Deseasonalizer::run(const TimeSeries&              series,
+                                           const DeseasonalizationConfig& cfg)
+{
+    const Strategy strategy = strategyFromString(cfg.strategy);
+
+    if (strategy == Strategy::NONE) {
+        // Built here rather than by applyNone(): callers pass series with gaps.
+        Result result;
+        result.series    = series;
+        result.seasonal  = std::vector<double>(series.size(), 0.0);
+        result.residuals = std::vector<double>(series.size());
+        for (std::size_t i = 0; i < series.size(); ++i) {
+            result.residuals[i] = series[i].value;
+        }
+        return result;
+    }
+
+    const Deseasonalizer ds(Config{strategy, cfg.maWindowSize});
+    if (strategy == Strategy::MEDIAN_YEAR) {
+        MedianYearSeries::Config myCfg;
+        myCfg.minYears = cfg.medianYearMinYears;
+        const MedianYearSeries profile(series, myCfg);
+        return ds.deseasonalize(series,
+            [&profile](const ::TimeStamp& t) { return profile.valueAt(t); });
+    }
+    return ds.deseasonalize(series);
+}
 
 Deseasonalizer::Result Deseasonalizer::applyMovingAverage(
     const TimeSeries& series) const
