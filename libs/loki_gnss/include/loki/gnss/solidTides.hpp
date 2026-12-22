@@ -72,6 +72,20 @@ private:
 
 public:
     /**
+     * @brief Station displacement [m, ECEF] due to the solid Earth tide
+     *        (Moon + Sun, IERS 2010 step-1, degree 2).
+     *
+     * Add the displacement to the conventional (tide-free) station position
+     * to obtain the instantaneous position.
+     *
+     * @param staEcef  Station ECEF [m].
+     * @param gpsWeek  GPS week.
+     * @param gpsSow   GPS seconds of week.
+     */
+    static std::array<double,3> displacement(const std::array<double,3>& staEcef,
+                                             int gpsWeek, double gpsSow);
+
+    /**
      * @brief Low-precision Moon ECEF position [m] at GPS time.
      * Analytical series, accuracy ~1 arcmin (~1500 km absolute, ~1 cm tides).
      */

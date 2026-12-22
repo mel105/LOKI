@@ -203,6 +203,7 @@ std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
     solverCfg.elevMaskDeg    = m_cfg.gnss.elevationMaskDeg;
     solverCfg.phaseWindup    = m_cfg.gnss.corrections.phaseWindup;
     solverCfg.pcoPcv         = m_cfg.gnss.corrections.pcoPcv;
+    solverCfg.solidTides     = m_cfg.gnss.corrections.solidTides;
     solverCfg.applyOsb       = !osb.records.empty();
 
     PppSolver solver(solverCfg, orbit, std::move(osb), std::move(antex));

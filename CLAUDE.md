@@ -973,8 +973,11 @@ DO NOT revert to linear search.
 - The GOPE "reference_position" in gnss.json is the RINEX header APPROX
   position, NOT a precise coordinate: it is off by ~0.69 m E / 0.58 m N.
   Use CSRS-PPP or IGS/EPN SINEX coordinates for accuracy assessment.
-- Still missing: solid Earth tides in PPP (U varies +-0.2 m over the day),
-  receiver PCV, LLI-based slip detection, outlier screening, Galileo test.
+- Solid Earth tides (IERS 2010 step-1) applied in PPP when
+  corrections.solid_tides = true. WTZR 2nd half of day with tides:
+  E +0.02, N +0.01, U +0.08 m, U std 6.0 -> 2.4 cm.
+- Still missing: receiver PCV, LLI-based slip detection, outlier screening,
+  Galileo test.
 
 ### OSB correction -- verified correct
 osbCorrection() in pppSolver.cpp:
