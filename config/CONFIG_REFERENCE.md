@@ -7661,11 +7661,11 @@ the position error against a known ITRF2020 reference.
 | `task` | `"parse"` | Processing task. See Section 24.3. |
 | `mode` | `"static"` | Station mode. `"static"` or `"kinematic"`. |
 | `station` | `"UNKN"` | Station identifier (up to 9 characters). Used in output file names. |
-| `year` | `0` | Year of observation (informational, used in logs). |
-| `doy` | `0` | Day of year 1--366 (informational). |
+| `year` | `0` | Year of observation. Used to find and download input products. |
+| `doy` | `0` | Day of year 1--366. Used to find and download input products. |
 | `crx2rnx_path` | `"tools/hatanaka/CRX2RNX"` | Path to the CRX2RNX binary (Hatanaka decompressor). Relative to the working directory (project root). |
-| `nav_file` | `""` | Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to `workspace`. |
-| `obs_file` | `""` | Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to `workspace`. |
+| `nav_file` | `""` | Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
+| `obs_file` | `""` | Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
 | `constellations` | `["GPS","GLONASS","GALILEO","BEIDOU"]` | Active constellations. See Section 24.4. |
 | `elevation_mask_deg` | `10.0` | Minimum satellite elevation [deg]. Satellites below this angle are rejected. |
 
@@ -7870,8 +7870,8 @@ currently has no effect (PPP solver not yet implemented).
 
 | Key | Description |
 |-----|-------------|
-| `sp3_file` | SP3-c/d precise orbit file. Lagrange order-9 interpolation to observation epochs. Required. |
-| `clk_file` | RINEX CLK precise satellite clock file. 30s or 5s sampling. Required. |
+| `sp3_file` | SP3-c/d precise orbit file. Lagrange order-9 interpolation to observation epochs. Empty: looked up in `download.data_dir` (Section 24.17). |
+| `clk_file` | RINEX CLK precise satellite clock file. 30s or 5s sampling. Empty: looked up in `download.data_dir`, from the same product as `sp3_file`. |
 | `antex_file` | IGS ANTEX file for satellite and receiver antenna phase centre offsets (PCO/PCV). Required. |
 | `vmf3_file` | VMF3 grid file for troposphere mapping (replaces Saastamoinen for PPP). Recommended. |
 | `ocean_loading_blq` | BLQ file with ocean loading coefficients. Generate at holt.oso.chalmers.se/loading/. Optional. |
@@ -8324,3 +8324,80 @@ However, the time system conversions have not been verified:
 
 Adding these constellations currently degrades SPP accuracy. Debug is
 deferred. Default configuration: `["GPS", "GALILEO"]` only.
+---
+
+## 24.17 Product download (`--download`)
+
+`loki_gnss` can download all inputs of the task for the configured station and
+day, and it finds them again by station and day when the file paths are left
+empty.
+
+```
+loki_gnss config/gnss.json --download                       # download what is missing, then run
+loki_gnss config/gnss.json --download-only                  # download only
+loki_gnss config/gnss.json --download --dry-run             # list what would be downloaded
+loki_gnss config/gnss.json --download --station WTZR --date 2024-03-15
+```
+
+`--station` and `--date` override `gnss.station`, `gnss.year` and `gnss.doy`
+and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
+`ppp.osb_file`, which then are looked up in `data_dir`.
+
+```json
+"download": {
+    "data_dir":       "INPUT/GNSS/gnss_data",
+    "station_id":     "",
+    "products":       [],
+    "orbit_products": ["COD0MGXFIN", "IGS0OPSFIN"],
+    "overwrite":      false
+}
+```
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `data_dir` | `"INPUT/GNSS/gnss_data"` | GNSS data directory, relative to `workspace`. Downloads go here and empty input paths are looked up here. |
+| `station_id` | `""` | 9-character RINEX 3 station ID, e.g. `GOPE00CZE`. Empty: taken from `station` when it has 9 characters, otherwise found in the BKG / EPN directory listing. |
+| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`. Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
+| `orbit_products` | `["COD0MGXFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `IGS0OPSFIN` = IGS final (GPS only). |
+| `overwrite` | `false` | Download again files that already exist. |
+| `stall_timeout_s` | `60` | Abort a transfer when no data arrives for this many seconds. |
+
+### Directory layout
+
+```
+<data_dir>/obs/YYYY/DDD/<sta4>/   GOPE00CZE_R_20240750000_01D_30S_MO.crx.gz
+<data_dir>/nav/YYYY/DDD/          BRDC00IGS_R_20240750000_01D_MN.rnx.gz
+<data_dir>/sp3/YYYY/DDD/          COD0MGXFIN_20240750000_01D_05M_ORB.SP3.gz
+<data_dir>/clk/YYYY/DDD/          COD0MGXFIN_20240750000_01D_30S_CLK.CLK.gz
+<data_dir>/bias/                  COD0MGXFIN_20240750000_01D_01D_OSB.BIA.gz
+<data_dir>/antex/                 igs20.atx
+<data_dir>/vmf3/YYYY/             VMF3_20240315.H00 ... H18
+```
+
+### Sources (tried in this order)
+
+| Product | Sources |
+|---|---|
+| OBS | EPN CB `ftp://epncb.oma.be/pub/obs/`, BKG `igs.bkg.bund.de/root_ftp/EUREF/obs/`, BKG `.../IGS/obs/`, CDDIS |
+| NAV | BKG `igs.bkg.bund.de/root_ftp/IGS/BRDC/`, CDDIS |
+| SP3, CLK (COD0MGXFIN) | CODE `ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/`, CDDIS `products/mgex/WWWW/` |
+| SP3, CLK (IGS0OPSFIN) | BKG `igs.bkg.bund.de/root_ftp/IGS/products/WWWW/`, CDDIS `products/WWWW/` |
+| OSB | CODE `ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/`, CDDIS `products/mgex/WWWW/` |
+| ANTEX | `https://files.igs.org/pub/station/general/igs20.atx` |
+| VMF3 | TU Wien `vmf.geo.tuwien.ac.at` (VMF3_OP, then VMF3_FC) |
+
+NASA CDDIS needs a free NASA Earthdata account. Put the credentials into
+`~/.netrc` (Windows: `%USERPROFILE%\_netrc`):
+
+```
+machine urs.earthdata.nasa.gov login <user> password <password>
+```
+
+Without this file the CDDIS sources are skipped. All other sources need no login.
+
+The download needs libcurl at build time (MSYS2:
+`pacman -S mingw-w64-ucrt-x86_64-curl`, Ubuntu: `apt install libcurl4-openssl-dev`).
+Without it `loki_gnss` builds, but `--download` reports that it is not available.
+
+`CRX2RNX` (Hatanaka decompressor) is not downloaded. If it is missing,
+`loki_gnss` stops and prints the paths where it looked for it.

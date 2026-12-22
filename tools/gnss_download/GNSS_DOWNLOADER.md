@@ -3,6 +3,12 @@
 `tools/gnss_download/download.sh` -- shell script for downloading GNSS products
 from verified institutional sources. Part of the LOKI framework infrastructure (Faza 0).
 
+> **Preferred for loki_gnss inputs:** `loki_gnss config/gnss.json --download`
+> downloads OBS, NAV, SP3, CLK, OSB and ANTEX for the station and day in the
+> config and fills empty input paths automatically. See
+> `config/CONFIG_REFERENCE.md`, section 24.17. This script remains for the
+> other products (IONEX, DCB, EOP, ERA5, ...) and date ranges.
+
 ---
 
 ## Usage

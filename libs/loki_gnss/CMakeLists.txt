@@ -25,6 +25,9 @@ add_library(loki_gnss STATIC
     src/pppFilter.cpp
     src/pppSolver.cpp
     src/obsBiasParser.cpp
+    # Product download (loki_gnss --download)
+    src/gnssProductCatalog.cpp
+    src/gnssDownloader.cpp
 )
 
 target_include_directories(loki_gnss
@@ -40,6 +43,18 @@ target_link_libraries(loki_gnss
     PRIVATE
         -lz
 )
+
+# libcurl is optional: without it loki_gnss builds, but --download reports
+# that the program was built without download support.
+find_package(CURL QUIET)
+if(CURL_FOUND)
+    target_link_libraries(loki_gnss PRIVATE CURL::libcurl)
+    target_compile_definitions(loki_gnss PRIVATE LOKI_GNSS_HAVE_CURL)
+    message(STATUS "loki_gnss: libcurl ${CURL_VERSION_STRING} found -- download enabled")
+else()
+    message(WARNING "loki_gnss: libcurl not found -- 'loki_gnss --download' disabled. "
+                    "MSYS2: pacman -S mingw-w64-ucrt-x86_64-curl")
+endif()
 
 target_include_directories(loki_gnss SYSTEM PUBLIC
     $<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>)

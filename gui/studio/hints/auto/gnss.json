@@ -26,19 +26,34 @@
         "help": "Station identifier (up to 9 characters). Used in output file names."
     },
     "gnss.year": {
-        "help": "Year of observation (informational, used in logs)."
+        "help": "Year of observation. Used to find and download input products."
     },
     "gnss.doy": {
-        "help": "Day of year 1--366 (informational)."
+        "help": "Day of year 1--366. Used to find and download input products."
     },
     "gnss.crx2rnx_path": {
         "help": "Path to the CRX2RNX binary (Hatanaka decompressor). Relative to the working directory (project root)."
     },
     "gnss.nav_file": {
-        "help": "Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to workspace."
+        "help": "Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17)."
     },
     "gnss.obs_file": {
-        "help": "Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to workspace."
+        "help": "Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17)."
+    },
+    "gnss.download.data_dir": {
+        "help": "GNSS data directory, relative to workspace. Downloads go here and empty input paths are looked up here."
+    },
+    "gnss.download.station_id": {
+        "help": "9-character RINEX 3 station ID, e.g. GOPE00CZE. Empty: taken from station when it has 9 characters, otherwise found in the BKG / EPN directory listing."
+    },
+    "gnss.download.products": {
+        "help": "Products to download: obs, nav, sp3, clk, osb, antex, vmf3. Empty: obs, nav for parse/spp; plus sp3, clk, osb, antex for ppp."
+    },
+    "gnss.download.orbit_products": {
+        "help": "Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. COD0MGXFIN = CODE MGEX final (multi-GNSS), IGS0OPSFIN = IGS final (GPS only)."
+    },
+    "gnss.download.overwrite": {
+        "help": "Download again files that already exist."
     },
     "gnss.constellations": {
         "help": "Active constellations. See Section 24.4."
@@ -62,10 +77,10 @@
         "help": "Enable SPP solver. Also triggered when task = \"spp\"."
     },
     "gnss.ppp.sp3_file": {
-        "help": "SP3-c/d precise orbit file. Lagrange order-9 interpolation to observation epochs. Required."
+        "help": "SP3-c/d precise orbit file. Lagrange order-9 interpolation to observation epochs. Empty: looked up in download.data_dir (Section 24.17)."
     },
     "gnss.ppp.clk_file": {
-        "help": "RINEX CLK precise satellite clock file. 30s or 5s sampling. Required."
+        "help": "RINEX CLK precise satellite clock file. 30s or 5s sampling. Empty: looked up in download.data_dir, from the same product as sp3_file."
     },
     "gnss.ppp.antex_file": {
         "help": "IGS ANTEX file for satellite and receiver antenna phase centre offsets (PCO/PCV). Required."
