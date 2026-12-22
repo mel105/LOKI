@@ -197,6 +197,22 @@ std::array<double,3> SolidTidesModel::_displacementFromBody(
 }
 
 // =============================================================================
+//  displacement
+// =============================================================================
+
+std::array<double,3> SolidTidesModel::displacement(
+    const std::array<double,3>& staEcef, int gpsWeek, double gpsSow)
+{
+    const auto dispMoon = _displacementFromBody(staEcef, moonEcef(gpsWeek, gpsSow),
+                                                GM_MOON / GM_EARTH);
+    const auto dispSun  = _displacementFromBody(staEcef, sunEcef(gpsWeek, gpsSow),
+                                                GM_SUN  / GM_EARTH);
+    return {dispMoon[0] + dispSun[0],
+            dispMoon[1] + dispSun[1],
+            dispMoon[2] + dispSun[2]};
+}
+
+// =============================================================================
 //  delay
 // =============================================================================
 
