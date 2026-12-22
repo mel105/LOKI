@@ -1030,6 +1030,9 @@ DO NOT revert to linear search.
   GPS only 5 cm; 21 min 1 Hz windows GPS+GAL 10 cm, GPS only 18 cm.
 - `obs_file` may be a list or a wildcard; the day comes from the epochs
   (`sessionMerge.hpp`), products of all days are joined.
+- `satResiduals` are post-fit. Pre-fit values contain the clock change since the
+  last epoch (0.38 us/s = 57 m at 2 Hz). A clock drift state is not needed: a
+  10^4 larger clock noise moved the GOPE 1 Hz errors by less than 1 mm.
 - Missing: Doppler, IMU / odometer coupling, ambiguity fixing.
 
 ### OSB correction -- verified correct

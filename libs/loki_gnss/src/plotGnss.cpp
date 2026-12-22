@@ -10,8 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <set>
 #include <numbers>
@@ -50,6 +52,42 @@ std::string fmt(double v)
     oss << std::scientific << std::setprecision(FMT_DIGITS) << v;
     return oss.str();
 }
+
+// Interrupts plotted lines where data are missing. Gnuplot starts a new line
+// after an empty record in a datablock.
+class GapBreaker {
+public:
+    // epochs: all epochs, the threshold follows their usual spacing.
+    // stride: only every stride-th epoch is plotted.
+    template <typename Epochs>
+    explicit GapBreaker(const Epochs& epochs, std::size_t stride = 1)
+    {
+        constexpr double INTERVALS = 5.0;   // epochs that may be missing
+        constexpr double MIN_GAP_S = 10.0;
+        std::vector<double> steps;
+        steps.reserve(epochs.size());
+        for (std::size_t i = 1; i < epochs.size(); ++i)
+            steps.push_back(axisSeconds(epochs[i].time) - axisSeconds(epochs[i - 1].time));
+        if (steps.empty()) return;
+        const auto mid = steps.begin() + static_cast<std::ptrdiff_t>(steps.size() / 2);
+        std::nth_element(steps.begin(), mid, steps.end());
+        m_maxGap = std::max(MIN_GAP_S, INTERVALS * static_cast<double>(stride) * *mid);
+    }
+
+    // Time field of the next record, after an empty record if there was a gap.
+    std::string operator()(double t)
+    {
+        const bool gap = m_hasPrev && t - m_prev > m_maxGap;
+        m_prev    = t;
+        m_hasPrev = true;
+        return (gap ? "\n" : "") + fmt(t);
+    }
+
+private:
+    double m_maxGap {std::numeric_limits<double>::max()};
+    double m_prev   {0.0};
+    bool   m_hasPrev{false};
+};
 
 // Terminal string for pngcairo.
 std::string term(int w = 1200, int h = 600)
@@ -172,6 +210,7 @@ void PlotGnss::plotSatCount(const ObsFile& obs) const
 
     std::ostringstream blk;
     blk << "$SAT << EOD\n";
+    GapBreaker gap(obs.epochs);
     for (const auto& ep : obs.epochs) {
         int gps = 0, glo = 0, gal = 0, bds = 0, tot = 0;
         for (const auto& sat : ep.satellites) {
@@ -184,7 +223,7 @@ void PlotGnss::plotSatCount(const ObsFile& obs) const
                 default: break;
             }
         }
-        blk << fmt(toAxisSec(ep.time)) << " "
+        blk << gap(toAxisSec(ep.time)) << " "
             << tot << " " << gps << " " << glo << " " << gal << " " << bds << "\n";
     }
     blk << "EOD";
@@ -223,7 +262,9 @@ void PlotGnss::plotElevation(const ObsFile& obs, const NavFile& nav) const
     std::ostringstream blk;
     blk << "$ELV << EOD\n";
 
-    for (std::size_t ei = 0; ei < obs.epochs.size(); ei += 10) {
+    constexpr std::size_t STRIDE = 10;   // every 10th epoch is enough here
+    GapBreaker gap(obs.epochs, STRIDE);
+    for (std::size_t ei = 0; ei < obs.epochs.size(); ei += STRIDE) {
         const auto& ep = obs.epochs[ei];
         double sumEl = 0.0, minEl = 90.0, maxEl = 0.0;
         int cnt = 0;
@@ -238,7 +279,7 @@ void PlotGnss::plotElevation(const ObsFile& obs, const NavFile& nav) const
             ++cnt;
         }
         if (cnt == 0) continue;
-        blk << fmt(toAxisSec(ep.time)) << " "
+        blk << gap(toAxisSec(ep.time)) << " "
             << fmt(sumEl / cnt) << " " << fmt(minEl) << " " << fmt(maxEl) << "\n";
     }
     blk << "EOD";
@@ -391,15 +432,15 @@ void PlotGnss::_plotSkyplotImpl(const ObsFile& obs, const NavFile& nav,
     gp("set title '" + title + "'");
 
     // Elevation ring labels.
-    gp("set label 100 '90' at  0, 92 center font ',9' tc rgb '#666666'");
-    gp("set label 101 '80' at  0, 82 center font ',9' tc rgb '#666666'");
-    gp("set label 102 '70' at  0, 72 center font ',9' tc rgb '#666666'");
-    gp("set label 103 '60' at  0, 62 center font ',9' tc rgb '#666666'");
-    gp("set label 104 '50' at  0, 52 center font ',9' tc rgb '#666666'");
-    gp("set label 105 '40' at  0, 42 center font ',9' tc rgb '#666666'");
-    gp("set label 106 '30' at  0, 32 center font ',9' tc rgb '#666666'");
-    gp("set label 107 '20' at  0, 22 center font ',9' tc rgb '#666666'");
-    gp("set label 108 '10' at  0, 12 center font ',9' tc rgb '#666666'");
+    gp("set label 100 '0' at  0, 92 center font ',9' tc rgb '#666666'");
+    gp("set label 101 '10' at  0, 82 center font ',9' tc rgb '#666666'");
+    gp("set label 102 '20' at  0, 72 center font ',9' tc rgb '#666666'");
+    gp("set label 103 '30' at  0, 62 center font ',9' tc rgb '#666666'");
+    gp("set label 104 '40' at  0, 52 center font ',9' tc rgb '#666666'");
+    gp("set label 105 '50' at  0, 42 center font ',9' tc rgb '#666666'");
+    gp("set label 106 '60' at  0, 32 center font ',9' tc rgb '#666666'");
+    gp("set label 107 '70' at  0, 22 center font ',9' tc rgb '#666666'");
+    gp("set label 108 '80' at  0, 12 center font ',9' tc rgb '#666666'");
 
     // Cardinal directions.
     const std::vector<std::pair<std::string,std::pair<double,double>>> cardinals = {
@@ -462,9 +503,10 @@ void PlotGnss::plotDop(const std::vector<SppResult>& spp) const
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$DOP << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " " << fmt(r.pdop) << "\n";
+        blk << gap(toAxisSec(r.time)) << " " << fmt(r.pdop) << "\n";
     }
     blk << "EOD";
 
@@ -495,9 +537,10 @@ void PlotGnss::plotClockBias(const std::vector<SppResult>& spp) const
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$CLK << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM) << " "
             << fmt(r.clkBiasM / C * 1.0e6) << "\n";
     }
@@ -533,13 +576,14 @@ void PlotGnss::plotResiduals(const std::vector<SppResult>& spp) const
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$RES << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid || r.residuals.empty()) continue;
         double sumAbs = 0.0, sumSq = 0.0;
         for (double res : r.residuals) { sumAbs += std::fabs(res); sumSq += res * res; }
         const double n   = static_cast<double>(r.residuals.size());
         const double rms = std::sqrt(sumSq / n);
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(sumAbs / n) << " " << fmt(rms) << "\n";
     }
     blk << "EOD";
@@ -580,6 +624,7 @@ void PlotGnss::plotIsb(const std::vector<SppResult>& spp) const
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$ISB << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid) continue;
         auto get = [&](const std::string& k) -> double {
@@ -587,7 +632,7 @@ void PlotGnss::plotIsb(const std::vector<SppResult>& spp) const
             return (it != r.isbM.end()) ? it->second
                                         : std::numeric_limits<double>::quiet_NaN();
         };
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(get("GLONASS")) << " "
             << fmt(get("GALILEO")) << " "
             << fmt(get("BEIDOU"))  << "\n";
@@ -624,9 +669,10 @@ void PlotGnss::plotPositionEcef(const std::vector<SppResult>& spp) const
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$POS << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(r.x) << " " << fmt(r.y) << " " << fmt(r.z) << "\n";
     }
     blk << "EOD";
@@ -668,13 +714,14 @@ void PlotGnss::plotPositionError(const std::vector<SppResult>& spp,
     const std::string dateStr = utcDateStr(spp.front().time);
     std::ostringstream blk;
     blk << "$ERR << EOD\n";
+    GapBreaker gap(spp);
     for (const auto& r : spp) {
         if (!r.valid) continue;
         const double dX = r.x - summary.refX;
         const double dY = r.y - summary.refY;
         const double dZ = r.z - summary.refZ;
         const double d3 = std::sqrt(dX*dX + dY*dY + dZ*dZ);
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(dX) << " " << fmt(dY) << " " << fmt(dZ) << " " << fmt(d3) << "\n";
     }
     blk << "EOD";
@@ -877,15 +924,15 @@ void PlotGnss::plotPppSky(const ObsFile& obs, const NavFile& nav) const
     gp("set title 'Satellite Sky Distribution ("
        + utcDateStr(obs.epochs.front().time) + ")'");
 
-    gp("set label 100 '90' at  0, 92 center font ',9' tc rgb '#666666'");
-    gp("set label 101 '80' at  0, 82 center font ',9' tc rgb '#666666'");
-    gp("set label 102 '70' at  0, 72 center font ',9' tc rgb '#666666'");
-    gp("set label 103 '60' at  0, 62 center font ',9' tc rgb '#666666'");
-    gp("set label 104 '50' at  0, 52 center font ',9' tc rgb '#666666'");
-    gp("set label 105 '40' at  0, 42 center font ',9' tc rgb '#666666'");
-    gp("set label 106 '30' at  0, 32 center font ',9' tc rgb '#666666'");
-    gp("set label 107 '20' at  0, 22 center font ',9' tc rgb '#666666'");
-    gp("set label 108 '10' at  0, 12 center font ',9' tc rgb '#666666'");
+    gp("set label 100 '0' at  0, 92 center font ',9' tc rgb '#666666'");
+    gp("set label 101 '10' at  0, 82 center font ',9' tc rgb '#666666'");
+    gp("set label 102 '20' at  0, 72 center font ',9' tc rgb '#666666'");
+    gp("set label 103 '30' at  0, 62 center font ',9' tc rgb '#666666'");
+    gp("set label 104 '40' at  0, 52 center font ',9' tc rgb '#666666'");
+    gp("set label 105 '50' at  0, 42 center font ',9' tc rgb '#666666'");
+    gp("set label 106 '60' at  0, 32 center font ',9' tc rgb '#666666'");
+    gp("set label 107 '70' at  0, 22 center font ',9' tc rgb '#666666'");
+    gp("set label 108 '80' at  0, 12 center font ',9' tc rgb '#666666'");
 
     const std::vector<std::pair<std::string,std::pair<double,double>>> cardinals = {
         {"N",{0.0,95.0}},{"E",{95.0,0.0}},{"S",{0.0,-95.0}},{"W",{-95.0,0.0}}
@@ -1044,9 +1091,10 @@ void PlotGnss::plotPppTroposphere(const std::vector<PppResult>& ppp) const
     // col: 1=sod  2=ztdTotal  3=sigma
     std::ostringstream blk;
     blk << "$TRP << EOD\n";
+    GapBreaker gap(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(r.ztdTotalM) << " "
             << fmt(r.sigmaZtdM) << "\n";
     }
@@ -1136,15 +1184,17 @@ void PlotGnss::plotPppMotion(const std::vector<PppResult>& ppp) const
     blk << "$MOT << EOD\n";
     dif << "$DIF << EOD\n";
     bool hasDiff = false;
+    GapBreaker gap(ppp);
+    GapBreaker gapDif(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
         const auto g = loki::geodesy::ecef2geod({r.x, r.y, r.z}, wgs84);
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(std::hypot(r.velE, r.velN) * 3.6) << " "
             << fmt(g.h) << " "
             << fmt(std::sqrt(r.posCov.trace()) * 100.0) << "\n";
         if (r.bothConverged) {
-            dif << fmt(toAxisSec(r.time)) << " " << fmt(r.fwdBwdDiffM * 100.0) << "\n";
+            dif << gapDif(toAxisSec(r.time)) << " " << fmt(r.fwdBwdDiffM * 100.0) << "\n";
             hasDiff = true;
         }
     }
@@ -1203,9 +1253,10 @@ void PlotGnss::plotPppClock(const std::vector<PppResult>& ppp) const
     // col: 1=sod  2=clk_ns  3=sigma_ns
     std::ostringstream blk;
     blk << "$CLK << EOD\n";
+    GapBreaker gap(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM * M2NS) << " "
             << fmt(r.sigmaClkM * M2NS) << "\n";
     }
@@ -1258,6 +1309,7 @@ void PlotGnss::plotPppSatCount(const std::vector<PppResult>& ppp) const
     std::ostringstream blk;
     blk << "$SC << EOD\n";
     int prevNSats = -1;
+    GapBreaker gap(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
         // Ambiguity reset: satellite appears in residuals after absence.
@@ -1269,7 +1321,7 @@ void PlotGnss::plotPppSatCount(const std::vector<PppResult>& ppp) const
             pctReset = static_cast<double>(prevNSats - r.nSats)
                        / static_cast<double>(prevNSats) * 100.0;
         }
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << r.nSats << " "
             << fmt(pctReset) << "\n";
         prevNSats = r.nSats;
@@ -1557,13 +1609,14 @@ void PlotGnss::plotPppPositionError(const std::vector<PppResult>& ppp,
 
     std::ostringstream blk;
     blk << "$ERR << EOD\n";
+    GapBreaker gap(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
         const double dX = r.x - summary.refX;
         const double dY = r.y - summary.refY;
         const double dZ = r.z - summary.refZ;
         const double d3 = std::sqrt(dX*dX + dY*dY + dZ*dZ);
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(dX) << " " << fmt(dY) << " " << fmt(dZ) << " "
             << fmt(d3) << " " << (r.converged ? 1 : 0) << "\n";
     }
@@ -1607,9 +1660,10 @@ void PlotGnss::plotPppClockBias(const std::vector<PppResult>& ppp) const
     const std::string dateStr = utcDateStr(ppp.front().time);
     std::ostringstream blk;
     blk << "$CLK << EOD\n";
+    GapBreaker gap(ppp);
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toAxisSec(r.time)) << " "
+        blk << gap(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM) << " "
             << fmt(r.clkBiasM / C * 1.0e6) << " "
             << (r.converged ? 1 : 0) << "\n";

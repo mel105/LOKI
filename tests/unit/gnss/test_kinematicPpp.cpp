@@ -108,6 +108,7 @@ struct SimOptions {
     int    nEpochs{600};
     int    outageFrom{-1}, outageTo{-1};  ///< Epochs without any satellite.
     int    jumpAt{-1};                    ///< Epoch of a 1 ms receiver clock jump.
+    double clkDrift{0.0};                 ///< Receiver clock drift [s/s].
     double approxOffsetM{0.0};            ///< Error of the header position; < 0 = no header position.
 };
 
@@ -129,7 +130,7 @@ ObsFile simulate(const std::vector<SimSat>& sats, const SimOptions& opt)
         ObsEpoch e;
         const double t = SOW0 + k;
         e.time = {WEEK, t};
-        const double clk = 1.0e-5 + (opt.jumpAt >= 0 && k >= opt.jumpAt ? 1.0e-3 : 0.0);
+        const double clk = 1.0e-5 + opt.clkDrift * k + (opt.jumpAt >= 0 && k >= opt.jumpAt ? 1.0e-3 : 0.0);
         const double tTrue = t - clk;
         const Eigen::Vector3d r = receiverAt(tTrue);
         const bool outage = k >= opt.outageFrom && k < opt.outageTo;
@@ -266,6 +267,29 @@ TEST_CASE("Kinematic PPP survives a receiver clock jump", "[gnss][kinematic]")
     CHECK(errorAt(res, 300) < MAX_ERROR_M);
     CHECK(errorAt(res, 500) < MAX_ERROR_M);
     CHECK_THAT(res[500].clkBiasM - res[200].clkBiasM, WithinAbs(1.0e-3 * C, 1.0));
+}
+
+TEST_CASE("Kinematic PPP: residuals do not contain the receiver clock drift", "[gnss][kinematic]")
+{
+    const auto sats = constellation();
+    const PppSolver solver(kinematicConfig(), simOrbit(sats));
+    // 0.38 us/s is 114 m per epoch, as seen on a free-running receiver clock.
+    const auto res = solver.solveAll(simulate(sats, {.clkDrift = 3.8e-7}), {}, {});
+
+    REQUIRE(res.size() == 600);
+    double maxCode = 0.0, maxPhase = 0.0;
+    std::size_t n = 0;
+    for (std::size_t k = 60; k < res.size(); ++k) {
+        for (const auto& sr : res[k].satResiduals) {
+            maxCode = std::max(maxCode, std::abs(sr.codeResM));
+            if (sr.hasPhase) maxPhase = std::max(maxPhase, std::abs(sr.phaseResM));
+            ++n;
+        }
+    }
+    REQUIRE(n > 0);
+    CHECK(maxCode < 1.0);
+    CHECK(maxPhase < 0.05);
+    CHECK(errorAt(res, 599) < MAX_ERROR_M);
 }
 
 TEST_CASE("Kinematic PPP reports the point below the antenna", "[gnss][kinematic]")
