@@ -82,7 +82,7 @@
             "troposphere":   "saastamoinen",
             "sagnac":        true,
             "solid_tides":   true,
-            "ocean_loading": true,
+            "ocean_loading": false,
             "phase_windup":  true,
             "pco_pcv":       true
         },

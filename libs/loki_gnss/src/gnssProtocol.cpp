@@ -98,10 +98,17 @@ void GnssProtocol::_writeAppliedCorrections(std::ostream& f) const
     f << "\n";
     f << "  Satellite clock (relativistic dtr) : always active (KeplerOrbit)\n";
     f << "  Sagnac (Earth rotation)            : " << yn(gcfg.corrections.sagnac)     << "\n";
-    f << "  Ionosphere                         : " << gcfg.corrections.ionosphere      << "\n";
-    f << "  Troposphere                        : " << gcfg.corrections.troposphere     << "\n";
+    f << "  Ionosphere                         : " << gcfg.corrections.ionosphere
+      << (gcfg.corrections.ionosphere == "ionex"
+              ? " (not implemented: PPP uses the IF combination, SPP no correction)" : "")
+      << "\n";
+    f << "  Troposphere                        : " << gcfg.corrections.troposphere
+      << (gcfg.corrections.troposphere == "vmf3"
+              ? " (not implemented: PPP uses Saastamoinen + Niell, SPP no correction)" : "")
+      << "\n";
     f << "  Solid Earth tides (IERS2010 step-1): " << yn(gcfg.corrections.solidTides) << "\n";
-    f << "  Ocean loading                      : " << yn(gcfg.corrections.oceanLoading)<< "\n";
+    f << "  Ocean loading                      : "
+      << (gcfg.corrections.oceanLoading ? "no (requested, but not implemented)" : "no") << "\n";
     f << "  Phase windup                       : " << yn(gcfg.corrections.phaseWindup) << "\n";
     f << "  PCO/PCV                            : " << yn(gcfg.corrections.pcoPcv)      << "\n";
 }
