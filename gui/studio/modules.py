@@ -37,6 +37,12 @@ class Module:
     description: str
     # Dotted path of the data file key set by the file picker ("" = none).
     input_key: str = "input.file"
+    # Directory the data file path is relative to: "INPUT" or "" (the workspace).
+    input_base: str = "INPUT"
+    # Directory shown first in the file picker, relative to INPUT, if it exists.
+    input_start: str = ""
+    # Observation files: several can be picked, their headers give the day.
+    rinex_input: bool = False
 
 
 MODULES: List[Module] = [
@@ -82,7 +88,8 @@ MODULES: List[Module] = [
            "Distances, coordinate systems, Monte Carlo uncertainty.",
            input_key="geodesy.input.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
-           "GNSS processing: SPP, PPP (in progress).", input_key=""),
+           "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
+           input_start="GNSS/campaign", rinex_input=True),
 ]
 
 BY_ID: Dict[str, Module] = {m.id: m for m in MODULES}

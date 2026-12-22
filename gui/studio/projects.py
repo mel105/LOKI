@@ -103,7 +103,7 @@ def _needs_antex(gnss: dict) -> bool:
     products = (gnss.get("download") or {}).get("products") or []
     if ppp.get("antex_file"):
         return False
-    return bool(ppp.get("enabled")) or gnss.get("task") == "ppp" or "antex" in products
+    return bool(ppp.get("enabled")) or gnss.get("task") in ("ppp", "kinematic_ppp") or "antex" in products
 
 
 def share_antex(s: Settings, config: dict) -> Optional[str]:

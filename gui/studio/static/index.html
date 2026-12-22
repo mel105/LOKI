@@ -68,6 +68,11 @@
     <section class="panel" id="pInput">
       <div class="panel-head"><h2>Input</h2><span class="muted" id="inKey"></span></div>
       <div class="panel-body">
+        <div class="date-row" id="dateRow" hidden>
+          <label for="obsDate">Day of the data</label>
+          <input type="date" id="obsDate" min="1994-01-01">
+          <span class="muted" id="obsDoy"></span>
+        </div>
         <div class="path-row">
           <button class="btn small" id="btnUp" title="Parent directory">..</button>
           <input type="text" id="dirPath" spellcheck="false">

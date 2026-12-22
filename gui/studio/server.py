@@ -120,12 +120,17 @@ class App:
 
     def module(self, module_id: str) -> dict:
         m = mods.get(module_id)
+        ws = self.settings.workspace
+        input_dir = st.norm(os.path.join(ws, "INPUT"))
+        start = st.norm(os.path.join(input_dir, m.input_start))
         return {"module": mods.describe(m, self.settings),
                 "config": mods.load_default_config(m, self.settings),
                 "hints": mods.hints(m),
                 "saved": self.saved_list(m.id),
                 "project": self.settings.project,
-                "input_dir": os.path.join(self.settings.workspace, "INPUT").replace("\\", "/")}
+                "input_dir": input_dir,
+                "input_base": st.norm(os.path.join(ws, m.input_base)),
+                "input_start": start if os.path.isdir(start) else input_dir}
 
     def load_saved(self, module_id: str, name: str) -> dict:
         p = self.saved_path(mods.get(module_id).id, name)

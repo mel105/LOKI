@@ -1,0 +1,6 @@
+{
+    "gnss.task": {
+        "help": "parse: only read the files. spp: position from code observations. ppp: precise position of a fixed antenna. kinematic_ppp: precise position of a moving antenna.",
+        "options": ["parse", "spp", "ppp", "kinematic_ppp"]
+    }
+}
