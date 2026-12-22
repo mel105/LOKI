@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <iomanip>
 #include <sstream>
 
@@ -83,7 +84,9 @@ SatState Sp3Orbit::compute(const NavFile& /*nav*/,
         return state;
     }
 
-    state.clkBias = interpolateClock(system, prn, t);
+    const std::optional<double> clkBias = interpolateClock(system, prn, t);
+    if (!clkBias) return SatState{};
+    state.clkBias = *clkBias;
     state.valid   = true;
     return state;
 }
@@ -147,14 +150,14 @@ void Sp3Orbit::collectSp3(GnssSystem system, int prn,
 //  interpolateClock  -- O(log n) using pre-built index
 // =============================================================================
 
-double Sp3Orbit::interpolateClock(GnssSystem system, int prn,
-                                   const GpsTime& t) const
+std::optional<double> Sp3Orbit::interpolateClock(GnssSystem system, int prn,
+                                                  const GpsTime& t) const
 {
     const std::string id   = satId(system, prn);
     const double      tSec = t.totalSeconds();
 
     const auto idxIt = m_clkIndex.find(id);
-    if (idxIt != m_clkIndex.end() && idxIt->second.size() >= 2) {
+    if (idxIt != m_clkIndex.end() && !idxIt->second.empty()) {
         const auto& vec = idxIt->second;
 
         // Find first entry >= tSec.
@@ -169,28 +172,50 @@ double Sp3Orbit::interpolateClock(GnssSystem system, int prn,
             const double t0 = prev->first,  b0 = prev->second;
             const double t1 = it->first,    b1 = it->second;
             const double dtt = t1 - t0;
-            if (dtt > 1.0e-9) {
-                return b0 + (tSec - t0) / dtt * (b1 - b0);
+            // A long span means a data gap (e.g. clock reset, manoeuvre):
+            // linear interpolation across it is not trustworthy.
+            if (dtt <= CLK_MAX_GAP_S) {
+                if (dtt > 1.0e-9)
+                    return b0 + (tSec - t0) / dtt * (b1 - b0);
+                return b0;
             }
-            return b0;
         }
-        // Near boundary: allow small extrapolation (< 60 s).
-        if (it == vec.begin() && std::abs(tSec - vec.front().first) < 60.0)
+        // Near boundary: allow a short constant extrapolation.
+        if (it == vec.begin()
+            && std::abs(tSec - vec.front().first) < CLK_MAX_EXTRAP_S)
             return vec.front().second;
-        if (it == vec.end() && std::abs(tSec - vec.back().first) < 60.0)
+        if (it == vec.end()
+            && std::abs(tSec - vec.back().first) < CLK_MAX_EXTRAP_S)
             return vec.back().second;
     }
 
-    // Fallback: SP3 clock (microseconds -> seconds), lower precision (~10 ns).
+    // Fallback: linear interpolation of SP3 clocks (microseconds -> seconds)
+    // between the two SP3 epochs bracketing t.
+    bool   havePrev = false;
+    double tPrev = 0.0, cPrev = 0.0;
     for (const auto& epoch : m_sp3.epochs) {
-        if (std::abs(epoch.time.totalSeconds() - tSec) > 300.0) continue;
+        const double te = epoch.time.totalSeconds();
+        const Sp3SatState* found = nullptr;
         for (const auto& sat : epoch.satellites) {
-            if (sat.system == system && sat.prn == prn && !sat.clockMissing)
-                return sat.clk * US_TO_S;
+            if (sat.system == system && sat.prn == prn && !sat.clockMissing) {
+                found = &sat;
+                break;
+            }
         }
+        if (!found) { havePrev = false; continue; }
+        const double ce = found->clk * US_TO_S;
+        if (std::abs(te - tSec) < 1.0e-6) return ce;
+        if (te > tSec) {
+            if (havePrev && te - tPrev <= SP3_CLK_MAX_GAP_S)
+                return cPrev + (tSec - tPrev) / (te - tPrev) * (ce - cPrev);
+            return std::nullopt;
+        }
+        havePrev = true;
+        tPrev    = te;
+        cPrev    = ce;
     }
 
-    return 0.0;
+    return std::nullopt;
 }
 
 // =============================================================================

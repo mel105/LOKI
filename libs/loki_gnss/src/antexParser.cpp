@@ -1,6 +1,7 @@
 #include <loki/gnss/antexParser.hpp>
 #include <loki/core/exceptions.hpp>
 
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -85,9 +86,10 @@ bool AntexParser::parseAntennaBlock(std::istream& stream,
                     calib.serialNo = sn.substr(f, l - f + 1);
             }
 
-            // Satellite code: columns 41-60 (SVN + PRN for satellite antennas).
-            if (line.size() >= 60) {
-                const std::string sc = line.substr(40, 20);
+            // Satellite SVN code: columns 41-50 (A10); 51-60 hold the
+            // COSPAR ID.  Non-empty only for satellite antennas.
+            if (line.size() >= 50) {
+                const std::string sc = line.substr(40, 10);
                 const auto f = sc.find_first_not_of(' ');
                 const auto l = sc.find_last_not_of(' ');
                 if (f != std::string::npos) {
@@ -98,15 +100,26 @@ bool AntexParser::parseAntennaBlock(std::istream& stream,
             continue;
         }
 
+        // VALID FROM / VALID UNTIL -- satellite antennas change with the
+        // satellite that carries a PRN, so the epoch window is mandatory.
+        if (line.find("VALID FROM") != std::string::npos) {
+            calib.validFrom = parseEpoch(line);
+            continue;
+        }
+        if (line.find("VALID UNTIL") != std::string::npos) {
+            calib.validUntil = parseEpoch(line);
+            continue;
+        }
+
         // DAZI -- azimuth increment (not stored, PCV rows carry their own azimuth).
 
         // START OF FREQUENCY.
         if (line.find("START OF FREQUENCY") != std::string::npos) {
             try {
                 AntennaFreq freq = parseFreqBlock(stream, source);
-                // Frequency label: rest of "START OF FREQUENCY" line.
-                if (line.size() >= 10) {
-                    std::string lbl = line.substr(8);
+                // Frequency label: columns 4-6 (format 3X,A1,I2), e.g. "G01".
+                if (line.size() >= 6) {
+                    std::string lbl = line.substr(3, 3);
                     const auto f = lbl.find_first_not_of(' ');
                     const auto l = lbl.find_last_not_of(' ');
                     if (f != std::string::npos)
@@ -145,7 +158,7 @@ AntennaFreq AntexParser::parseFreqBlock(std::istream& stream,
         // Some ANTEX files label satellite PCO as "X / Y / Z".
         if (line.find("X / Y / Z") != std::string::npos) {
             std::sscanf(line.c_str(), " %lf %lf %lf",
-                        &freq.pcoE, &freq.pcoN, &freq.pcoU);
+                        &freq.pcoN, &freq.pcoE, &freq.pcoU);
             continue;
         }
 
@@ -169,6 +182,32 @@ AntennaFreq AntexParser::parseFreqBlock(std::istream& stream,
         }
     }
     throw ParseException("AntexParser: END OF FREQUENCY not found in '" + source + "'.");
+}
+
+// =============================================================================
+//  parseEpoch
+// =============================================================================
+
+double AntexParser::parseEpoch(const std::string& line)
+{
+    int    yr = 0, mo = 0, dy = 0, hr = 0, mi = 0;
+    double sc = 0.0;
+    if (std::sscanf(line.c_str(), "%d %d %d %d %d %lf",
+                    &yr, &mo, &dy, &hr, &mi, &sc) != 6)
+        return 0.0;
+
+    // Gregorian calendar -> Julian Day Number -> GPS total seconds.
+    // Leap seconds are ignored: validity windows are day-level boundaries.
+    constexpr int    GPS_EPOCH_JDN   = 2444245;
+    constexpr double SECONDS_PER_DAY = 86400.0;
+    const int a   = (14 - mo) / 12;
+    const int y   = yr + 4800 - a;
+    const int m   = mo + 12 * a - 3;
+    const int jdn = dy + (153*m + 2)/5 + 365*y + y/4 - y/100 + y/400 - 32045;
+    return static_cast<double>(jdn - GPS_EPOCH_JDN) * SECONDS_PER_DAY
+         + static_cast<double>(hr) * 3600.0
+         + static_cast<double>(mi) * 60.0
+         + sc;
 }
 
 // =============================================================================

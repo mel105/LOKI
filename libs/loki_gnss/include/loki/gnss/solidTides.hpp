@@ -70,6 +70,7 @@ private:
     static constexpr double GM_EARTH = 3.986004418e14;///< [m^3/s^2]
     static constexpr double R_EARTH  = 6378136.6;     ///< Mean equatorial radius [m]
 
+public:
     /**
      * @brief Low-precision Moon ECEF position [m] at GPS time.
      * Analytical series, accuracy ~1 arcmin (~1500 km absolute, ~1 cm tides).
@@ -82,6 +83,7 @@ private:
      */
     static std::array<double,3> sunEcef(int gpsWeek, double gpsSow);
 
+private:
     /**
      * @brief Computes station displacement [m] due to one body.
      * @param staEcef  Station ECEF [m].

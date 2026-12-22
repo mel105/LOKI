@@ -18,3 +18,9 @@ loki_add_test_exe(
     SOURCES test_rinexNavParser.cpp
     LIBS    loki_gnss loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_gnssProductParsers
+    SOURCES test_gnssProductParsers.cpp
+    LIBS    loki_gnss loki_core
+)

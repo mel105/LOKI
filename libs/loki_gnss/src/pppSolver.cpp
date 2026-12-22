@@ -2,6 +2,7 @@
 #include <loki/gnss/troposphere.hpp>
 #include <loki/gnss/gnssUtils.hpp>
 #include <loki/gnss/relativity.hpp>
+#include <loki/gnss/solidTides.hpp>
 #include <loki/gnss/satVisibility.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/math/ellipsoid.hpp>
@@ -32,6 +33,22 @@ PppSolver::PppSolver(Config                                        cfg,
 {
     if (!m_orbit)
         throw ConfigException("PppSolver: Sp3Orbit must not be null.");
+
+    // Index satellite antennas by PRN.  ANTEX column 21-40 of TYPE / SERIAL
+    // NO holds the PRN code (e.g. "G01") for satellite entries.
+    for (const auto& cal : m_antex.antennas) {
+        if (!cal.satellite || cal.serialNo.size() < 2) continue;
+        GnssSystem sys = GnssSystem::UNKNOWN;
+        if      (cal.serialNo[0] == 'G') sys = GnssSystem::GPS;
+        else if (cal.serialNo[0] == 'E') sys = GnssSystem::GALILEO;
+        else continue;
+        try {
+            const int prn = std::stoi(cal.serialNo.substr(1));
+            m_satAntenna[{sys, prn}].push_back(&cal);
+        } catch (const std::exception&) {
+            continue;
+        }
+    }
 }
 
 // =============================================================================
@@ -51,6 +68,48 @@ bool PppSolver::isEnabled(GnssSystem system) const
     return std::find(m_cfg.constellations.begin(),
                      m_cfg.constellations.end(), name)
            != m_cfg.constellations.end();
+}
+
+// =============================================================================
+//  satAtTransmission
+// =============================================================================
+
+namespace {
+
+void shiftSeconds(GpsTime& t, double dtSec)
+{
+    constexpr double SECONDS_PER_WEEK = 604800.0;
+    t.sow += dtSec;
+    while (t.sow < 0.0)               { t.sow += SECONDS_PER_WEEK; --t.week; }
+    while (t.sow >= SECONDS_PER_WEEK) { t.sow -= SECONDS_PER_WEEK; ++t.week; }
+}
+
+} // namespace
+
+bool PppSolver::satAtTransmission(GnssSystem system, int prn,
+                                  const GpsTime& tRx, double pr,
+                                  const std::array<double, 3>& rcv,
+                                  SatState& sat, std::array<double, 3>& satRot,
+                                  GpsTime& tTx) const
+{
+    tTx = tRx;
+    shiftSeconds(tTx, -pr / SPEED_OF_LIGHT);
+
+    // First pass gives the satellite clock; second pass uses the
+    // transmission time corrected by it (dt_sat reaches ~1 ms, i.e. a
+    // satellite displacement of several metres along the orbit).
+    sat = m_orbit->compute({}, system, prn, tTx);
+    if (!sat.valid) return false;
+    shiftSeconds(tTx, -sat.clkBias);
+    sat = m_orbit->compute({}, system, prn, tTx);
+    if (!sat.valid) return false;
+
+    const double dx  = sat.x - rcv[0];
+    const double dy  = sat.y - rcv[1];
+    const double dz  = sat.z - rcv[2];
+    const double tof = std::sqrt(dx*dx + dy*dy + dz*dz) / SPEED_OF_LIGHT;
+    satRot = Relativity::rotateSatPosition({sat.x, sat.y, sat.z}, tof);
+    return true;
 }
 
 // =============================================================================
@@ -87,138 +146,143 @@ double PppSolver::osbCorrection(GnssSystem system, int prn,
 }
 
 // =============================================================================
-//  satPcoCorrection
-//
-//  SP3 gives the satellite Centre of Mass (CoM).  The CLK product is
-//  generated consistent with the Antenna Phase Centre (APC).  We therefore
-//  need to shift the CoM position to the APC before computing the geometric
-//  range.
-//
-//  Satellite body frame (IGS convention, yaw-steering):
-//    Z-axis: nadir (pointing from satellite to Earth centre, negative radial).
-//    Y-axis: normal to orbital plane toward Sun.
-//    X-axis: completes right-hand frame (along solar panels in nominal yaw).
-//
-//  PCO in ANTEX for satellites is given in body frame [mm]:
-//    pcoE = X body, pcoN = Y body, pcoU = Z body (radial/nadir).
-//
-//  We apply the scalar projection onto the satellite-to-receiver LoS,
-//  which avoids the need for a full rotation matrix:
-//    delta_rho = dot(pco_ecef, los_unit_vector)
-//  where pco_ecef is approximated using the nadir and cross-track directions.
-//
-//  For the IF combination:
-//    pco_IF = alpha * pco_L1 - beta * pco_L2
-//
-//  Lookup strategy: match antennaType prefix to constellation.
-//    GPS   -> antennaType starts with "BLOCK "
-//    GAL   -> antennaType starts with "GAL-" or "GALILEO"
-//  The first matching entry is used (type-mean calibration; adequate for
-//  dm-level corrections, differentiating individual SVs is PPP-AR level).
+//  ifPco
 // =============================================================================
 
-double PppSolver::satPcoCorrection(GnssSystem system,
-                                    double satX, double satY, double satZ,
-                                    double rxX,  double rxY,  double rxZ) const
+bool PppSolver::ifPco(const AntennaCalib& cal, GnssSystem system,
+                      std::array<double, 3>& pcoM)
 {
-    if (m_antex.antennas.empty()) return 0.0;
-
-    const char* typePrefix  = nullptr;
-    const char* freqLabel1  = nullptr;
-    const char* freqLabel2  = nullptr;
+    const char* lbl1 = nullptr;
+    const char* lbl2 = nullptr;
     double alpha = 0.0, beta = 0.0;
-
     if (system == GnssSystem::GPS) {
-        typePrefix = "BLOCK ";
-        freqLabel1 = "G01";
-        freqLabel2 = "G02";
-        alpha = GPS_ALPHA;
-        beta  = GPS_BETA;
+        lbl1 = "G01"; lbl2 = "G02"; alpha = GPS_ALPHA; beta = GPS_BETA;
     } else if (system == GnssSystem::GALILEO) {
-        typePrefix = "GAL";
-        freqLabel1 = "E01";
-        freqLabel2 = "E05";
-        alpha = GAL_ALPHA;
-        beta  = GAL_BETA;
+        lbl1 = "E01"; lbl2 = "E05"; alpha = GAL_ALPHA; beta = GAL_BETA;
     } else {
-        return 0.0;
+        return false;
     }
 
-    const AntennaCalib* found = nullptr;
-    for (const auto& cal : m_antex.antennas) {
-        if (!cal.satellite) continue;
-        if (cal.antennaType.find(typePrefix) != std::string::npos) {
-            found = &cal;
-            break;
-        }
+    const AntennaFreq* f1 = nullptr;
+    const AntennaFreq* f2 = nullptr;
+    for (const auto& f : cal.freqs) {
+        if (f.obsCode == lbl1) f1 = &f;
+        else if (f.obsCode == lbl2) f2 = &f;
     }
-    if (!found) return 0.0;
-
-    double pcoX1 = 0.0, pcoY1 = 0.0, pcoZ1 = 0.0;
-    double pcoX2 = 0.0, pcoY2 = 0.0, pcoZ2 = 0.0;
-    bool   haveL1 = false, haveL2 = false;
-
-    for (const auto& freq : found->freqs) {
-        if (freq.obsCode == freqLabel1) {
-            pcoX1 = freq.pcoE;
-            pcoY1 = freq.pcoN;
-            pcoZ1 = freq.pcoU;
-            haveL1 = true;
-        } else if (freq.obsCode == freqLabel2) {
-            pcoX2 = freq.pcoE;
-            pcoY2 = freq.pcoN;
-            pcoZ2 = freq.pcoU;
-            haveL2 = true;
-        }
-    }
-
-    if (!haveL1 && !haveL2) return 0.0;
-
-    const double pcoX_if = alpha * pcoX1 - beta * pcoX2;
-    const double pcoY_if = alpha * pcoY1 - beta * pcoY2;
-    const double pcoZ_if = alpha * pcoZ1 - beta * pcoZ2;
+    if (!f1 || !f2) return false;
 
     constexpr double MM_TO_M = 1.0e-3;
-    const double px = pcoX_if * MM_TO_M;
-    const double py = pcoY_if * MM_TO_M;
-    const double pz = pcoZ_if * MM_TO_M;
+    pcoM = {(alpha * f1->pcoN - beta * f2->pcoN) * MM_TO_M,
+            (alpha * f1->pcoE - beta * f2->pcoE) * MM_TO_M,
+            (alpha * f1->pcoU - beta * f2->pcoU) * MM_TO_M};
+    return true;
+}
 
-    // Satellite body-frame Z: nadir.
-    const double rsat = std::sqrt(satX*satX + satY*satY + satZ*satZ);
-    if (rsat < 1.0) return 0.0;
-    const double zx = -satX / rsat;
-    const double zy = -satY / rsat;
-    const double zz = -satZ / rsat;
+// =============================================================================
+//  satPcoCorrection
+//
+//  SP3 gives the satellite Centre of Mass (CoM); the CLK product is
+//  consistent with the Antenna Phase Centre (APC) of the IGS ANTEX model.
+//  ANTEX satellite PCO columns are body-frame X, Y, Z [mm].
+//
+//  Nominal yaw-steering body frame (IGS convention):
+//    e_z = -r_sat / |r_sat|                 (towards Earth centre)
+//    e_y = e_z x e_sun / |e_z x e_sun|      (e_sun: satellite -> Sun)
+//    e_x = e_y x e_z
+//  APC = CoM + R * pco; range(APC) = range(CoM) - dot(R * pco, e_los)
+//  where e_los points from the satellite to the receiver.
+// =============================================================================
 
-    // Y: Z cross north pole (0,0,1), normalised.
-    double yx = zy * 1.0 - zz * 0.0;
-    double yy = zz * 0.0 - zx * 1.0;
-    double yz = zx * 0.0 - zy * 0.0;
-    const double rY = std::sqrt(yx*yx + yy*yy + yz*yz);
-    if (rY < 1.0e-9) return 0.0;
-    yx /= rY; yy /= rY; yz /= rY;
+double PppSolver::satPcoCorrection(GnssSystem system, int prn,
+                                   const GpsTime& t,
+                                   const std::array<double, 3>& sat,
+                                   const std::array<double, 3>& rcv) const
+{
+    const auto it = m_satAntenna.find({system, prn});
+    if (it == m_satAntenna.end()) return 0.0;
 
-    // X = Y cross Z.
-    const double xx = yy*zz - yz*zy;
-    const double xy = yz*zx - yx*zz;
-    const double xz = yx*zy - yy*zx;
+    const double tSec = t.totalSeconds();
+    const AntennaCalib* cal = nullptr;
+    for (const AntennaCalib* c : it->second)
+        if (c->isValidAt(tSec)) { cal = c; break; }
+    if (!cal) return 0.0;
 
-    // PCO offset in ECEF [m].
-    const double pco_ecef_x = xx*px + yx*py + zx*pz;
-    const double pco_ecef_y = xy*px + yy*py + zy*pz;
-    const double pco_ecef_z = xz*px + yz*py + zz*pz;
+    std::array<double, 3> pco{};
+    if (!ifPco(*cal, system, pco)) return 0.0;
 
-    // Line-of-sight unit vector from satellite to receiver.
-    const double los_x = rxX - satX;
-    const double los_y = rxY - satY;
-    const double los_z = rxZ - satZ;
-    const double rlos  = std::sqrt(los_x*los_x + los_y*los_y + los_z*los_z);
-    if (rlos < 1.0) return 0.0;
-    const double ux = los_x / rlos;
-    const double uy = los_y / rlos;
-    const double uz = los_z / rlos;
+    const Eigen::Vector3d rs{sat[0], sat[1], sat[2]};
+    const auto sunArr = SolidTidesModel::sunEcef(t.week, t.sow);
+    const Eigen::Vector3d sun{sunArr[0], sunArr[1], sunArr[2]};
 
-    return -(pco_ecef_x*ux + pco_ecef_y*uy + pco_ecef_z*uz);
+    const Eigen::Vector3d ez = -rs.normalized();
+    const Eigen::Vector3d es = (sun - rs).normalized();
+    const Eigen::Vector3d eyRaw = ez.cross(es);
+    if (eyRaw.norm() < 1.0e-12) return 0.0;
+    const Eigen::Vector3d ey = eyRaw.normalized();
+    const Eigen::Vector3d ex = ey.cross(ez);
+
+    const Eigen::Vector3d pcoEcef = pco[0] * ex + pco[1] * ey + pco[2] * ez;
+    const Eigen::Vector3d los =
+        (Eigen::Vector3d{rcv[0], rcv[1], rcv[2]} - rs).normalized();
+    return -pcoEcef.dot(los);
+}
+
+// =============================================================================
+//  findReceiverAntenna
+// =============================================================================
+
+const AntennaCalib* PppSolver::findReceiverAntenna(
+    const std::string& antType) const
+{
+    if (antType.empty()) return nullptr;
+
+    // OBS header and ANTEX both use A20: 16 chars type + 4 chars radome.
+    const auto trimRight = [](std::string s) {
+        const auto p = s.find_last_not_of(' ');
+        return (p == std::string::npos) ? std::string{} : s.substr(0, p + 1);
+    };
+    std::string padded = antType;
+    padded.resize(20, ' ');
+    const std::string exact  = trimRight(padded);
+    const std::string noneRd = trimRight(padded.substr(0, 16) + "NONE");
+
+    const AntennaCalib* fallback = nullptr;
+    for (const auto& cal : m_antex.antennas) {
+        if (cal.satellite) continue;
+        if (cal.antennaType == exact) return &cal;
+        if (!fallback && cal.antennaType == noneRd) fallback = &cal;
+    }
+    return fallback;
+}
+
+// =============================================================================
+//  rcvPcoCorrection
+//
+//  ANTEX receiver PCO columns are North, East, Up [mm] of the APC relative
+//  to the ARP.  range(APC) = range(ARP) - dot(pco_ecef, e_los), with e_los
+//  pointing from the receiver to the satellite.
+// =============================================================================
+
+double PppSolver::rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
+                                   const std::array<double, 3>& sat,
+                                   const std::array<double, 3>& rcv) const
+{
+    if (!cal) return 0.0;
+    std::array<double, 3> neu{};
+    if (!ifPco(*cal, system, neu)) return 0.0;
+
+    const loki::geodesy::GeodPoint g = loki::geodesy::ecef2geod(
+        {rcv[0], rcv[1], rcv[2]},
+        loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84));
+    // ecefEnuRotMat gives enu = R * ecef_delta, so ecef_delta = R^T * enu.
+    const Eigen::Matrix3d R = loki::geodesy::ecefEnuRotMat(g.lat, g.lon);
+    const Eigen::Vector3d pcoEcef =
+        R.transpose() * Eigen::Vector3d{neu[1], neu[0], neu[2]};
+
+    const Eigen::Vector3d los =
+        (Eigen::Vector3d{sat[0], sat[1], sat[2]}
+         - Eigen::Vector3d{rcv[0], rcv[1], rcv[2]}).normalized();
+    return -pcoEcef.dot(los);
 }
 
 // =============================================================================
@@ -372,9 +436,9 @@ std::vector<PppResult> PppSolver::solveAll(
               + "  antDeltaH=" + std::to_string(obs.receiver.antDeltaH) + " m");
 
     // -------------------------------------------------------------------------
-    //  Code-WLS bootstrap: estimate [X, Y, Z, clk] from the first few epochs
-    //  using IF pseudoranges only.  Gives the filter a good clock prior so
-    //  that the large clock uncertainty does not corrupt ZWD.
+    //  Clock bootstrap: median of IF code clock samples from the first epoch.
+    //  Gives the filter a good clock prior so that the large clock
+    //  uncertainty does not corrupt ZWD.
     // -------------------------------------------------------------------------
     double bsX = approxX, bsY = approxY, bsZ = approxZ, bsClk = 0.0;
     {
@@ -388,14 +452,13 @@ std::vector<PppResult> PppSolver::solveAll(
             if (!isEnabled(satObs.system)) continue;
             PppObservation o = formIfObs(satObs, satObs.system);
             if (!o.valid) continue;
-            const double tof = o.ifCode / SPEED_OF_LIGHT;
-            GpsTime txTime = epoch0.time;
-            txTime.sow -= tof;
-            if (txTime.sow < 0.0) { txTime.sow += 604800.0; --txTime.week; }
-            const SatState sat = m_orbit->compute({}, satObs.system, satObs.prn, txTime);
-            if (!sat.valid) continue;
+            SatState sat;
+            std::array<double, 3> rot{};
+            GpsTime txTime;
+            if (!satAtTransmission(satObs.system, satObs.prn, epoch0.time,
+                                   o.ifCode, {bsX, bsY, bsZ}, sat, rot, txTime))
+                continue;
             if (std::abs(sat.clkBias * SPEED_OF_LIGHT) > 300000.0) continue;
-            const auto rot = Relativity::rotateSatPosition({sat.x, sat.y, sat.z}, tof);
             double elDeg = 0.0, azDeg = 0.0;
             SatVisibility::ecefToElevAzim({rot[0], rot[1], rot[2]}, {bsX, bsY, bsZ}, elDeg, azDeg);
             if (elDeg < m_cfg.elevMaskDeg) continue;
@@ -411,108 +474,15 @@ std::vector<PppResult> PppSolver::solveAll(
         }
         LOKI_INFO("PppSolver bootstrap: clk=" + std::to_string(bsClk)
                   + " m  (median of " + std::to_string(clkSamples.size()) + " GPS sats)");
-        // Discard old WLS bootstrap code below -- replaced by median above.
-        if (false) {
-        static constexpr int    BS_EPOCHS   = 5;
-        static constexpr int    BS_MAX_ITER = 10;
-        static constexpr double BS_CONV_M   = 0.1;
+    }
 
-        int epochsDone = 0;
-        for (const auto& epoch : obs.epochs) {
-            if (epochsDone >= BS_EPOCHS) break;
-
-            struct BsMeas {
-                double pr;
-                double xs, ys, zs;
-                bool   isGal;
-            };
-            std::vector<BsMeas> meas;
-            meas.reserve(epoch.satellites.size());
-
-            for (const auto& satObs : epoch.satellites) {
-                if (!isEnabled(satObs.system)) continue;
-
-                PppObservation o = formIfObs(satObs, satObs.system);
-                if (!o.valid) continue;
-
-                const double tof  = o.ifCode / SPEED_OF_LIGHT;
-                GpsTime txTime    = epoch.time;
-                txTime.sow       -= tof;
-                if (txTime.sow < 0.0) { txTime.sow += 604800.0; --txTime.week; }
-
-                const SatState sat = m_orbit->compute({}, satObs.system,
-                                                       satObs.prn, txTime);
-                if (!sat.valid) continue;
-
-                const auto rot = Relativity::rotateSatPosition(
-                    {sat.x, sat.y, sat.z}, tof);
-
-                double elDeg = 0.0, azDeg = 0.0;
-                SatVisibility::ecefToElevAzim(
-                    {rot[0], rot[1], rot[2]}, {bsX, bsY, bsZ},
-                    elDeg, azDeg);
-                if (elDeg < m_cfg.elevMaskDeg) continue;
-
-                const double elRad    = elDeg * (std::numbers::pi / 180.0);
-                const double tropoSl  = (zhd_zen + zwet_prior) / std::sin(elRad);
-                const double satClkM  = sat.clkBias * SPEED_OF_LIGHT;
-                if (std::abs(satClkM) > 300000.0) continue;
-
-                const double prCorr = o.ifCode + satClkM - tropoSl;
-                meas.push_back({prCorr, rot[0], rot[1], rot[2],
-                                satObs.system == GnssSystem::GALILEO});
-            }
-
-            if (static_cast<int>(meas.size()) < 4) continue;
-
-            bool needIsb = false;
-            for (const auto& m2 : meas) if (m2.isGal) { needIsb = true; break; }
-            const int nParams = needIsb ? 5 : 4;
-
-            double isbGal = 0.0;
-            for (int iter = 0; iter < BS_MAX_ITER; ++iter) {
-                const int n = static_cast<int>(meas.size());
-                Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n, nParams);
-                Eigen::VectorXd b(n);
-
-                for (int i = 0; i < n; ++i) {
-                    const double ddx = meas[static_cast<std::size_t>(i)].xs - bsX;
-                    const double ddy = meas[static_cast<std::size_t>(i)].ys - bsY;
-                    const double ddz = meas[static_cast<std::size_t>(i)].zs - bsZ;
-                    const double rho = std::sqrt(ddx*ddx + ddy*ddy + ddz*ddz);
-                    H(i, 0) = -ddx / rho;
-                    H(i, 1) = -ddy / rho;
-                    H(i, 2) = -ddz / rho;
-                    H(i, 3) = 1.0;
-                    const double isb = (needIsb && meas[static_cast<std::size_t>(i)].isGal)
-                                       ? isbGal : 0.0;
-                    if (needIsb && meas[static_cast<std::size_t>(i)].isGal)
-                        H(i, 4) = 1.0;
-                    b(i) = meas[static_cast<std::size_t>(i)].pr
-                           - (rho + bsClk + isb);
-                }
-
-                const Eigen::VectorXd dx = (H.transpose() * H).ldlt().solve(
-                    H.transpose() * b);
-
-                bsX   += dx(0);
-                bsY   += dx(1);
-                bsZ   += dx(2);
-                bsClk += dx(3);
-                if (needIsb) isbGal += dx(4);
-
-                if (dx.head(3).norm() < BS_CONV_M) break;
-            }
-            ++epochsDone;
-        }
-
-        LOKI_INFO("PppSolver bootstrap: clk=" + std::to_string(bsClk)
-                  + " m  pos_shift="
-                  + std::to_string(std::sqrt(
-                      (bsX-approxX)*(bsX-approxX) +
-                      (bsY-approxY)*(bsY-approxY) +
-                      (bsZ-approxZ)*(bsZ-approxZ))) + " m");
-        } // end if(false)
+    const AntennaCalib* rcvAnt = findReceiverAntenna(obs.receiver.antennaType);
+    if (m_cfg.pcoPcv) {
+        LOKI_INFO("PppSolver: receiver antenna '" + obs.receiver.antennaType
+                  + "' -> " + (rcvAnt ? "'" + rcvAnt->antennaType + "'"
+                                      : std::string("not in ANTEX, PCO not applied"))
+                  + ", satellite antennas indexed: "
+                  + std::to_string(m_satAntenna.size()));
     }
 
     PppFilter filter(m_cfg.filter);
@@ -546,17 +516,12 @@ std::vector<PppResult> PppSolver::solveAll(
             PppObservation o = formIfObs(satObs, satObs.system);
             if (!o.valid) continue;
 
-            const double tof = o.ifCode / SPEED_OF_LIGHT;
-            GpsTime txTime   = epoch.time;
-            txTime.sow      -= tof;
-            if (txTime.sow < 0.0) { txTime.sow += 604800.0; --txTime.week; }
-
-            const SatState sat = m_orbit->compute({}, satObs.system,
-                                                   satObs.prn, txTime);
-            if (!sat.valid) continue;
-
-            const auto rot = Relativity::rotateSatPosition(
-                {sat.x, sat.y, sat.z}, tof);
+            SatState sat;
+            std::array<double, 3> rot{};
+            GpsTime txTime;
+            if (!satAtTransmission(satObs.system, satObs.prn, epoch.time,
+                                   o.ifCode, {rx, ry, rz}, sat, rot, txTime))
+                continue;
             o.satX    = rot[0]; o.satY = rot[1]; o.satZ = rot[2];
             o.satClkM = sat.clkBias * SPEED_OF_LIGHT;
 
@@ -585,9 +550,8 @@ std::vector<PppResult> PppSolver::solveAll(
 
             // Satellite PCO: SP3 CoM -> APC.
             if (m_cfg.pcoPcv) {
-                const double pco = satPcoCorrection(satObs.system,
-                                                     o.satX, o.satY, o.satZ,
-                                                     rx, ry, rz);
+                const double pco = satPcoCorrection(satObs.system, satObs.prn,
+                                                    txTime, rot, {rx, ry, rz});
                 o.ifCode  -= pco;
                 o.ifPhase -= pco;
             }
@@ -597,104 +561,12 @@ std::vector<PppResult> PppSolver::solveAll(
                 latRad, hM, doy, o.elevation);
             o.mfWet = NiellMappingFunction::wet(latRad, o.elevation);
 
-            // Receiver PCO (ARP -> APC).
-            //
-            // ANTEX gives the PCO offset in the local geodetic frame [mm]:
-            //   pcoN = North,  pcoE = East,  pcoU = Up
-            // for each signal frequency.
-            //
-            // The range correction is the projection of the 3-D PCO vector
-            // onto the receiver-to-satellite line-of-sight unit vector (ESA
-            // TM-23 eq. 5.75):
-            //   delta_rho = dot(pco_ecef, los_unit)
-            // where pco_ecef = R_enu_to_ecef * pco_enu  and
-            //       los_unit  points from receiver to satellite.
-            //
-            // Using only pcoU and dividing by sin(el) was incorrect because
-            // it ignores the N/E components and uses a scalar approximation
-            // that is only exact for a purely vertical PCO at zenith.
-            if (m_cfg.pcoPcv && !m_antex.antennas.empty()) {
-                const std::string& antType = obs.receiver.antennaType;
-
-                // Select frequency codes depending on constellation.
-                const char* fq1 = (satObs.system == GnssSystem::GALILEO) ? "E01" : "G01";
-                const char* fq2 = (satObs.system == GnssSystem::GALILEO) ? "E05" : "G02";
-                const double alpha = (satObs.system == GnssSystem::GALILEO)
-                                     ? GAL_ALPHA : GPS_ALPHA;
-                const double beta  = (satObs.system == GnssSystem::GALILEO)
-                                     ? GAL_BETA  : GPS_BETA;
-
-                for (const auto& cal : m_antex.antennas) {
-                    if (cal.satellite) continue;
-                    // Match first 8 characters of antenna type (IGS convention).
-                    if (antType.size() < 1) break;
-                    const std::size_t cmpLen = std::min(antType.size(), std::size_t(8));
-                    if (cal.antennaType.find(antType.substr(0, cmpLen))
-                            == std::string::npos) continue;
-
-                    // Collect PCO (N, E, U) [mm] for both frequencies.
-                    double pcoN1 = 0.0, pcoE1 = 0.0, pcoU1 = 0.0;
-                    double pcoN2 = 0.0, pcoE2 = 0.0, pcoU2 = 0.0;
-                    bool h1 = false, h2 = false;
-                    for (const auto& freq : cal.freqs) {
-                        if (freq.obsCode == fq1) {
-                            pcoN1 = freq.pcoN; pcoE1 = freq.pcoE; pcoU1 = freq.pcoU;
-                            h1 = true;
-                        } else if (freq.obsCode == fq2) {
-                            pcoN2 = freq.pcoN; pcoE2 = freq.pcoE; pcoU2 = freq.pcoU;
-                            h2 = true;
-                        }
-                    }
-
-                    if (!h1 && !h2) break;
-
-                    // Ionosphere-free PCO vector [mm] in local ENU.
-                    const double pcoN_if = (h1 && h2) ? (alpha*pcoN1 - beta*pcoN2)
-                                                      : (h1 ? pcoN1 : pcoN2);
-                    const double pcoE_if = (h1 && h2) ? (alpha*pcoE1 - beta*pcoE2)
-                                                      : (h1 ? pcoE1 : pcoE2);
-                    const double pcoU_if = (h1 && h2) ? (alpha*pcoU1 - beta*pcoU2)
-                                                      : (h1 ? pcoU1 : pcoU2);
-
-                    // Convert mm -> m.
-                    constexpr double MM_TO_M = 1.0e-3;
-                    const Eigen::Vector3d pco_enu{
-                        pcoE_if * MM_TO_M,   // East
-                        pcoN_if * MM_TO_M,   // North
-                        pcoU_if * MM_TO_M    // Up
-                    };
-
-                    // ENU -> ECEF rotation at the receiver position.
-                    // ecefEnuRotMat gives R such that enu = R * ecef_delta.
-                    // The transpose gives ecef_delta = R^T * enu.
-                    const loki::geodesy::GeodPoint rxGeod =
-                        loki::geodesy::ecef2geod({rx, ry, rz},
-                            loki::math::makeEllipsoid(
-                                loki::math::EllipsoidModel::WGS84));
-                    const Eigen::Matrix3d R_ecef_to_enu =
-                        loki::geodesy::ecefEnuRotMat(rxGeod.lat, rxGeod.lon);
-                    const Eigen::Vector3d pco_ecef =
-                        R_ecef_to_enu.transpose() * pco_enu;
-
-                    // Line-of-sight unit vector: receiver -> satellite.
-                    const double los_x = o.satX - rx;
-                    const double los_y = o.satY - ry;
-                    const double los_z = o.satZ - rz;
-                    const double rlos  = std::sqrt(los_x*los_x
-                                                 + los_y*los_y
-                                                 + los_z*los_z);
-                    if (rlos < 1.0) break;
-                    const Eigen::Vector3d los_unit{los_x/rlos,
-                                                   los_y/rlos,
-                                                   los_z/rlos};
-
-                    // Range correction: positive PCO shifts APC away from
-                    // satellite -> increases measured range -> subtract.
-                    const double corr = pco_ecef.dot(los_unit);
-                    o.ifCode  -= corr;
-                    o.ifPhase -= corr;
-                    break;
-                }
+            // Receiver PCO: ARP -> APC.
+            if (m_cfg.pcoPcv) {
+                const double pco = rcvPcoCorrection(rcvAnt, satObs.system,
+                                                    rot, {rx, ry, rz});
+                o.ifCode  -= pco;
+                o.ifPhase -= pco;
             }
 
             // Phase windup.

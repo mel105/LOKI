@@ -8,6 +8,7 @@
 #include <loki/gnss/obsBiasParser.hpp>
 #include <loki/core/config.hpp>
 
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -101,6 +102,10 @@ private:
     AntexFile                                     m_antex;
     std::vector<std::unique_ptr<CorrectionModel>> m_corrections;
 
+    /// Satellite antenna calibrations per PRN (pointers into m_antex).
+    std::map<std::pair<GnssSystem, int>,
+             std::vector<const AntennaCalib*>>    m_satAntenna;
+
     static constexpr double GPS_F1 = 1575.42e6;
     static constexpr double GPS_F2 = 1227.60e6;
     static constexpr double GAL_F1 = 1575.42e6;
@@ -119,6 +124,31 @@ private:
 
     bool isEnabled(GnssSystem system) const;
 
+    /**
+     * @brief Satellite state at signal transmission, rotated to the ECEF
+     *        frame at reception.
+     *
+     * Transmission time in GPS time: t_tx = t_rx - P/c - dt_sat.  The
+     * pseudorange already contains the receiver clock offset, so t_rx is the
+     * receiver time tag of the epoch.  The Earth-rotation (Sagnac) rotation
+     * uses the geometric travel time |r_sat - r_rcv| / c, NOT P/c, which
+     * would include the receiver clock offset (hundreds of microseconds).
+     *
+     * @param system  Constellation.
+     * @param prn     Satellite PRN.
+     * @param tRx     Epoch time tag (receiver time).
+     * @param pr      Pseudorange used for the travel time [m].
+     * @param rcv     Approximate receiver ECEF [m].
+     * @param sat     Output: satellite state (unrotated position, clock).
+     * @param satRot  Output: satellite ECEF [m] rotated to reception frame.
+     * @param tTx     Output: transmission time (GPS time).
+     * @return        False if the orbit or the clock is unavailable.
+     */
+    bool satAtTransmission(GnssSystem system, int prn, const GpsTime& tRx,
+                           double pr, const std::array<double, 3>& rcv,
+                           SatState& sat, std::array<double, 3>& satRot,
+                           GpsTime& tTx) const;
+
     PppObservation formIfObs(const SatObs& satObs, GnssSystem system) const;
 
     static double selectPhase(const SatObs& satObs, GnssSystem system,
@@ -128,9 +158,39 @@ private:
                           const std::string& codeL1,
                           const std::string& codeL2) const;
 
-    double satPcoCorrection(GnssSystem system,
-                             double satX, double satY, double satZ,
-                             double rxX,  double rxY,  double rxZ) const;
+    /**
+     * @brief Satellite antenna PCO range correction [m] (CoM -> APC).
+     *
+     * The ANTEX entry is selected by PRN and validity window.  The body
+     * frame follows the nominal yaw-steering attitude (z to Earth centre,
+     * y = z x e_sun, x completes the frame).
+     *
+     * @return Value to ADD to the geometric CoM range; 0 if no calibration.
+     */
+    double satPcoCorrection(GnssSystem system, int prn, const GpsTime& t,
+                            const std::array<double, 3>& sat,
+                            const std::array<double, 3>& rcv) const;
+
+    /**
+     * @brief Receiver antenna PCO range correction [m] (ARP -> APC).
+     *
+     * @return Value to ADD to the geometric ARP range; 0 if no calibration.
+     */
+    double rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
+                            const std::array<double, 3>& sat,
+                            const std::array<double, 3>& rcv) const;
+
+    /**
+     * @brief Finds the receiver antenna calibration for an OBS header type.
+     *
+     * Exact type + radome match first; falls back to the same antenna with
+     * radome "NONE".  Returns nullptr when the antenna is not calibrated.
+     */
+    const AntennaCalib* findReceiverAntenna(const std::string& antType) const;
+
+    /// @brief IF combination of the PCO of one antenna [m], in its own frame.
+    static bool ifPco(const AntennaCalib& cal, GnssSystem system,
+                      std::array<double, 3>& pcoM);
 };
 
 } // namespace loki::gnss

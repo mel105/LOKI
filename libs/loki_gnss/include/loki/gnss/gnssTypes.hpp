@@ -496,10 +496,10 @@ struct PcvPattern {
  * @brief Phase center offset and variation for one frequency of one antenna.
  */
 struct AntennaFreq {
-    std::string obsCode;       ///< Frequency label, e.g. "G01" (satellite) or "L1" (receiver).
-    double      pcoE{0.0};     ///< Phase center offset East  [mm] (receiver) or X [mm] (satellite).
-    double      pcoN{0.0};     ///< North [mm] or Y [mm].
-    double      pcoU{0.0};     ///< Up [mm] or Z [mm] (radial for satellite).
+    std::string obsCode;       ///< Frequency label, e.g. "G01", "G02", "E01", "E05".
+    double      pcoN{0.0};     ///< 1st PCO column [mm]: North (receiver) or body X (satellite).
+    double      pcoE{0.0};     ///< 2nd PCO column [mm]: East  (receiver) or body Y (satellite).
+    double      pcoU{0.0};     ///< 3rd PCO column [mm]: Up    (receiver) or body Z (satellite).
     PcvPattern  pcv;
 };
 
@@ -514,7 +514,15 @@ struct AntennaCalib {
     std::string              serialNo;      ///< Serial number; empty = type-mean calibration.
     bool                     satellite{false};
     std::string              svCode;        ///< Satellite code, e.g. "G032" (if satellite == true).
+    double                   validFrom{0.0};  ///< VALID FROM as GPS total seconds (0 = open).
+    double                   validUntil{0.0}; ///< VALID UNTIL as GPS total seconds (0 = open).
     std::vector<AntennaFreq> freqs;
+
+    /// @brief True if the calibration is valid at GPS total seconds t.
+    [[nodiscard]] bool isValidAt(double t) const {
+        return (validFrom  <= 0.0 || t >= validFrom)
+            && (validUntil <= 0.0 || t <= validUntil);
+    }
 };
 
 /**
