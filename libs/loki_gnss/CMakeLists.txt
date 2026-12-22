@@ -9,6 +9,7 @@ add_library(loki_gnss STATIC
     src/sppSolver.cpp
     src/broadcastOrbit.cpp
     src/gnssUtils.cpp
+    src/gzipReader.cpp
     src/ionosphere.cpp
     src/troposphere.cpp
     src/relativity.cpp

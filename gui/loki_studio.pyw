@@ -18,6 +18,10 @@ if HERE not in sys.path:
 
 def _stop(message: str) -> None:
     """Report a start-up problem: console if there is one, otherwise a message box."""
+    if getattr(sys, "frozen", False):       # package without tkinter, Windows only
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, message, "LOKI Studio", 0x10)
+        sys.exit(2)
     if sys.stdout is None or sys.executable.lower().endswith("pythonw.exe"):
         try:
             import tkinter
@@ -40,7 +44,16 @@ try:
 except ImportError as exc:
     _stop(f"LOKI Studio: cannot load the package gui/studio/ ({exc}).")
 
+if st.PACKAGED:
+    # The packaged Python adds its own folder to the DLL search of every program it
+    # starts; the LOKI programs and gnuplot must load their own DLLs instead.
+    import ctypes
+    ctypes.windll.kernel32.SetDllDirectoryW(None)
+
 try:
-    serve(st.load())
+    settings = st.load()
+    if st.create_workspace(settings):
+        settings = st.load()
+    serve(settings)
 except Exception as exc:  # noqa: BLE001
     _stop(f"LOKI Studio could not start:\n\n{exc}")

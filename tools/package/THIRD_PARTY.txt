@@ -1,0 +1,36 @@
+Third-party software in the LOKI Studio package
+===============================================
+
+LOKI itself: https://github.com/mel105/loki (commit in README.txt).
+
+Python 3 (inside "LOKI Studio.exe" and _internal/)
+  Licence: PSF, see Python/. Packed with PyInstaller, whose licence allows
+  passing on the packed program under any terms.
+
+Python packages (inside _internal/, licences in "Python packages/")
+@PYTHON@
+
+Eigen (compiled into the programs)
+  Licence: MPL 2.0 and others, see Eigen/. Source: https://gitlab.com/libeigen/eigen
+
+nlohmann/json (compiled into the programs)
+  Licence: MIT, see nlohmann_json/. Source: https://github.com/nlohmann/json
+
+CRX2RNX 4.1.0 (tools/hatanaka/)
+  RNXCMP software, Copyright (c) 2007 Geospatial Information Authority of Japan.
+  Compiled from the unmodified source. Licence: RNXCMP/LICENSE.txt.
+  Reference: Hatanaka, Y. (2008), A Compression Format and Tools for GNSS
+  Observation Data, Bulletin of the Geospatial Information Authority of Japan,
+  55, 21-30.
+
+gnuplot 6.0.2 (gnuplot/, missing in packages made without it)
+  Copyright 1986 - 1993, 1998, 2004 Thomas Williams, Colin Kelley.
+  Unmodified files of the official Windows build; the demos, the manual and the
+  files LOKI does not use are left out. Licence: gnuplot/Copyright. The licences
+  of the libraries it uses are in gnuplot/license/.
+  Source: https://sourceforge.net/projects/gnuplot/files/gnuplot/6.0.2/
+
+Libraries in programs/dll/ (from MSYS2, unmodified; licence texts in the folder
+of the same name here):
+
+@DLLS@

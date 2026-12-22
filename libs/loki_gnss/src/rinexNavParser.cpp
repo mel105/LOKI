@@ -1,4 +1,5 @@
 #include <loki/gnss/rinexNavParser.hpp>
+#include <loki/gnss/gzipReader.hpp>
 #include <loki/core/exceptions.hpp>
 
 #include <array>
@@ -12,8 +13,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-#include <zlib.h>
 
 using namespace loki;
 using namespace loki::gnss;
@@ -59,25 +58,7 @@ NavFile RinexNavParser::parse(const std::string& filePath) const {
 }
 
 NavFile RinexNavParser::parseGz(const std::string& filePath) const {
-    // zlib reads gzip-compressed and plain files alike; no external gzip needed.
-    gzFile gz = ::gzopen(filePath.c_str(), "rb");
-    if (!gz) {
-        throw FileNotFoundException(
-            "RinexNavParser: cannot open file: " + filePath);
-    }
-    std::string buffer;
-    std::vector<char> chunk(1U << 16);
-    int n = 0;
-    while ((n = ::gzread(gz, chunk.data(), static_cast<unsigned>(chunk.size()))) > 0)
-        buffer.append(chunk.data(), static_cast<std::size_t>(n));
-    ::gzclose(gz);
-    if (n < 0 || buffer.empty()) {
-        throw ParseException(
-            "RinexNavParser: cannot read: " + filePath);
-    }
-
-    std::erase(buffer, '\r');  // files written on Windows
-    std::istringstream iss(std::move(buffer));
+    std::istringstream iss(readGzipText(filePath));
     return parseStream(iss, filePath);
 }
 

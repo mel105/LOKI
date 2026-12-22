@@ -423,41 +423,6 @@ std::string RinexObsParser::makeTempPath(const std::string& suffix) {
     return (fs::temp_directory_path() / name).string();
 }
 
-// =============================================================================
-//  Decompression
-// =============================================================================
-
-std::string RinexObsParser::decompressGzip(const std::string& gzPath) const {
-    const std::string tmpPath = makeTempPath(".tmp");
-    const std::string cmd =
-        "gzip -d -c \"" + gzPath + "\" > \"" + tmpPath + "\"";
-    if (std::system(cmd.c_str()) != 0) { // NOLINT(cert-env33-c)
-        throw FileNotFoundException(
-            "RinexObsParser: gzip failed for: " + gzPath);
-    }
-    if (!fs::exists(tmpPath)) {
-        throw ParseException(
-            "RinexObsParser: gzip produced no output for: " + gzPath);
-    }
-    return tmpPath;
-}
-
-std::string RinexObsParser::convertHatanaka(const std::string& crxPath) const {
-    const std::string crx2rnx = resolveCrx2rnx();
-    const std::string rnxPath = makeTempPath(".rnx");
-    const std::string cmd =
-        "\"" + crx2rnx + "\" \"" + crxPath + "\" \"" + rnxPath + "\"";
-    if (std::system(cmd.c_str()) != 0) { // NOLINT(cert-env33-c)
-        throw ParseException(
-            "RinexObsParser: CRX2RNX failed (binary=" + crx2rnx + ")");
-    }
-    if (!fs::exists(rnxPath)) {
-        throw ParseException(
-            "RinexObsParser: CRX2RNX produced no output for: " + crxPath);
-    }
-    return rnxPath;
-}
-
 std::string RinexObsParser::resolveCrx2rnx() const {
     const std::string base = m_cfg.crx2rnxPath;
 #ifdef _WIN32

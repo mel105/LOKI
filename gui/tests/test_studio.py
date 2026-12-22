@@ -102,6 +102,30 @@ class SettingsTest(unittest.TestCase):
             self.assertTrue(any("gnuplot" in p for p in s.problems))
 
 
+    def test_package_paths_are_relative_to_loki_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "config"))
+            os.makedirs(os.path.join(tmp, "samples", "INPUT"))
+            with open(os.path.join(tmp, "samples", "INPUT", "a.txt"), "w") as f:
+                f.write("1")
+            path = os.path.join(tmp, "s.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"loki_root": tmp, "workspace": "~/LOKI_WS", "samples_dir": "samples",
+                           "build_dir": "programs", "extra_path": ["programs/dll"]}, f)
+            home = {"HOME": tmp, "USERPROFILE": tmp}
+            with mock.patch.dict(os.environ, home):
+                s = st.load(path, local="")
+                self.assertEqual(s.extra_path, [st.norm(os.path.join(tmp, "programs", "dll"))])
+                self.assertEqual(s.env()["LOKI_ROOT"], st.norm(tmp))
+                self.assertEqual(s.base_workspace, st.norm(os.path.join(tmp, "LOKI_WS")))
+                self.assertTrue(st.create_workspace(s))
+                copied = os.path.join(tmp, "LOKI_WS", "INPUT", "a.txt")
+                self.assertTrue(os.path.isfile(copied))
+                os.remove(copied)
+                self.assertFalse(st.create_workspace(s))    # never touches an existing one
+                self.assertFalse(os.path.exists(copied))
+
+
 class ResultsTest(unittest.TestCase):
     def test_inside(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -124,13 +124,17 @@ static void applyOverrides(const CliArgs& args, loki::GnssConfig& g)
 
 /// Returns the CRX2RNX binary to use, or an empty string when none is found.
 /// Tries the configured path, then <workspace>/tools/hatanaka/CRX2RNX, then
-/// tools/hatanaka/CRX2RNX in the LOKI source tree this binary was built from.
+/// tools/hatanaka/CRX2RNX in $LOKI_ROOT (set by LOKI Studio, needed when the
+/// programs run on another PC than they were built on) and in the LOKI source
+/// tree this binary was built from.
 static std::string findCrx2rnx(const std::string& configured,
                                const std::filesystem::path& workspace,
                                std::vector<std::string>& tried)
 {
     std::vector<std::filesystem::path> bases{
         configured, workspace / "tools" / "hatanaka" / "CRX2RNX"};
+    if (const char* root = std::getenv("LOKI_ROOT"); root != nullptr && *root != '\0')
+        bases.push_back(std::filesystem::path(root) / "tools" / "hatanaka" / "CRX2RNX");
 #ifdef LOKI_SOURCE_DIR
     bases.push_back(std::filesystem::path(LOKI_SOURCE_DIR) / "tools" / "hatanaka" / "CRX2RNX");
 #endif

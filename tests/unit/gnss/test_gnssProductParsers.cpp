@@ -3,6 +3,8 @@
 
 #include "loki/gnss/antexParser.hpp"
 #include "loki/gnss/clkParser.hpp"
+#include "loki/core/exceptions.hpp"
+#include "loki/gnss/gzipReader.hpp"
 #include "loki/gnss/obsBiasParser.hpp"
 
 #include <filesystem>
@@ -176,4 +178,27 @@ TEST_CASE("AntexParser stores the PCV grid and pcvMm interpolates it", "[gnss][a
     CHECK_THAT(loki::gnss::pcvMm(pcv, 45.0, 0.0),  WithinAbs(-2.0, 1e-12));
     CHECK_THAT(loki::gnss::pcvMm(pcv, 45.0, 90.0), WithinAbs(-4.0, 1e-12));
     CHECK_THAT(loki::gnss::pcvMm(pcv, 67.5, 180.0), WithinAbs(-8.0, 1e-12));
+}
+
+TEST_CASE("readGzipText reads plain and compressed files without gzip", "[gnss][gzip]")
+{
+    using loki::gnss::readGzipText;
+
+    CHECK(readGzipText(writeTemp("loki_test_plain.txt", "one\r\ntwo\n")) == "one\ntwo\n");
+
+    // gzip of "loki\n" (python: gzip.compress(b"loki\n", mtime=0)).
+    const std::string gz(
+        "\037\213\010\000\000\000\000\000\002\377\313\311\317\316\344\002\000\065\227\315\351\005\000\000\000", 25);
+    const auto path = std::filesystem::temp_directory_path() / "loki_test_text.gz";
+    {
+        std::ofstream f(path, std::ios::binary);
+        f.write(gz.data(), static_cast<std::streamsize>(gz.size()));
+    }
+    CHECK(readGzipText(path.string()) == "loki\n");
+    {
+        std::ofstream f(path, std::ios::binary);
+        f.write(gz.data(), 12);   // cut in the middle of the compressed data
+    }
+    CHECK_THROWS_AS(readGzipText(path.string()), loki::ParseException);
+    CHECK_THROWS_AS(readGzipText("no_such_file.gz"), loki::FileNotFoundException);
 }

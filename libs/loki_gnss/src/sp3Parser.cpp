@@ -1,4 +1,5 @@
 #include <loki/gnss/sp3Parser.hpp>
+#include <loki/gnss/gzipReader.hpp>
 #include <loki/core/exceptions.hpp>
 
 #include <cstdio>
@@ -23,29 +24,7 @@ Sp3File Sp3Parser::parse(const std::string& filePath) const
 
 Sp3File Sp3Parser::parseGz(const std::string& filePath) const
 {
-    const std::string cmd = "gzip -d -c \"" + filePath + "\"";
-#if defined(_WIN32)
-    FILE* pipe = _popen(cmd.c_str(), "r");
-#else
-    FILE* pipe = popen(cmd.c_str(), "r");
-#endif
-    if (!pipe)
-        throw FileNotFoundException(
-            "Sp3Parser: cannot open gzip pipe for '" + filePath + "'.");
-
-    std::string content;
-    content.reserve(1 << 22);   // 4 MB initial
-    char buf[8192];
-    while (fgets(buf, sizeof(buf), pipe))
-        content += buf;
-
-#if defined(_WIN32)
-    _pclose(pipe);
-#else
-    pclose(pipe);
-#endif
-
-    std::istringstream ss(content);
+    std::istringstream ss(readGzipText(filePath));
     return parseStream(ss, filePath);
 }
 
