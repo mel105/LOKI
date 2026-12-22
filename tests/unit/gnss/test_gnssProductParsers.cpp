@@ -3,6 +3,7 @@
 
 #include "loki/gnss/antexParser.hpp"
 #include "loki/gnss/clkParser.hpp"
+#include "loki/gnss/obsBiasParser.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,7 @@
 //     fixed-width slice that contains the year digits ("G20  202").
 //   - AntexParser must read the frequency label ("G01") from columns 4-6 and
 //     the VALID FROM / VALID UNTIL window of satellite antennas.
+//   - OsbFile::hasBias must tell a missing record apart from a zero bias.
 // =============================================================================
 
 using Catch::Matchers::WithinAbs;
@@ -110,4 +112,27 @@ TEST_CASE("AntexParser reads frequency labels, PCO and validity", "[gnss][antex]
     CHECK(rcv.freqs[0].obsCode == "G01");
     CHECK_THAT(rcv.freqs[0].pcoU, WithinAbs(71.43, 1.0e-9));
     CHECK(rcv.isValidAt(T_2024_075));
+}
+
+TEST_CASE("OsbFile distinguishes missing records from zero bias", "[gnss][osb]")
+{
+    const std::string content =
+        "%=BIA 1.00 COD 2024:075:00000 COD 2024:075:00000 2024:076:00000 R 00000004\n"
+        "+BIAS/SOLUTION\n"
+        " OSB  E101 E11           C1C       2024:075:00000 2024:076:00000 ns"
+        "                -13.0028      0.0000\n"
+        " OSB  E101 E11           C5Q       2024:075:00000 2024:076:00000 ns"
+        "                  0.0000      0.0000\n"
+        "-BIAS/SOLUTION\n"
+        "%=ENDBIA\n";
+    const std::string path = writeTemp("loki_test_osb.bia", content);
+
+    const loki::gnss::OsbFile osb = loki::gnss::ObsBiasParser{}.parse(path);
+    std::filesystem::remove(path);
+
+    CHECK(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C1C"));
+    CHECK(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C5Q"));
+    CHECK_FALSE(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C5X"));
+    CHECK_THAT(osb.getBiasNs(loki::gnss::GnssSystem::GALILEO, 11, "C1C"), WithinAbs(-13.0028, 1e-9));
+    CHECK_THAT(osb.getBiasNs(loki::gnss::GnssSystem::GALILEO, 11, "C5Q"), WithinAbs(0.0, 1e-12));
 }

@@ -144,8 +144,15 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
     }
 
     // Galileo ISB.
-    for (const auto* o : valid) {
-        if (needsIsb(o->system)) { ensureIsbGal(); break; }
+    // An ISB is only observable when both GPS and Galileo are present;
+    // in a Galileo-only solution the receiver clock absorbs it.
+    {
+        bool hasGps = false, hasGal = false;
+        for (const auto* o : valid) {
+            if (needsIsb(o->system)) hasGal = true;
+            else                     hasGps = true;
+        }
+        if (hasGps && hasGal) ensureIsbGal();
     }
 
     // Galileo ISB bootstrap: estimate ISB from median code prefit offset
