@@ -382,7 +382,9 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
     // the innovation covariance, so pre-fit tests cannot see single-row
     // outliers. The worst row whose |v|/sigma exceeds outlierK is given zero
     // weight (H row and y zeroed, unit variance) and the gain is recomputed.
-    const Eigen::VectorXd yPrefit = y;  // kept for the residual output
+    // Rejected rows are zeroed below; the residual output needs the full rows.
+    const Eigen::VectorXd yFull = y;
+    const Eigen::MatrixXd hFull = H;
     Eigen::MatrixXd K;
     for (int iter = 0; ; ++iter) {
         const Eigen::MatrixXd PHt = m_P * H.transpose();
@@ -411,24 +413,25 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         R(worst, worst) = 1.0;
     }
 
-    m_x += K * y;
+    const Eigen::VectorXd dx = K * y;
+    m_x += dx;
 
     josephUpdate(K, H, R);
 
-    // Post-fit residuals (y is pre-fit; recompute post-fit = y - H*dx).
-    // For diagnostics we store pre-fit residuals which are sufficient for
-    // detecting outliers and system biases.
+    // Post-fit residuals. Pre-fit ones contain the receiver clock change since
+    // the last epoch (tens of metres for a free-running clock).
     if (residualsOut) {
+        const Eigen::VectorXd post = yFull - hFull * dx;
         residualsOut->clear();
         residualsOut->reserve(valid.size());
         for (int i = 0; i < static_cast<int>(valid.size()); ++i) {
             PppSatResidual sr;
             sr.system    = valid[static_cast<std::size_t>(i)]->system;
             sr.prn       = valid[static_cast<std::size_t>(i)]->prn;
-            sr.codeResM  = yPrefit(i * rowsPerSat);
+            sr.codeResM  = post(i * rowsPerSat);
             sr.hasPhase  = withPhase;
             if (withPhase)
-                sr.phaseResM = yPrefit(i * rowsPerSat + 1);
+                sr.phaseResM = post(i * rowsPerSat + 1);
             residualsOut->push_back(sr);
         }
     }
@@ -443,10 +446,10 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         m_converged = withPhase
             && std::sqrt(m_P.topLeftCorner<3,3>().trace()) < m_cfg.convergedSigmaM;
     } else if (withPhase) {
-        const double dx  = m_x(0) - m_prevX;
-        const double dy  = m_x(1) - m_prevY;
-        const double dz  = m_x(2) - m_prevZ;
-        if (std::sqrt(dx*dx + dy*dy + dz*dz) < m_cfg.convergenceM)
+        const double sx  = m_x(0) - m_prevX;
+        const double sy  = m_x(1) - m_prevY;
+        const double sz  = m_x(2) - m_prevZ;
+        if (std::sqrt(sx*sx + sy*sy + sz*sz) < m_cfg.convergenceM)
             ++m_convergenceStreak;
         else
             m_convergenceStreak = 0;

@@ -26,7 +26,7 @@
             "data_dir":       "INPUT/GNSS/gnss_data",
             "station_id":     "",
             "products":       [],
-            "orbit_products": ["COD0MGXFIN", "IGS0OPSFIN"],
+            "orbit_products": ["COD0MGXFIN", "COD0OPSFIN", "IGS0OPSFIN"],
             "overwrite":      false
         },
 

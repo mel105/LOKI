@@ -50,7 +50,7 @@
         "help": "Products to download: obs, nav, sp3, clk, osb, antex, vmf3. Empty: obs, nav for parse/spp; plus sp3, clk, osb, antex for ppp."
     },
     "gnss.download.orbit_products": {
-        "help": "Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. COD0MGXFIN = CODE MGEX final (multi-GNSS), IGS0OPSFIN = IGS final (GPS only)."
+        "help": "Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. COD0MGXFIN = CODE MGEX final (multi-GNSS), COD0OPSFIN = CODE final (GPS, GLONASS, Galileo), IGS0OPSFIN = IGS final (GPS only)."
     },
     "gnss.download.overwrite": {
         "help": "Download again files that already exist."

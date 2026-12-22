@@ -506,6 +506,8 @@ conversion errors.
   check, CDDIS via `~/.netrc` / `%USERPROFILE%\_netrc`, Windows uses the native CA store.
 - Verified without login: BKG `igs.bkg.bund.de/root_ftp` (IGS/obs, EUREF/obs, IGS/BRDC,
   IGS/products/WWWW with IGS0OPSFIN = GPS only) and files.igs.org (igs20.atx).
+  SOPAC `garner.ucsd.edu/pub/products/WWWW` has COD0OPSFIN SP3/CLK with Galileo
+  and COD0OPSRAP OSB (fallback when COD0MGXFIN is not reachable).
   COD0MGXFIN for 2024 is NOT on BKG -- only CODE FTP or CDDIS. GOPE is in BKG IGS/obs.
 - CRX2RNX is not downloaded; main.cpp checks it before parsing and prints where to put it.
 
@@ -762,9 +764,9 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 - GNSS multipath has sidereal periodicity (~23h 56min, not 24h).
 - Draconitic period: 351.4 days (GPS orbital resonance with Sun).
 - VMF3 filenames use YYYYMMDD format (NOT DOY): VMF3_20240315.H00
-- CODE Bern directory structure:
-  SP3/CLK/BIAS: ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/
-  IONEX/DCB:    ftp.aiub.unibe.ch/CODE/YYYY/
+- CODE Bern: FTP ended in June 2026, use https://www.aiub.unibe.ch/download/ + path.
+  SP3/CLK/BIAS: CODE_MGEX/CODE/YYYY/
+  IONEX/DCB:    CODE/YYYY/
   P2C2 DCB does not exist -- only P1C1 and P1P2 are available.
 - GPS week = (unix_epoch - 315964800) / 604800
 - EGNOS v3 (DFMC): L1+L5, GPS+Galileo, ~0.5-1m, LPV-200 capable.
@@ -1028,6 +1030,9 @@ DO NOT revert to linear search.
   GPS only 5 cm; 21 min 1 Hz windows GPS+GAL 10 cm, GPS only 18 cm.
 - `obs_file` may be a list or a wildcard; the day comes from the epochs
   (`sessionMerge.hpp`), products of all days are joined.
+- `satResiduals` are post-fit. Pre-fit values contain the clock change since the
+  last epoch (0.38 us/s = 57 m at 2 Hz). A clock drift state is not needed: a
+  10^4 larger clock noise moved the GOPE 1 Hz errors by less than 1 mm.
 - Missing: Doppler, IMU / odometer coupling, ambiguity fixing.
 
 ### OSB correction -- verified correct

@@ -1636,7 +1636,7 @@ struct GnssDownloadConfig {
     std::string dataDir   {};  ///< Absolute data directory (default <workspace>/INPUT/GNSS/gnss_data).
     std::string stationId {};  ///< 9-char RINEX 3 station ID (e.g. GOPE00CZE). Empty = auto-detect.
     std::vector<std::string> products {};  ///< Products to download. Empty = chosen by task.
-    std::vector<std::string> orbitProducts {"COD0MGXFIN", "IGS0OPSFIN"}; ///< SP3+CLK sources in priority order.
+    std::vector<std::string> orbitProducts {"COD0MGXFIN", "COD0OPSFIN", "IGS0OPSFIN"}; ///< SP3+CLK sources in priority order.
     bool        overwrite {false};  ///< Re-download files that already exist.
     int         stallTimeoutS {60}; ///< Abort a transfer when no data arrives for this many seconds.
 };

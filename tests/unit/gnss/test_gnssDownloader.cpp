@@ -99,12 +99,37 @@ TEST_CASE("GnssProductCatalog: file names, directories and URLs", "[gnss][downlo
     CHECK(osb.destDir == data / "bias");
     CHECK(osb.candidates.front().fileName == "COD0MGXFIN_20240750000_01D_01D_OSB.BIA.gz");
 
+    CHECK(osb.candidates.front().url
+          == "https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/2024/"
+             "COD0MGXFIN_20240750000_01D_01D_OSB.BIA.gz");
+    CHECK(osb.candidates.back().fileName == "COD0OPSRAP_20240750000_01D_01D_OSB.BIA.gz");
+
+    // CODE final (GPS, GLONASS, Galileo) from SOPAC, no login.
+    const GnssProductCatalog code("/data", "GOPE", "GOPE00CZE", ProductDate::fromYearDoy(2024, 75),
+                                  {"COD0OPSFIN"});
+    CHECK(code.requests(GnssProduct::SP3).front().candidates.front().url
+          == "https://garner.ucsd.edu/pub/products/2305/"
+             "COD0OPSFIN_20240750000_01D_05M_ORB.SP3.gz");
+    CHECK(code.requests(GnssProduct::CLK).front().candidates.front().url
+          == "https://garner.ucsd.edu/pub/products/2305/"
+             "COD0OPSFIN_20240750000_01D_30S_CLK.CLK.gz");
+
     const auto vmf = cat.requests(GnssProduct::VMF3);
     REQUIRE(vmf.size() == 4);
     CHECK(vmf.front().candidates.front().fileName == "VMF3_20240315.H00");
     CHECK(vmf.front().destDir == data / "vmf3" / "2024");
 
     CHECK(cat.requests(GnssProduct::ANTEX).front().candidates.front().fileName == "igs20.atx");
+}
+
+TEST_CASE("GnssDownloader: transfer errors name the status and the server", "[gnss][download]")
+{
+    CHECK(urlHost("https://urs.earthdata.nasa.gov/oauth?x=1") == "urs.earthdata.nasa.gov");
+    CHECK(urlHost("https://user:pw@example.org/a") == "example.org");
+    CHECK(urlHost("nonsense").empty());
+    CHECK(httpErrorText(401, "h").find("HTTP 401 from h: login rejected") == 0);
+    CHECK(httpErrorText(404, "h").find("HTTP 404 from h: file not found") == 0);
+    CHECK(httpErrorText(500, "h") == "HTTP 500 from h");
 }
 
 TEST_CASE("GnssProductCatalog: station ID handling", "[gnss][download]")
