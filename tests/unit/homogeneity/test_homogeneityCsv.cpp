@@ -2,7 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <loki/homogeneity/homogeneityAnalyzer.hpp>
-#include <loki/core/config.hpp>
+#include <loki/homogeneity/homogeneityConfig.hpp>
 
 #include <loki_test/synthetic.hpp>
 
@@ -22,10 +22,10 @@ constexpr std::size_t N         = 400;
 constexpr std::size_t GAP_START = 100;
 constexpr std::size_t GAP_LEN   = 5;
 
-AppConfig csvConfig()
+HomogeneityAppConfig csvConfig()
 {
     const auto root = std::filesystem::temp_directory_path() / "loki_test_homogeneity_csv";
-    AppConfig cfg;
+    HomogeneityAppConfig cfg;
     cfg.workspace    = root;
     cfg.protocolsDir = root / "PROTOCOLS";
     cfg.csvDir       = root / "CSV";
@@ -40,9 +40,11 @@ AppConfig csvConfig()
     // No plots: gnuplot may be missing on the test machine (SIGPIPE).
     auto& p = cfg.plots;
     p.timeSeries = p.comparison = p.histogram = p.acf = p.qqPlot = p.boxplot = false;
-    p.originalSeries = p.adjustedSeries = p.homogComparison = p.deseasonalized = false;
-    p.seasonalOverlay = p.residualsWithBounds = p.outlierOverlay = false;
-    p.changePoints = p.shiftMagnitudes = p.correctionCurve = false;
+    auto& op = cfg.outlierPlots;
+    op.originalSeries = op.adjustedSeries = op.homogComparison = op.deseasonalized = false;
+    op.seasonalOverlay = op.residualsWithBounds = op.outlierOverlay = false;
+    auto& hp = cfg.homogeneityPlots;
+    hp.changePoints = hp.shiftMagnitudes = hp.correctionCurve = false;
     return cfg;
 }
 
@@ -60,7 +62,7 @@ TEST_CASE("Homogeneity CSV keeps columns aligned when gap filling inserts epochs
         }
     }
 
-    const AppConfig cfg = csvConfig();
+    const HomogeneityAppConfig cfg = csvConfig();
     homogeneity::HomogeneityAnalyzer(cfg).run(ts, "GAP");
 
     std::ifstream in(cfg.csvDir / "homogeneity_GAP_value.csv");
