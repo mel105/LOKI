@@ -21,7 +21,7 @@ using namespace loki::ssa;
 //  Construction
 // ----------------------------------------------------------------------------
 
-SsaAnalyzer::SsaAnalyzer(const AppConfig& cfg)
+SsaAnalyzer::SsaAnalyzer(const SsaAppConfig& cfg)
     : m_cfg{cfg}
 {}
 

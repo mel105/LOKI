@@ -55,7 +55,7 @@ static loki::geodesy::GeodPoint toGeod(double x, double y, double z)
 //  Constructor
 // =============================================================================
 
-GnssProtocol::GnssProtocol(const AppConfig& cfg)
+GnssProtocol::GnssProtocol(const GnssAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

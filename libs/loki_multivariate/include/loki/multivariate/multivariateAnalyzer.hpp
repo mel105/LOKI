@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 #include <filesystem>
 #include <string>
@@ -31,9 +31,9 @@ public:
 
     /**
      * @brief Constructs the analyzer with the given application configuration.
-     * @param cfg Full AppConfig. Uses cfg.multivariate for all parameters.
+     * @param cfg Full MultivariateAppConfig. Uses cfg.multivariate for all parameters.
      */
-    explicit MultivariateAnalyzer(const AppConfig& cfg);
+    explicit MultivariateAnalyzer(const MultivariateAppConfig& cfg);
 
     /**
      * @brief Runs all enabled methods on the assembled multivariate series.
@@ -48,7 +48,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const MultivariateAppConfig& m_cfg;
 
     // -------------------------------------------------------------------------
     //  Private helpers

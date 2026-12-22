@@ -27,7 +27,7 @@ namespace loki::spectral {
 //  Construction
 // -----------------------------------------------------------------------------
 
-SpectralAnalyzer::SpectralAnalyzer(const loki::AppConfig& cfg)
+SpectralAnalyzer::SpectralAnalyzer(const loki::SpectralAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -159,7 +159,7 @@ void SpectralAnalyzer::run(const loki::TimeSeries& ts, const std::string& datase
     plotter.plot(result, ts, datasetName);
 
     // ---- 7b. Spectrogram (optional) -----------------------------------------
-    if (m_cfg.plots.spectralSpectrogram && m_cfg.spectral.spectrogram.enabled) {
+    if (m_cfg.spectralPlots.spectralSpectrogram && m_cfg.spectral.spectrogram.enabled) {
         try {
             SpectrogramParams sgParams;
             sgParams.windowLength   = m_cfg.spectral.spectrogram.windowLength;

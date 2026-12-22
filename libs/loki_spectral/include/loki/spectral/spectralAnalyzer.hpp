@@ -2,7 +2,7 @@
 
 #include "loki/spectral/spectralResult.hpp"
 
-#include "loki/core/config.hpp"
+#include "loki/spectral/spectralConfig.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 
 #include <string>
@@ -36,9 +36,9 @@ public:
 
     /**
      * @brief Constructs the analyzer bound to the given application config.
-     * @param cfg Full AppConfig (SpectralConfig, PlotConfig, paths used).
+     * @param cfg Full SpectralAppConfig (SpectralConfig, PlotConfig, paths used).
      */
-    explicit SpectralAnalyzer(const loki::AppConfig& cfg);
+    explicit SpectralAnalyzer(const loki::SpectralAppConfig& cfg);
 
     /**
      * @brief Runs the full spectral analysis pipeline for one TimeSeries.
@@ -53,7 +53,7 @@ public:
 
 private:
 
-    loki::AppConfig m_cfg;
+    loki::SpectralAppConfig m_cfg;
 
     /**
      * @brief Determines whether the series is uniformly sampled.

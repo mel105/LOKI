@@ -8,7 +8,8 @@
 #include <loki/math/rbf.hpp>
 #include <loki/math/spatialTypes.hpp>
 #include <loki/math/spatialVariogram.hpp>
-#include <loki/core/config.hpp>
+#include <loki/core/exceptions.hpp>
+#include <loki/math/krigingConfig.hpp>
 
 #include <loki_test/synthetic.hpp>
 

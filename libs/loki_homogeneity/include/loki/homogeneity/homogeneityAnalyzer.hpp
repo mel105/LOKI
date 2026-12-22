@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/homogeneity/homogeneityConfig.hpp>
 #include <loki/homogeneity/homogenizer.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -11,8 +11,8 @@ namespace loki::homogeneity {
 /**
  * @brief Orchestrates the full homogeneity analysis pipeline for one time series.
  *
- * Pipeline (mirrors Homogenizer::process internals, driven from AppConfig):
- *   1. Build HomogenizerConfig from AppConfig.
+ * Pipeline (mirrors Homogenizer::process internals, driven from HomogeneityAppConfig):
+ *   1. Build HomogenizerConfig from HomogeneityAppConfig.
  *   2. Run Homogenizer::process (gap fill, outlier removal, deseasonalization,
  *      change point detection, series adjustment).
  *   3. Write text protocol to OUTPUT/PROTOCOLS/.
@@ -32,9 +32,9 @@ public:
 
     /**
      * @brief Constructs the analyzer with the full application configuration.
-     * @param cfg Full AppConfig (homogeneity, plots, paths).
+     * @param cfg Full HomogeneityAppConfig (homogeneity, plots, paths).
      */
-    explicit HomogeneityAnalyzer(const AppConfig& cfg);
+    explicit HomogeneityAnalyzer(const HomogeneityAppConfig& cfg);
 
     /**
      * @brief Runs the full homogeneity pipeline on one time series.
@@ -49,10 +49,10 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const HomogeneityAppConfig& m_cfg;
 
     /**
-     * @brief Builds a HomogenizerConfig from the AppConfig homogeneity section.
+     * @brief Builds a HomogenizerConfig from the HomogeneityAppConfig homogeneity section.
      */
     HomogenizerConfig _buildHomogenizerConfig() const;
 

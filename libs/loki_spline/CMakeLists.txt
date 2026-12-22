@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_spline STATIC
+    src/splineConfigLoader.cpp
     src/splineAnalyzer.cpp
     src/plotSpline.cpp
 )

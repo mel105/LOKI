@@ -1,5 +1,5 @@
-#include <loki/core/config.hpp>
-#include <loki/core/configLoader.hpp>
+#include <loki/spatial/spatialConfig.hpp>
+#include <loki/spatial/spatialConfigLoader.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/core/version.hpp>
@@ -69,9 +69,9 @@ int main(int argc, char* argv[])
     if (args.showHelp)    { printHelp();    return EXIT_SUCCESS; }
     if (args.showVersion) { printVersion(); return EXIT_SUCCESS; }
 
-    loki::AppConfig cfg;
+    loki::SpatialAppConfig cfg;
     try {
-        cfg = loki::ConfigLoader::load(args.configPath);
+        cfg = loki::SpatialConfigLoader::load(args.configPath);
     } catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";
         return EXIT_FAILURE;
@@ -96,7 +96,7 @@ int main(int argc, char* argv[])
     // Load spatial scatter data.
     loki::io::SpatialLoadResult loadResult;
     try {
-        loki::io::SpatialLoader loader(cfg);
+        loki::io::SpatialLoader loader(cfg, cfg.spatial.input);
         loadResult = loader.load();
     } catch (const loki::LOKIException& ex) {
         LOKI_ERROR(std::string("Data loading failed: ") + ex.what());

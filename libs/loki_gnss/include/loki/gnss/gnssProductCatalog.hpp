@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 #include <filesystem>
 #include <string>

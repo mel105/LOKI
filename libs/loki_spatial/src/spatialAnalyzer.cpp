@@ -23,7 +23,7 @@ namespace loki::spatial {
 //  Construction
 // =============================================================================
 
-SpatialAnalyzer::SpatialAnalyzer(const AppConfig& cfg)
+SpatialAnalyzer::SpatialAnalyzer(const SpatialAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

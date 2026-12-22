@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/regression/regressionConfig.hpp>
 #include <loki/regression/regressionResult.hpp>
 #include <loki/regression/regressionDiagnostics.hpp>
 #include <loki/regression/regressor.hpp>
@@ -15,7 +15,7 @@ namespace loki::regression {
 /**
  * @brief Produces diagnostic plots for the loki_regression pipeline.
  *
- * All plots are written to AppConfig::imgDir. Output filenames follow the
+ * All plots are written to RegressionAppConfig::imgDir. Output filenames follow the
  * project naming convention:
  *   regression_[dataset]_[parameter]_[plottype].[format]
  *
@@ -34,9 +34,9 @@ class PlotRegression {
 public:
     /**
      * @brief Constructs a PlotRegression bound to the given application configuration.
-     * @param cfg Application configuration. AppConfig::imgDir must be set.
+     * @param cfg Application configuration. RegressionAppConfig::imgDir must be set.
      */
-    explicit PlotRegression(const AppConfig& cfg);
+    explicit PlotRegression(const RegressionAppConfig& cfg);
 
     /**
      * @brief Renders all enabled plots for one series.
@@ -103,7 +103,7 @@ public:
                         const std::vector<PredictionPoint>& prediction) const;
 
 private:
-    AppConfig m_cfg;
+    RegressionAppConfig m_cfg;
 
     [[nodiscard]] std::string           _baseName(const TimeSeries& series) const;
     [[nodiscard]] std::filesystem::path _outPath(const std::string& base,

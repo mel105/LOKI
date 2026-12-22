@@ -1,8 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include <loki/core/config.hpp>
-#include <loki/core/configLoader.hpp>
+#include <loki/gnss/gnssConfig.hpp>
+#include <loki/gnss/gnssConfigLoader.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/pppFilter.hpp>
@@ -458,7 +458,7 @@ TEST_CASE("ConfigLoader: obs_file accepts a wildcard and a list", "[gnss][sessio
     const auto load = [&dir](const std::string& obsFile) {
         dir.touch("cfg.json", R"({"workspace": ")" + dir.path.generic_string()
                   + R"(", "gnss": {"task": "kinematic_ppp", "obs_file": )" + obsFile + "}}");
-        return loki::ConfigLoader::load(dir.path / "cfg.json").gnss;
+        return loki::GnssConfigLoader::load(dir.path / "cfg.json").gnss;
     };
     const auto wild = load(R"("rinex/RUN_C_*_obs.rin")");
     REQUIRE(wild.obsFiles.size() == 2);

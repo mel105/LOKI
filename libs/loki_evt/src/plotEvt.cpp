@@ -31,7 +31,7 @@ std::string PlotEvt::_outPath(const std::string& filename) const
 //  Constructor
 // =============================================================================
 
-PlotEvt::PlotEvt(const AppConfig& cfg)
+PlotEvt::PlotEvt(const EvtAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -44,27 +44,28 @@ void PlotEvt::plot(const EvtResult& result,
                     const std::string& component) const
 {
     const PlotConfig& pc = m_cfg.plots;
+    const auto& ep = m_cfg.evtPlots;
     const std::string fmt = pc.outputFormat.empty() ? "png" : pc.outputFormat;
 
     // Base filename prefix: evt_<dataset>_<component>
     const std::string base = datasetName + "_" + component;
 
-    if (pc.evtMeanExcess   && result.method == "pot"
+    if (ep.evtMeanExcess   && result.method == "pot"
         && !result.thresholdCandidates.empty())
         _plotMeanExcess(result, base);
 
-    if (pc.evtStability    && result.method == "pot"
+    if (ep.evtStability    && result.method == "pot"
         && !result.thresholdCandidates.empty())
         _plotStability(result, base);
 
-    if (pc.evtReturnLevels && !result.returnLevels.empty())
+    if (ep.evtReturnLevels && !result.returnLevels.empty())
         _plotReturnLevels(result, base);
 
-    if (pc.evtExceedances  && result.method == "pot"
+    if (ep.evtExceedances  && result.method == "pot"
         && !result.exceedances.empty())
         _plotExceedances(result, base);
 
-    if (pc.evtGpdFit       && result.method == "pot"
+    if (ep.evtGpdFit       && result.method == "pot"
         && !result.exceedances.empty())
         _plotGpdFit(result, base);
 }

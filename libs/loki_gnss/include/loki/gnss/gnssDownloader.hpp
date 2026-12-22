@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/gnss/gnssProductCatalog.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 #include <filesystem>
 #include <string>

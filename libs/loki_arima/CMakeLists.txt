@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_arima STATIC
+    src/arimaConfigLoader.cpp
     src/arimaFitter.cpp
     src/arimaOrderSelector.cpp
     src/arimaForecaster.cpp

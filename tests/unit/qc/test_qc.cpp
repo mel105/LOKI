@@ -4,7 +4,7 @@
 #include <loki/qc/qcAnalyzer.hpp>
 #include <loki/qc/qcFlags.hpp>
 #include <loki/qc/qcResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/qc/qcConfig.hpp>
 
 #include <loki_test/synthetic.hpp>
 
@@ -43,18 +43,18 @@ TimeSeries makeQcSeries()
     return ts;
 }
 
-AppConfig qcConfig(const std::string& tag)
+QcAppConfig qcConfig(const std::string& tag)
 {
     // One directory per test case: CTest runs test cases in parallel.
     const auto root = std::filesystem::temp_directory_path() / ("loki_test_qc_" + tag);
-    AppConfig cfg;
+    QcAppConfig cfg;
     // Outliers are searched in residuals from a centred MA; the first and
     // last maWindowSize/2 epochs are not checked, so keep the window short.
     cfg.qc.maWindowSize = 25;
     // No plots: gnuplot may be missing on the test machine (SIGPIPE).
-    cfg.plots.qcCoverage  = false;
-    cfg.plots.qcHistogram = false;
-    cfg.plots.qcAcf       = false;
+    cfg.qcPlots.qcCoverage  = false;
+    cfg.qcPlots.qcHistogram = false;
+    cfg.qcPlots.qcAcf       = false;
     cfg.workspace    = root;
     cfg.protocolsDir = root / "PROTOCOLS";
     cfg.csvDir       = root / "CSV";

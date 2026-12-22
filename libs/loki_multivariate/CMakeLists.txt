@@ -4,6 +4,7 @@ add_library(loki_multivariate STATIC)
 
 target_sources(loki_multivariate
     PRIVATE
+        src/multivariateConfigLoader.cpp
         src/multivariateSeries.cpp
         src/multivariateAssembler.cpp
         src/multivariateAnalyzer.cpp

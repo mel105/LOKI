@@ -2,7 +2,7 @@
 
 #include <loki/regression/regressor.hpp>
 #include <loki/regression/regressionResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/regression/regressionConfig.hpp>
 
 #include <Eigen/Dense>
 

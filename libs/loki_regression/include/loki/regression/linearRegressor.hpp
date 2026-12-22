@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/regression/regressor.hpp>
-#include <loki/core/config.hpp>
+#include <loki/regression/regressionConfig.hpp>
 
 #include <vector>
 

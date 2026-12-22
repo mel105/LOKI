@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/spline/splineConfig.hpp>
 #include <loki/spline/splineResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -33,7 +33,7 @@ public:
      * @brief Construct the plotter.
      * @param cfg  Application configuration (paths, plot flags, format).
      */
-    explicit PlotSpline(const AppConfig& cfg);
+    explicit PlotSpline(const SplineAppConfig& cfg);
 
     /**
      * @brief Generate all enabled plots for one SplineResult.
@@ -48,7 +48,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const SplineAppConfig& m_cfg;
 
     // -- Individual plot generators -------------------------------------------
 

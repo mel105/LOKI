@@ -92,7 +92,7 @@ void PlotOutlier::_writeVectorDat(const std::vector<double>&   times,
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotOutlier::PlotOutlier(const AppConfig& cfg, const std::string& programName)
+PlotOutlier::PlotOutlier(const OutlierAppConfig& cfg, const std::string& programName)
     : m_cfg{cfg}
     , m_programName{programName}
 {
@@ -366,18 +366,19 @@ void PlotOutlier::plotAll(const TimeSeries&          original,
                            const std::vector<double>& seasonal) const
 {
     const auto& p = m_cfg.plots;
+    const auto& op = m_cfg.outlierPlots;
 
-    if (p.originalSeries)  plotOriginalWithOutliers(original, detection);
-    if (p.adjustedSeries)  plotCleaned(cleaned);
-    if (p.homogComparison) plotComparison(original, cleaned);
+    if (op.originalSeries)  plotOriginalWithOutliers(original, detection);
+    if (op.adjustedSeries)  plotCleaned(cleaned);
+    if (op.homogComparison) plotComparison(original, cleaned);
 
-    if (p.deseasonalized && hasComponent)
+    if (op.deseasonalized && hasComponent)
         plotResiduals(original, residuals, detection);
 
-    if (p.seasonalOverlay && hasComponent && !seasonal.empty())
+    if (op.seasonalOverlay && hasComponent && !seasonal.empty())
         plotSeasonalOverlay(original, seasonal);
 
-    if (p.residualsWithBounds) {
+    if (op.residualsWithBounds) {
         const OutlierResult empty{};
         if (hasComponent) {
             plotResidualsWithBounds(original, residuals, empty, detection);

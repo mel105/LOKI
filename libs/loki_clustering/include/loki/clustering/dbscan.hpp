@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/clustering/clusteringConfig.hpp>
 
 #include <Eigen/Dense>
 

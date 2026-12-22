@@ -5,7 +5,7 @@
 #include "loki/kalman/kalmanResult.hpp"
 #include "loki/kalman/rtsSmoother.hpp"
 
-#include "loki/core/config.hpp"
+#include "loki/kalman/kalmanConfig.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 
 #include <Eigen/Dense>
@@ -33,7 +33,7 @@ namespace loki::kalman {
  *  9. PlotKalman::plotAll().
  * 10. Protocol file written to protocolsDir.
  *
- * The analyzer does not own any persistent state beyond the AppConfig.
+ * The analyzer does not own any persistent state beyond the KalmanAppConfig.
  * It is safe to call run() multiple times with different series.
  */
 class KalmanAnalyzer {
@@ -43,7 +43,7 @@ public:
      * @brief Constructs the analyzer with the given application configuration.
      * @param cfg Full application configuration (kalman section, paths, plot flags).
      */
-    explicit KalmanAnalyzer(const AppConfig& cfg);
+    explicit KalmanAnalyzer(const KalmanAppConfig& cfg);
 
     /**
      * @brief Runs the complete pipeline for one time series.
@@ -58,7 +58,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    KalmanAppConfig m_cfg;
 
     // ---- pipeline steps -----------------------------------------------------
 

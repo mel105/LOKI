@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/math/krigingConfig.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/math/krigingBase.hpp>
 #include <loki/math/ordinaryKriging.hpp>

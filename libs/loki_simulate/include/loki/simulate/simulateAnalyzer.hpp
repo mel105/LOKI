@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/simulate/simulationResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/simulate/simulateConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <string>
@@ -35,9 +35,9 @@ public:
 
     /**
      * @brief Constructs the analyzer with the full application configuration.
-     * @param cfg AppConfig (simulate section, paths, plot flags).
+     * @param cfg SimulateAppConfig (simulate section, paths, plot flags).
      */
-    explicit SimulateAnalyzer(const AppConfig& cfg);
+    explicit SimulateAnalyzer(const SimulateAppConfig& cfg);
 
     /**
      * @brief Runs the synthetic generation pipeline (no input series).
@@ -61,7 +61,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SimulateAppConfig m_cfg;
 
     // ---- synthetic sub-pipelines --------------------------------------------
 

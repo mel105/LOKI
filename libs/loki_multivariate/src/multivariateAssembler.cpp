@@ -29,7 +29,7 @@ bool isBad(double v) noexcept
 //  Construction
 // -----------------------------------------------------------------------------
 
-MultivariateAssembler::MultivariateAssembler(const AppConfig& cfg)
+MultivariateAssembler::MultivariateAssembler(const MultivariateAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

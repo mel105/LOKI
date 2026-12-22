@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/clustering/clusteringConfig.hpp>
 #include <loki/clustering/clusteringResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -22,7 +22,7 @@ namespace loki::clustering {
 class PlotClustering {
 public:
 
-    explicit PlotClustering(const AppConfig& cfg);
+    explicit PlotClustering(const ClusteringAppConfig& cfg);
 
     /**
      * @brief Time axis with coloured segments per cluster label.
@@ -55,7 +55,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    ClusteringAppConfig m_cfg;
 
     [[nodiscard]] std::string             _stem(const ClusteringResult& result,
                                                 const std::string& plotType) const;

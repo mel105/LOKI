@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 #include "loki/io/gnuplot.hpp"
 
 #include <filesystem>
@@ -27,7 +27,7 @@ namespace loki::multivariate {
 class PlotMultivariate {
 public:
 
-    explicit PlotMultivariate(const AppConfig& cfg);
+    explicit PlotMultivariate(const MultivariateAppConfig& cfg);
 
     /**
      * @brief Runs all enabled plots.
@@ -41,7 +41,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const MultivariateAppConfig& m_cfg;
 
     // -------------------------------------------------------------------------
     //  Individual plot methods

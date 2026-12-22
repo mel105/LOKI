@@ -167,7 +167,7 @@ std::vector<SegStats> buildSegmentStats(const TimeSeries&              ts,
 //  Construction
 // ---------------------------------------------------------------------------
 
-HomogeneityAnalyzer::HomogeneityAnalyzer(const AppConfig& cfg)
+HomogeneityAnalyzer::HomogeneityAnalyzer(const HomogeneityAppConfig& cfg)
     : m_cfg{cfg}
 {}
 
