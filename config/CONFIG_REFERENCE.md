@@ -7783,7 +7783,7 @@ via the `CorrectionModel` interface.
 | `troposphere` | `"saastamoinen"` | Troposphere model. See Section 24.6.2. |
 | `sagnac` | `true` | Sagnac (Earth-rotation) effect. See Section 24.6.3. **Critical for SPP accuracy.** |
 | `solid_tides` | `false` | Solid Earth tides (IERS 2010 step-1). See Section 24.6.4. |
-| `ocean_loading` | `false` | Ocean loading. Requires BLQ file. PPP only. |
+| `ocean_loading` | `false` | Ocean loading. Not implemented yet, the setting has no effect. |
 | `phase_windup` | `false` | Carrier-phase windup. PPP only (carrier phase observations). |
 | `pco_pcv` | `false` | Antenna phase centre corrections. Requires ANTEX file. PPP only. |
 
@@ -7874,7 +7874,7 @@ currently has no effect (PPP solver not yet implemented).
 | `clk_file` | RINEX CLK precise satellite clock file. 30s or 5s sampling. Empty: looked up in `download.data_dir`, from the same product as `sp3_file`. |
 | `antex_file` | IGS ANTEX file for satellite and receiver antenna phase centre offsets (PCO/PCV). Required. |
 | `vmf3_file` | VMF3 grid file for troposphere mapping (replaces Saastamoinen for PPP). Recommended. |
-| `ocean_loading_blq` | BLQ file with ocean loading coefficients. Generate at holt.oso.chalmers.se/loading/. Optional. |
+| `ocean_loading_blq` | BLQ file with ocean loading coefficients. Generate at holt.oso.chalmers.se/loading/. Not used yet. |
 | `if_combination` | Use ionosphere-free linear combination (L1+L2 / P1+P2). Eliminates first-order ionosphere to ~0.1 mm. Recommended. |
 | `ambiguity_resolution` | Enable PPP-AR using OSB/FCB products. Requires `osb_file`. Planned. |
 
