@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,11 +27,14 @@ from pathlib import Path
 START_TIMEOUT_S = 60
 RUN_TIMEOUT_S = 600
 PORT = 8791
+MIN_PLOT_BYTES = 2000     # a plot without axes and text is smaller
 
 
 class Studio:
-    def __init__(self, base: str):
+    def __init__(self, base: str, plots: Path):
         self.base = base
+        self.plots = plots        # receives the plots of all runs
+        self.images = Path()      # OUTPUT/IMG of the workspace
 
     def call(self, path: str, body=None):
         data = None if body is None else json.dumps(body).encode()
@@ -49,17 +53,23 @@ class Studio:
                 time.sleep(0.5)
 
     def run(self, module: str, config: dict, download: bool = False) -> dict:
+        # Studio lists files up to 2 s older than the run: the plots of the previous
+        # program would count for this one.
+        for old in self.images.glob("*"):
+            old.unlink()
         snap = self.call("/api/run", {"module": module, "config": config, "download": download})
         end = time.time() + RUN_TIMEOUT_S
         while snap["status"] in ("starting", "running") and time.time() < end:
             time.sleep(0.3)
             snap = self.call(f"/api/run?id={snap['id']}&from=0")
+        for image in self.images.glob("*.png"):
+            shutil.copy2(image, self.plots)
         return snap
 
 
 def check(name: str, snap: dict, plots: bool = True) -> bool:
     images = snap.get("outputs", {}).get("images", [])
-    empty = [i["name"] for i in images if i["size"] == 0]
+    empty = [i["name"] for i in images if i["size"] < MIN_PLOT_BYTES]
     ok = snap["status"] == "done" and not empty and (bool(images) or not plots)
     print(f"{'ok    ' if ok else 'FAILED'} {name:14s} {snap['status']:8s} {snap['elapsed']:6.1f} s "
           f"{len(images):3d} plots", flush=True)
@@ -72,6 +82,7 @@ def check(name: str, snap: dict, plots: bool = True) -> bool:
 def run_all(studio: Studio, gnss: bool) -> bool:
     state = studio.wait_start()
     print("settings:", json.dumps(state["settings"], indent=2))
+    studio.images = Path(state["settings"]["workspace"]) / "OUTPUT" / "IMG"
     ok = not state["settings"]["problems"]
     for group in state["groups"]:
         for m in group["modules"]:
@@ -95,8 +106,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("zip", type=Path)
     ap.add_argument("--gnss", action="store_true")
+    ap.add_argument("--plots", type=Path, help="keep the plots in this folder")
     args = ap.parse_args()
 
+    if args.plots:
+        args.plots.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="loki package ", ignore_cleanup_errors=True) as tmp:
         with zipfile.ZipFile(args.zip) as z:
             z.extractall(tmp)
@@ -104,6 +118,8 @@ def main() -> int:
         profile = Path(tmp) / "Test User"
         temp = profile / "Temp"
         temp.mkdir(parents=True)
+        plots = args.plots or Path(tmp) / "plots"
+        plots.mkdir(exist_ok=True)
         (app / "loki_studio.local.json").write_text(
             json.dumps({"server": {"port": PORT, "open_browser": False}}), encoding="utf-8")
         windows = os.environ["SystemRoot"]
@@ -113,7 +129,7 @@ def main() -> int:
                "LOCALAPPDATA": str(profile), "APPDATA": str(profile),
                "TEMP": str(temp), "TMP": str(temp)}
         proc = subprocess.Popen([str(app / "LOKI Studio.exe")], cwd=tmp, env=env)
-        studio = Studio(f"http://127.0.0.1:{PORT}")
+        studio = Studio(f"http://127.0.0.1:{PORT}", plots)
         try:
             ok = run_all(studio, args.gnss)
             studio.call("/api/quit", {})
