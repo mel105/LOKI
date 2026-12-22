@@ -11,6 +11,7 @@ target_include_directories(loki_clustering_app
 )
 
 target_link_libraries(loki_clustering_app
+    PRIVATE loki::app
     PRIVATE
         loki_core
         loki_clustering

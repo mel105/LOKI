@@ -11,6 +11,7 @@ target_include_directories(loki_kalman_app
 )
 
 target_link_libraries(loki_kalman_app
+    PRIVATE loki::app
     PRIVATE
         loki_core
         loki_kalman

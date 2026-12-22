@@ -13,6 +13,7 @@ set_target_properties(loki_filter_app PROPERTIES
 )
 
 target_link_libraries(loki_filter_app
+    PRIVATE loki::app
     PRIVATE loki::core
     PRIVATE loki::filter
     PRIVATE loki_compiler_options

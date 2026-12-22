@@ -265,6 +265,18 @@ loki_seismology       (depends on loki_core + loki_gnss +
                         loki_spectral + loki_kalman)               <- PLANNED
 ```
 
+### loki_app -- shared program layer
+`libs/loki_app` (`loki::app`, depends on loki_core only) holds the code every
+program in `apps/` shares: `AppSpec` (name, description, default config, extra help),
+`parseArgs`, `printHelp`, `printVersion`, `run(argc, argv, SPEC, XxxConfigLoader::load, body)`
+(config, logger, OUTPUT dirs, exceptions -> exit code), `loadTimeSeries`,
+`logDescriptiveStats`, `datasetName`, `forEachSeries`.
+- A new program: fill `AppSpec`, call `loki::app::run`, put only its own work in the body.
+- Binary names, arguments and output files must stay the same: LOKI Studio (gui/)
+  starts the binaries directly.
+- Not yet on loki_app: outlier, regression, stationarity, arima, ssa (pipeline still
+  in main.cpp) and gnss (own options --download, --station, --date).
+
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
 - Include paths follow `#include <loki/<module>/<class>.hpp>`.
