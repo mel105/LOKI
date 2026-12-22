@@ -111,26 +111,35 @@ def _open_text(path: str):
     return open(path, encoding="utf-8", errors="replace")
 
 
-def rinex_obs_date(path: str) -> Optional[str]:
-    """Day of the first observation ("YYYY-MM-DD") from a RINEX OBS header.
+def _header_time(line: str) -> datetime.datetime:
+    y, mo, d, h, mi, s = line[:43].split()[:6]
+    return (datetime.datetime(int(y), int(mo), int(d), int(h), int(mi))
+            + datetime.timedelta(seconds=float(s)))
+
+
+def rinex_obs_span(path: str) -> dict:
+    """First and last observation time (ISO, GPS time) from a RINEX OBS header.
 
     Works for .gz and Hatanaka files too: they keep the header as plain text.
-    Returns None when the file is not RINEX OBS or its header has no date.
+    "start" is None when the file is not RINEX OBS or its header has no date,
+    "end" is None when the header lacks the optional last observation time.
     """
+    span: dict = {"start": None, "end": None}
     try:
         with _open_text(path) as f:
             for i, line in enumerate(f):
                 label = line[60:].strip()
                 if i >= MAX_RINEX_HEADER_LINES or label == "END OF HEADER":
-                    return None
+                    break
                 if i == 0 and label not in ("RINEX VERSION / TYPE", "CRINEX VERS   / TYPE"):
-                    return None
+                    break
                 if label == "TIME OF FIRST OBS":
-                    y, m, d = (int(v) for v in line[:60].split()[:3])
-                    return datetime.date(y, m, d).isoformat()
+                    span["start"] = _header_time(line).isoformat()
+                elif label == "TIME OF LAST OBS":
+                    span["end"] = _header_time(line).isoformat()
     except (OSError, EOFError, ValueError, zlib.error):
         pass
-    return None
+    return span if span["start"] else {"start": None, "end": None}
 
 
 def preview(path: str) -> dict:
@@ -143,11 +152,11 @@ def preview(path: str) -> dict:
                 break
             lines.append(line.rstrip("\r\n"))
     return {"path": path.replace("\\", "/"), "lines": lines, "size": os.path.getsize(path),
-            "obs_date": rinex_obs_date(path)}
+            "obs": rinex_obs_span(path)}
 
 
 def list_dir(path: str, rinex: bool = False) -> dict:
-    """Directories and files of path; rinex adds the day of each RINEX OBS file."""
+    """Directories and files of path; rinex adds the time span of RINEX OBS files."""
     dirs, files = [], []
     for name in sorted(os.listdir(path), key=str.lower):
         if name.startswith("."):
@@ -158,7 +167,7 @@ def list_dir(path: str, rinex: bool = False) -> dict:
         elif os.path.isfile(p):
             f = {"name": name, "size": os.path.getsize(p)}
             if rinex:
-                f["obs_date"] = rinex_obs_date(p)
+                f["obs"] = rinex_obs_span(p)
             files.append(f)
     parent = os.path.dirname(os.path.abspath(path))
     return {"path": os.path.abspath(path).replace("\\", "/"),

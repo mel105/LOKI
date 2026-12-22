@@ -64,7 +64,8 @@ LOKI workspace, so the programs and scripts need no change:
   them in the *Input* panel; a second click removes the file. *All OBS files* selects
   every listed file at once. Several files are processed as one session, so pick
   files of one antenna only: type a part of the name (e.g. `212C`) to list just
-  those. NAV files of the receiver are not needed, *Download data* gets them. *Day of the data*
+  those. The beginning shared by all names is shown as `...` and not searched.
+  Selected files that overlap in time are reported, as they come from two antennas. NAV files of the receiver are not needed, *Download data* gets them. *Day of the data*
   is filled in from the RINEX header, or choose it in the calendar.
 - **Download data** (GNSS program) runs `loki_gnss --download-only` with the
   settings in the form and stores the files in the open project.

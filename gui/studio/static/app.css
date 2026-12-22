@@ -80,6 +80,7 @@ select, input[type=text], input[type=number], input[type=date], textarea { borde
 .obs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; }
 .obs-row label { display: flex; align-items: center; gap: 4px; }
 #obsFilter { flex: 1 1 100%; min-width: 0; }
+.obs-warn { margin-top: 6px; padding: 6px 8px; border: 1px solid #f0c99a; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); }
 .path-row { display: flex; gap: 4px; }
 .path-row input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
 .list { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius); max-height: 38vh; overflow: auto; background: var(--sunk); }

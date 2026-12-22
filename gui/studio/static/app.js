@@ -190,7 +190,8 @@ async function openModule(id) {
   resetChart();
   loadChartSources(false);
   selectTab("plots");
-  S.obsDates = new Map();
+  S.obsSpans = new Map();     // input value -> {start, end} from the RINEX header
+  $("obsWarn").hidden = true;
   $("dateRow").hidden = $("obsRow").hidden = !m.rinex_input;
   $("obsFilter").value = "";
   $("obsOther").checked = false;
@@ -233,14 +234,25 @@ async function browse(dir) {
   S.parent = d.parent;
   $("dirPath").value = d.path;
   S.listing = d;
-  if (rinex) for (const f of d.files) if (f.obs_date) S.obsDates.set(inputValue(d.path + "/" + f.name), f.obs_date);
+  if (rinex) for (const f of d.files) if (f.obs.start) S.obsSpans.set(inputValue(d.path + "/" + f.name), f.obs);
+  S.obsPrefix = rinex ? commonPrefix(d.files.filter((f) => f.obs.start).map((f) => f.name)) : "";
   renderList();
+}
+
+// Beginning shared by all names, up to the last separator. Converters put the
+// name of the first file in front of every name, which would defeat the filter.
+function commonPrefix(names) {
+  if (names.length < 2) return "";
+  let n = 0;
+  while (n < names[0].length && names.every((s) => s[n] === names[0][n])) n++;
+  while (n > 0 && !/[_.\- ]/.test(names[0][n - 1])) n--;
+  return names[0].slice(0, n);
 }
 
 // OBS files of the current directory that match the name filter.
 function shownObs() {
   const text = $("obsFilter").value.trim().toLowerCase();
-  return S.listing.files.filter((f) => f.obs_date && f.name.toLowerCase().includes(text));
+  return S.listing.files.filter((f) => f.obs.start && f.name.slice(S.obsPrefix.length).toLowerCase().includes(text));
 }
 
 function renderList() {
@@ -254,15 +266,17 @@ function renderList() {
     $("obsAll").disabled = !obs.length;
     $("obsAll").checked = n > 0 && n === obs.length;
     $("obsAll").indeterminate = n > 0 && n < obs.length;
-    files = $("obsOther").checked ? d.files.filter((f) => !f.obs_date || obs.includes(f)) : obs;
+    showOverlap();
+    files = $("obsOther").checked ? d.files.filter((f) => !f.obs.start || obs.includes(f)) : obs;
   }
   const items = [
     ...d.dirs.map((n) => el("div", { class: "item dir", ondblclick: () => browse(d.path + "/" + n),
       onclick: () => browse(d.path + "/" + n) }, n)),
     ...files.map((f) => {
       const p = d.path + "/" + f.name;
-      return el("div", { class: "item" + (chosen.has(p) ? " sel" : ""), onclick: () => pickFile(p) },
-        el("span", {}, f.name), el("span", { class: "sz" }, fmtSize(f.size)));
+      const short = f.obs?.start && S.obsPrefix ? "..." + f.name.slice(S.obsPrefix.length) : f.name;
+      return el("div", { title: f.name, class: "item" + (chosen.has(p) ? " sel" : ""), onclick: () => pickFile(p) },
+        el("span", {}, short), el("span", { class: "sz" }, fmtSize(f.size)));
     }),
   ];
   $("dirList").replaceChildren(...(items.length ? items : [el("div", { class: "item muted" }, files === d.files ? "(empty)" : "(no RINEX observation files)")]));
@@ -306,11 +320,11 @@ async function pickRinex(p, val) {
   const r = await previewFile(p);
   if (S.mod !== mod) return;
   const old = selectedInputs();
-  if (!old.includes(val) && !r?.obs_date) {
+  if (!old.includes(val) && !r?.obs.start) {
     toast("Not a RINEX observation file - it was not selected.", true);
     return;
   }
-  if (r?.obs_date) S.obsDates.set(val, r.obs_date);
+  if (r?.obs.start) S.obsSpans.set(val, r.obs);
   setRinex(old.includes(val) ? old.filter((s) => s !== val) : [...old, val]);
 }
 
@@ -324,11 +338,35 @@ function pickAllRinex() {
 function setRinex(list) {
   const now = [...list].sort();
   setAt(S.config, S.mod.module.input_key.split("."), now.length > 1 ? now : now[0] || "");
-  const days = now.map((s) => S.obsDates.get(s)).filter(Boolean).sort();
-  if (days.length) setObsDate(days[0]);
+  const starts = now.map((s) => S.obsSpans.get(s)?.start).filter(Boolean).sort();
+  if (starts.length) setObsDate(starts[0].slice(0, 10));
   renderForm();
   showSelected();
   renderList();
+}
+
+const SAME_START_MS = 60000;   // without an end time: files that start together overlap
+
+// Files recorded at the same time come from two antennas and must not be joined.
+function overlappingPair() {
+  const f = selectedInputs().map((s) => ({ name: s.split("/").pop(), ...S.obsSpans.get(s) }))
+    .filter((x) => x.start).map((x) => ({ name: x.name, t0: Date.parse(x.start), t1: x.end ? Date.parse(x.end) : NaN }))
+    .sort((a, b) => a.t0 - b.t0);
+  for (let i = 0; i < f.length; i++) {
+    for (let j = i + 1; j < f.length; j++) {
+      if (f[j].t0 < f[i].t1 || f[j].t0 - f[i].t0 < SAME_START_MS) return [f[i].name, f[j].name];
+    }
+  }
+  return null;
+}
+
+function showOverlap() {
+  const pair = overlappingPair();
+  $("obsWarn").hidden = !pair;
+  if (!pair) return;
+  const cut = pair[0].startsWith(S.obsPrefix) && pair[1].startsWith(S.obsPrefix) ? S.obsPrefix.length : 0;
+  $("obsWarn").textContent = "Two antennas? These selected files were recorded at the same time: "
+    + pair.map((n) => n.slice(cut)).join(" and ") + ". Select files of one antenna only.";
 }
 
 const DAY_MS = 86400000;
@@ -483,6 +521,8 @@ function setStatus(cls, text) {
 }
 
 async function runProgram(download) {
+  if (S.mod.module.rinex_input && overlappingPair()
+      && !confirm("Selected OBS files overlap in time, probably two antennas. Continue anyway?")) return;
   if ($("form").querySelector(".bad")) { toast("Fix the fields marked red first.", true); return; }
   try {
     S.run = await api("/api/run", {
