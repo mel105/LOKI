@@ -153,6 +153,15 @@ class RinexTest(unittest.TestCase):
         crx = "3.0                 COMPACT RINEX FORMAT                    CRINEX VERS   / TYPE\n"
         self.assertEqual(self.date("a.crx", crx + self.HEAD), "2025-02-28")
 
+    def test_listing_marks_observation_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in (("a_obs.rin", self.HEAD), ("a_nav.rin", "     3.04           N: GNSS NAV DATA\n")):
+                with open(os.path.join(tmp, name), "w") as f:
+                    f.write(text)
+            files = {f["name"]: f["obs_date"] for f in results.list_dir(tmp, rinex=True)["files"]}
+            self.assertEqual(files, {"a_obs.rin": "2025-02-28", "a_nav.rin": None})
+            self.assertNotIn("obs_date", results.list_dir(tmp)["files"][0])
+
     def test_other_files_have_no_day(self):
         self.assertIsNone(self.date("a.txt", "1990-01-01 00:00:00 0.098\n"))
         self.assertIsNone(self.date("a.rnx", self.HEAD.replace("  2025 ", "  abcd ")))

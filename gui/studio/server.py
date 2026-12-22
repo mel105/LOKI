@@ -239,7 +239,7 @@ def make_handler(app: App):
                 d = q.get("dir") or os.path.join(app.settings.workspace, "INPUT")
                 if not os.path.isdir(d):
                     d = app.settings.workspace
-                return self._json(results.list_dir(d))
+                return self._json(results.list_dir(d, q.get("rinex") == "1"))
             if path == "/api/preview":
                 return self._json(results.preview(q.get("path", "")))
             if path == "/api/run":

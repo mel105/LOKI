@@ -191,7 +191,9 @@ async function openModule(id) {
   loadChartSources(false);
   selectTab("plots");
   S.obsDates = new Map();
-  $("dateRow").hidden = !m.rinex_input;
+  $("dateRow").hidden = $("obsRow").hidden = !m.rinex_input;
+  $("obsFilter").value = "";
+  $("obsOther").checked = false;
   const cur = selectedInputs()[0];
   showSelected();
   $("preview").textContent = "";
@@ -225,21 +227,45 @@ function showSelected() {
 
 async function browse(dir) {
   let d;
-  try { d = await api("/api/files?dir=" + q(dir || "")); } catch (e) { toast(e.message, true); return; }
+  const rinex = S.mod.module.rinex_input;
+  try { d = await api("/api/files?dir=" + q(dir || "") + (rinex ? "&rinex=1" : "")); } catch (e) { toast(e.message, true); return; }
   S.dir = d.path;
   S.parent = d.parent;
   $("dirPath").value = d.path;
+  S.listing = d;
+  if (rinex) for (const f of d.files) if (f.obs_date) S.obsDates.set(inputValue(d.path + "/" + f.name), f.obs_date);
+  renderList();
+}
+
+// OBS files of the current directory that match the name filter.
+function shownObs() {
+  const text = $("obsFilter").value.trim().toLowerCase();
+  return S.listing.files.filter((f) => f.obs_date && f.name.toLowerCase().includes(text));
+}
+
+function renderList() {
+  const d = S.listing;
+  let files = d.files;
   const chosen = new Set(selectedInputs().map((s) => absInput(s).replace(/\\/g, "/")));
+  if (S.mod.module.rinex_input) {
+    const obs = shownObs();
+    const n = obs.filter((f) => chosen.has(d.path + "/" + f.name)).length;
+    $("obsCount").textContent = `(${n} of ${obs.length})`;
+    $("obsAll").disabled = !obs.length;
+    $("obsAll").checked = n > 0 && n === obs.length;
+    $("obsAll").indeterminate = n > 0 && n < obs.length;
+    files = $("obsOther").checked ? d.files.filter((f) => !f.obs_date || obs.includes(f)) : obs;
+  }
   const items = [
     ...d.dirs.map((n) => el("div", { class: "item dir", ondblclick: () => browse(d.path + "/" + n),
       onclick: () => browse(d.path + "/" + n) }, n)),
-    ...d.files.map((f) => {
+    ...files.map((f) => {
       const p = d.path + "/" + f.name;
       return el("div", { class: "item" + (chosen.has(p) ? " sel" : ""), onclick: () => pickFile(p) },
         el("span", {}, f.name), el("span", { class: "sz" }, fmtSize(f.size)));
     }),
   ];
-  $("dirList").replaceChildren(...(items.length ? items : [el("div", { class: "item muted" }, "(empty)")]));
+  $("dirList").replaceChildren(...(items.length ? items : [el("div", { class: "item muted" }, files === d.files ? "(empty)" : "(no RINEX observation files)")]));
 }
 
 async function previewFile(p) {
@@ -251,13 +277,18 @@ async function previewFile(p) {
   return null;
 }
 
-function pickFile(p) {
-  const key = S.mod.module.input_key;
+// Path as written to the config: relative to input_base when the file is inside it.
+function inputValue(p) {
   const inDir = S.mod.input_base + "/";
   // Windows paths may differ in letter case (c: vs C:).
   const win = /^[A-Za-z]:/.test(p);
   const under = win ? p.toLowerCase().startsWith(inDir.toLowerCase()) : p.startsWith(inDir);
-  const val = under ? p.slice(inDir.length) : p;
+  return under ? p.slice(inDir.length) : p;
+}
+
+function pickFile(p) {
+  const key = S.mod.module.input_key;
+  const val = inputValue(p);
   if (S.mod.module.rinex_input) { pickRinex(p, val); return; }
   if (key) {
     setAt(S.config, key.split("."), val);
@@ -280,13 +311,24 @@ async function pickRinex(p, val) {
     return;
   }
   if (r?.obs_date) S.obsDates.set(val, r.obs_date);
-  const now = old.includes(val) ? old.filter((s) => s !== val) : [...old, val].sort();
+  setRinex(old.includes(val) ? old.filter((s) => s !== val) : [...old, val]);
+}
+
+// Selects all listed OBS files, or clears them when all are selected already.
+function pickAllRinex() {
+  const vals = shownObs().map((f) => inputValue(S.dir + "/" + f.name));
+  const rest = selectedInputs().filter((s) => !vals.includes(s));
+  setRinex($("obsAll").checked ? [...rest, ...vals] : rest);
+}
+
+function setRinex(list) {
+  const now = [...list].sort();
   setAt(S.config, S.mod.module.input_key.split("."), now.length > 1 ? now : now[0] || "");
   const days = now.map((s) => S.obsDates.get(s)).filter(Boolean).sort();
   if (days.length) setObsDate(days[0]);
   renderForm();
   showSelected();
-  browse(S.dir);
+  renderList();
 }
 
 const DAY_MS = 86400000;
@@ -785,6 +827,9 @@ $("btnQuit").onclick = quitStudio;
 $("btnQuit2").onclick = quitStudio;
 $("btnSettings").onclick = () => ($("paths").hidden = !$("paths").hidden);
 $("projectSel").onchange = openProject;
+$("obsAll").onchange = pickAllRinex;
+$("obsOther").onchange = renderList;
+$("obsFilter").addEventListener("input", renderList);
 $("obsDate").onchange = () => {
   if (!$("obsDate").value) return;
   setObsDate($("obsDate").value);
