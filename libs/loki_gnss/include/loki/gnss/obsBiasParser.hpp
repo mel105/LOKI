@@ -37,6 +37,9 @@ struct OsbFile {
      */
     double getBiasNs(GnssSystem system, int prn,
                      const std::string& signal) const;
+
+    /// @brief True when an OSB record exists for the given satellite and signal.
+    bool hasBias(GnssSystem system, int prn, const std::string& signal) const;
 };
 
 /**

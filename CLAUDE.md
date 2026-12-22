@@ -563,7 +563,8 @@ logic but with dynamic state management. Do NOT force-fit loki_kalman.
 - Date: 2024-03-15 (DOY 075, GPS week 2307)
 - NAV: `INPUT/GNSS/gnss_data/nav/2024/075/BRDC00IGS_R_20240750000_01D_MN.rnx.gz`
 - OBS: `INPUT/GNSS/gnss_data/obs/2024/075/gope/GOPE00CZE_R_20240750000_01D_30S_MO.crx.gz`
-- Reference ITRF2020: X=3979316.439 Y=1050312.253 Z=4857066.904 [m]
+- Reference (EPN EUR0OPSRAP week 2305): X=3979315.8185 Y=1050312.7978 Z=4857067.2921 [m]
+  (3979316.439 1050312.253 4857066.904 is only the RINEX APPROX position)
 - SPP result (GPS+GAL, Sagnac+Klobuchar+Saastamoinen): ~1.6 m RMS
 - PPP products available (CODE Bern, MGEX final):
   SP3:  `INPUT/GNSS/gnss_data/sp3/2024/075/COD0MGXFIN_20240750000_01D_05M_ORB.SP3.gz`
@@ -818,7 +819,7 @@ CLK:   INPUT/GNSS/gnss_data/clk/2024/075/COD0MGXFIN_20240750000_01D_30S_CLK.CLK.
 OSB:   INPUT/GNSS/gnss_data/bias/COD0MGXFIN_20240750000_01D_01D_OSB.BIA.gz  (727 records)
 OBS:   INPUT/GNSS/gnss_data/obs/2024/075/gope/GOPE00CZE_R_20240750000_01D_30S_MO.crx.gz
 NAV:   INPUT/GNSS/gnss_data/nav/2024/075/BRDC00IGS_R_20240750000_01D_MN.rnx.gz
-Reference ITRF2020: X=3979316.439 Y=1050312.253 Z=4857066.904
+Reference EPN week 2305: X=3979315.8185 Y=1050312.7978 Z=4857067.2921
 CSRS-PPP reference ZTD total: 2.22-2.29 m (stable, slow variation)
 
 ### Root cause of wrong results -- CONFIRMED by debug
@@ -984,8 +985,31 @@ DO NOT revert to linear search.
 - The GOPE "reference_position" in gnss.json is the RINEX header APPROX
   position, NOT a precise coordinate: it is off by ~0.69 m E / 0.58 m N.
   Use CSRS-PPP or IGS/EPN SINEX coordinates for accuracy assessment.
-- Still missing: solid Earth tides in PPP (U varies +-0.2 m over the day),
-  receiver PCV, LLI-based slip detection, outlier screening, Galileo test.
+- Solid Earth tides (IERS 2010 step-1) applied in PPP when
+  corrections.solid_tides = true. WTZR 2nd half of day with tides:
+  E +0.02, N +0.01, U +0.08 m, U std 6.0 -> 2.4 cm.
+- Galileo (CODE MGEX COD0MGXFIN, GOPE vs EPN week 2305, 2nd half of day):
+  GPS        E +0.018 N +0.009 U +0.058 m, std 3.1/2.6/2.7 cm
+  GPS+GAL    E +0.016 N +0.009 U +0.047 m, std 2.2/1.5/2.7 cm
+  GAL only   E -0.024 N +0.027 U +0.039 m, std 4.5/2.7/5.2 cm
+- OSB: every code is corrected by its own OSB (IF of the clock-datum signals
+  cancels: CODE GPS C1W/C2W, GAL C1C/C5Q). If one of the two OSBs is missing,
+  no correction is applied. GAL code priority C1C>C1X, C5Q>C5X.
+- Galileo-only: clock bootstrap uses GAL satellites; ISB state is created only
+  when GPS and GAL are both present in the epoch.
+- PPP reports the MARKER position: the filter estimates the ARP and the OBS
+  header ANTENNA: DELTA H/E/N is removed from the output. Before this, U was
+  biased by +antDeltaH (GOPE +11 cm, WTZR +7 cm).
+- Receiver PCV (zenith/azimuth grid) and satellite PCV (NOAZI, nadir) applied
+  from ANTEX; observed range = geometric + PCV (ANTEX 1.4 spec). The ANTEX
+  NOAZI row label sits in columns 4-8 (was never read before).
+- Slips: GF jump OR RINEX LLI bit 0 OR phase row rejected in the previous epoch.
+- Outliers: post-fit |v|/sigma > outlierK (5) -> row zero-weighted. Pre-fit
+  tests do not work: the clock variance (qClk) dominates S.
+- GOPE vs EPN, CODE MGEX, GPS+GAL, 2nd half: E +1.0 N +1.4 U -0.2 cm,
+  std 2.1/1.2/2.2 cm. WTZR (IGS, GPS): E +0.9 N +1.4 U +0.3 cm.
+- Still missing: satellite attitude for azimuth PCV / eclipse yaw, ambiguity
+  fixing, VMF3, SP3 extrapolation spike at the last epoch.
 
 ### OSB correction -- verified correct
 osbCorrection() in pppSolver.cpp:

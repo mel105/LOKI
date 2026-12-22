@@ -3,6 +3,7 @@
 
 #include "loki/gnss/antexParser.hpp"
 #include "loki/gnss/clkParser.hpp"
+#include "loki/gnss/obsBiasParser.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,9 @@
 //     fixed-width slice that contains the year digits ("G20  202").
 //   - AntexParser must read the frequency label ("G01") from columns 4-6 and
 //     the VALID FROM / VALID UNTIL window of satellite antennas.
+//   - OsbFile::hasBias must tell a missing record apart from a zero bias.
+//   - AntexParser must store NOAZI / azimuth PCV rows with their grid, and
+//     pcvMm() must interpolate on that grid.
 // =============================================================================
 
 using Catch::Matchers::WithinAbs;
@@ -110,4 +114,66 @@ TEST_CASE("AntexParser reads frequency labels, PCO and validity", "[gnss][antex]
     CHECK(rcv.freqs[0].obsCode == "G01");
     CHECK_THAT(rcv.freqs[0].pcoU, WithinAbs(71.43, 1.0e-9));
     CHECK(rcv.isValidAt(T_2024_075));
+}
+
+TEST_CASE("OsbFile distinguishes missing records from zero bias", "[gnss][osb]")
+{
+    const std::string content =
+        "%=BIA 1.00 COD 2024:075:00000 COD 2024:075:00000 2024:076:00000 R 00000004\n"
+        "+BIAS/SOLUTION\n"
+        " OSB  E101 E11           C1C       2024:075:00000 2024:076:00000 ns"
+        "                -13.0028      0.0000\n"
+        " OSB  E101 E11           C5Q       2024:075:00000 2024:076:00000 ns"
+        "                  0.0000      0.0000\n"
+        "-BIAS/SOLUTION\n"
+        "%=ENDBIA\n";
+    const std::string path = writeTemp("loki_test_osb.bia", content);
+
+    const loki::gnss::OsbFile osb = loki::gnss::ObsBiasParser{}.parse(path);
+    std::filesystem::remove(path);
+
+    CHECK(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C1C"));
+    CHECK(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C5Q"));
+    CHECK_FALSE(osb.hasBias(loki::gnss::GnssSystem::GALILEO, 11, "C5X"));
+    CHECK_THAT(osb.getBiasNs(loki::gnss::GnssSystem::GALILEO, 11, "C1C"), WithinAbs(-13.0028, 1e-9));
+    CHECK_THAT(osb.getBiasNs(loki::gnss::GnssSystem::GALILEO, 11, "C5Q"), WithinAbs(0.0, 1e-12));
+}
+
+TEST_CASE("AntexParser stores the PCV grid and pcvMm interpolates it", "[gnss][antex]")
+{
+    const std::string atx =
+        "     1.4            M                                       ANTEX VERSION / SYST\n"
+        "                                                            END OF HEADER\n"
+        "                                                            START OF ANTENNA\n"
+        "TPSCR.G3        TPSH                                        TYPE / SERIAL NO\n"
+        "   180.0                                                    DAZI\n"
+        "     0.0  90.0  45.0                                        ZEN1 / ZEN2 / DZEN\n"
+        "   G01                                                      START OF FREQUENCY\n"
+        "      0.72     -0.53     71.43                              NORTH / EAST / UP\n"
+        "   NOAZI    0.00   -4.00   -8.00\n"
+        "     0.0    0.00   -2.00   -6.00\n"
+        "   180.0    0.00   -6.00  -10.00\n"
+        "   360.0    0.00   -2.00   -6.00\n"
+        "   G01                                                      END OF FREQUENCY\n"
+        "                                                            END OF ANTENNA\n";
+
+    const loki::gnss::AntexFile out =
+        loki::gnss::AntexParser{}.parse(writeTemp("loki_test_antex_pcv.atx", atx));
+    REQUIRE(out.antennas.size() == 1);
+    REQUIRE(out.antennas[0].freqs.size() == 1);
+    const loki::gnss::PcvPattern& pcv = out.antennas[0].freqs[0].pcv;
+
+    REQUIRE(pcv.pcv.size() == 4);          // NOAZI + 3 azimuth rows
+    REQUIRE(pcv.azimuths.size() == 3);
+    CHECK_THAT(pcv.dzen, WithinAbs(45.0, 1e-12));
+    CHECK_THAT(pcv.dazi, WithinAbs(180.0, 1e-12));
+    CHECK_THAT(pcv.pcv[0][2], WithinAbs(-8.0, 1e-12));
+
+    // NOAZI (negative azimuth): linear in zenith, clamped beyond the grid.
+    CHECK_THAT(loki::gnss::pcvMm(pcv, 22.5, -1.0), WithinAbs(-2.0, 1e-12));
+    CHECK_THAT(loki::gnss::pcvMm(pcv, 95.0, -1.0), WithinAbs(-8.0, 1e-12));
+    // Azimuth rows: 90 deg lies halfway between the 0 and 180 deg rows.
+    CHECK_THAT(loki::gnss::pcvMm(pcv, 45.0, 0.0),  WithinAbs(-2.0, 1e-12));
+    CHECK_THAT(loki::gnss::pcvMm(pcv, 45.0, 90.0), WithinAbs(-4.0, 1e-12));
+    CHECK_THAT(loki::gnss::pcvMm(pcv, 67.5, 180.0), WithinAbs(-8.0, 1e-12));
 }

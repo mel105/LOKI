@@ -4,12 +4,14 @@
 #include <loki/gnss/relativity.hpp>
 #include <loki/gnss/solidTides.hpp>
 #include <loki/gnss/satVisibility.hpp>
+#include <loki/gnss/antexParser.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/math/ellipsoid.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 
 #include <Eigen/Dense>
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -124,25 +126,17 @@ double PppSolver::osbCorrection(GnssSystem system, int prn,
 
     constexpr double NS_TO_M = SPEED_OF_LIGHT / 1.0e9;
 
-    if (system == GnssSystem::GPS) {
-        const double osb_userL1 = m_osb.getBiasNs(system, prn, codeL1);
-        const double osb_refL1  = m_osb.getBiasNs(system, prn, "C1W");
-        const double osb_userL2 = m_osb.getBiasNs(system, prn, codeL2);
-        const double osb_refL2  = m_osb.getBiasNs(system, prn, "C2W");
-        return -(GPS_ALPHA * (osb_userL1 - osb_refL1)
-               - GPS_BETA  * (osb_userL2 - osb_refL2)) * NS_TO_M;
-    }
+    // Each code observation is corrected by its own OSB. The clock product
+    // is consistent with an IF combination whose OSBs cancel (CODE: GPS
+    // C1W/C2W, Galileo C1C/C5Q), so no explicit reference signal is needed.
+    if (system != GnssSystem::GPS && system != GnssSystem::GALILEO) return 0.0;
+    if (!m_osb.hasBias(system, prn, codeL1) || !m_osb.hasBias(system, prn, codeL2))
+        return 0.0;
 
-    if (system == GnssSystem::GALILEO) {
-        const double osb_userL1 = m_osb.getBiasNs(system, prn, codeL1);
-        const double osb_refL1  = m_osb.getBiasNs(system, prn, "C1X");
-        const double osb_userL2 = m_osb.getBiasNs(system, prn, codeL2);
-        const double osb_refL2  = m_osb.getBiasNs(system, prn, "C5X");
-        return -(GAL_ALPHA * (osb_userL1 - osb_refL1)
-               - GAL_BETA  * (osb_userL2 - osb_refL2)) * NS_TO_M;
-    }
-
-    return 0.0;
+    const double alpha = (system == GnssSystem::GPS) ? GPS_ALPHA : GAL_ALPHA;
+    const double beta  = (system == GnssSystem::GPS) ? GPS_BETA  : GAL_BETA;
+    return -(alpha * m_osb.getBiasNs(system, prn, codeL1)
+           - beta  * m_osb.getBiasNs(system, prn, codeL2)) * NS_TO_M;
 }
 
 // =============================================================================
@@ -224,7 +218,13 @@ double PppSolver::satPcoCorrection(GnssSystem system, int prn,
     const Eigen::Vector3d pcoEcef = pco[0] * ex + pco[1] * ey + pco[2] * ez;
     const Eigen::Vector3d los =
         (Eigen::Vector3d{rcv[0], rcv[1], rcv[2]} - rs).normalized();
-    return -pcoEcef.dot(los);
+
+    // Satellite PCV: NOAZI row at the nadir angle (azimuth-dependent rows
+    // need the actual yaw attitude, which is not modelled).
+    constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
+    const double nadirDeg = std::acos(std::clamp(los.dot(ez), -1.0, 1.0)) * RAD_TO_DEG;
+
+    return -pcoEcef.dot(los) + ifPcv(*cal, system, nadirDeg, NOAZI);
 }
 
 // =============================================================================
@@ -256,14 +256,14 @@ const AntennaCalib* PppSolver::findReceiverAntenna(
 }
 
 // =============================================================================
-//  rcvPcoCorrection
+//  rcvAntCorrection
 //
 //  ANTEX receiver PCO columns are North, East, Up [mm] of the APC relative
 //  to the ARP.  range(APC) = range(ARP) - dot(pco_ecef, e_los), with e_los
 //  pointing from the receiver to the satellite.
 // =============================================================================
 
-double PppSolver::rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
+double PppSolver::rcvAntCorrection(const AntennaCalib* cal, GnssSystem system,
                                    const std::array<double, 3>& sat,
                                    const std::array<double, 3>& rcv) const
 {
@@ -282,7 +282,46 @@ double PppSolver::rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
     const Eigen::Vector3d los =
         (Eigen::Vector3d{sat[0], sat[1], sat[2]}
          - Eigen::Vector3d{rcv[0], rcv[1], rcv[2]}).normalized();
-    return -pcoEcef.dot(los);
+
+    // PCV: range to the phase center grows by the tabulated variation.
+    constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
+    const Eigen::Vector3d enu = R * los;
+    const double zenDeg = 90.0 - std::asin(std::clamp(enu[2], -1.0, 1.0)) * RAD_TO_DEG;
+    double azDeg = std::atan2(enu[0], enu[1]) * RAD_TO_DEG;
+    if (azDeg < 0.0) azDeg += 360.0;
+
+    return -pcoEcef.dot(los) + ifPcv(*cal, system, zenDeg, azDeg);
+}
+
+// =============================================================================
+//  ifPcv
+// =============================================================================
+
+double PppSolver::ifPcv(const AntennaCalib& cal, GnssSystem system,
+                        double zenDeg, double azDeg)
+{
+    const char* lbl1 = nullptr;
+    const char* lbl2 = nullptr;
+    double alpha = 0.0, beta = 0.0;
+    if (system == GnssSystem::GPS) {
+        lbl1 = "G01"; lbl2 = "G02"; alpha = GPS_ALPHA; beta = GPS_BETA;
+    } else if (system == GnssSystem::GALILEO) {
+        lbl1 = "E01"; lbl2 = "E05"; alpha = GAL_ALPHA; beta = GAL_BETA;
+    } else {
+        return 0.0;
+    }
+
+    const AntennaFreq* f1 = nullptr;
+    const AntennaFreq* f2 = nullptr;
+    for (const auto& f : cal.freqs) {
+        if (f.obsCode == lbl1) f1 = &f;
+        else if (f.obsCode == lbl2) f2 = &f;
+    }
+    if (!f1 || !f2) return 0.0;
+
+    constexpr double MM_TO_M = 1.0e-3;
+    return (alpha * pcvMm(f1->pcv, zenDeg, azDeg)
+          - beta  * pcvMm(f2->pcv, zenDeg, azDeg)) * MM_TO_M;
 }
 
 // =============================================================================
@@ -291,7 +330,8 @@ double PppSolver::rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
 
 double PppSolver::selectPhase(const SatObs& satObs,
                                GnssSystem    system,
-                               int           freqIdx)
+                               int           freqIdx,
+                               int*          lli)
 {
     std::vector<std::string> codes;
     double freq = 0.0;
@@ -300,8 +340,8 @@ double PppSolver::selectPhase(const SatObs& satObs,
         if (freqIdx == 1) { codes = {"L1C", "L1W", "L1X"}; freq = GPS_F1; }
         else              { codes = {"L2W", "L2C", "L2X"}; freq = GPS_F2; }
     } else if (system == GnssSystem::GALILEO) {
-        if (freqIdx == 1) { codes = {"L1X", "L1C"};        freq = GAL_F1; }
-        else              { codes = {"L5X"};                freq = GAL_F5; }
+        if (freqIdx == 1) { codes = {"L1C", "L1X"};        freq = GAL_F1; }
+        else              { codes = {"L5Q", "L5X"};         freq = GAL_F5; }
     } else {
         return 0.0;
     }
@@ -311,8 +351,10 @@ double PppSolver::selectPhase(const SatObs& satObs,
 
     for (const auto& code : codes) {
         const auto it = satObs.obs.find(code);
-        if (it != satObs.obs.end() && it->second.valid && it->second.value != 0.0)
+        if (it != satObs.obs.end() && it->second.valid && it->second.value != 0.0) {
+            if (lli) *lli = it->second.lli;
             return it->second.value * lambda;
+        }
     }
     return 0.0;
 }
@@ -343,12 +385,12 @@ PppObservation PppSolver::formIfObs(const SatObs& satObs,
                 { p2 = it->second.value; codeL2 = code; break; }
         }
     } else if (system == GnssSystem::GALILEO) {
-        for (const auto& code : {"C1X", "C1C"}) {
+        for (const auto& code : {"C1C", "C1X"}) {
             const auto it = satObs.obs.find(code);
             if (it != satObs.obs.end() && it->second.valid && it->second.value > 0.0)
                 { p1 = it->second.value; codeL1 = code; break; }
         }
-        for (const auto& code : {"C5X"}) {
+        for (const auto& code : {"C5Q", "C5X"}) {
             const auto it = satObs.obs.find(code);
             if (it != satObs.obs.end() && it->second.valid && it->second.value > 0.0)
                 { p2 = it->second.value; codeL2 = code; break; }
@@ -357,9 +399,14 @@ PppObservation PppSolver::formIfObs(const SatObs& satObs,
 
     if (p1 == 0.0 || p2 == 0.0) return o;
 
-    const double l1 = selectPhase(satObs, system, 1);
-    const double l2 = selectPhase(satObs, system, 2);
+    int lli1 = 0, lli2 = 0;
+    const double l1 = selectPhase(satObs, system, 1, &lli1);
+    const double l2 = selectPhase(satObs, system, 2, &lli2);
     if (l1 == 0.0 || l2 == 0.0) return o;
+
+    // RINEX LLI bit 0: lost lock between the previous and current epoch.
+    constexpr int LLI_LOSS_OF_LOCK = 0x1;
+    o.lliSlip = ((lli1 | lli2) & LLI_LOSS_OF_LOCK) != 0;
 
     const double alpha = (system == GnssSystem::GPS) ? GPS_ALPHA : GAL_ALPHA;
     const double beta  = (system == GnssSystem::GPS) ? GPS_BETA  : GAL_BETA;
@@ -395,19 +442,20 @@ std::vector<PppResult> PppSolver::solveAll(
     const double markerY = obs.receiver.approxY;
     const double markerZ = obs.receiver.approxZ;
 
-    // Translate marker to Antenna Reference Point (ARP) using the antenna
-    // height delta from the OBS header.  antDeltaH is the vertical offset
-    // of the ARP above the marker [m] in the local geodetic frame.
-    const double rMkr = std::sqrt(markerX*markerX + markerY*markerY
-                                  + markerZ*markerZ);
-    double approxX = markerX;
-    double approxY = markerY;
-    double approxZ = markerZ;
-    if (rMkr > 1.0 && obs.receiver.antDeltaH != 0.0) {
-        approxX += obs.receiver.antDeltaH * (markerX / rMkr);
-        approxY += obs.receiver.antDeltaH * (markerY / rMkr);
-        approxZ += obs.receiver.antDeltaH * (markerZ / rMkr);
+    // The filter estimates the Antenna Reference Point (ARP). The OBS header
+    // gives the ARP eccentricity w.r.t. the marker as H/E/N [m] in the local
+    // geodetic frame; results are reported back at the marker.
+    Eigen::Vector3d arpEcc = Eigen::Vector3d::Zero();
+    {
+        const auto gMkr = loki::geodesy::ecef2geod({markerX, markerY, markerZ}, wgs84);
+        const Eigen::Matrix3d Rm = loki::geodesy::ecefEnuRotMat(gMkr.lat, gMkr.lon);
+        arpEcc = Rm.transpose() * Eigen::Vector3d{obs.receiver.antDeltaE,
+                                                  obs.receiver.antDeltaN,
+                                                  obs.receiver.antDeltaH};
     }
+    const double approxX = markerX + arpEcc[0];
+    const double approxY = markerY + arpEcc[1];
+    const double approxZ = markerZ + arpEcc[2];
 
     const loki::geodesy::EcefPoint ep0{approxX, approxY, approxZ};
     const auto   geod0  = loki::geodesy::ecef2geod(ep0, wgs84);
@@ -445,11 +493,13 @@ std::vector<PppResult> PppSolver::solveAll(
         // Robust median clock bootstrap from first epoch.
         // Position held at approxXYZ -- WLS was corrupted by G16/G26 outliers.
         const auto& epoch0 = obs.epochs.front();
+        // The receiver clock refers to GPS; without GPS it refers to Galileo.
+        const GnssSystem clkRefSys = isEnabled(GnssSystem::GPS) ? GnssSystem::GPS
+                                                                : GnssSystem::GALILEO;
         std::vector<double> clkSamples;
         clkSamples.reserve(epoch0.satellites.size());
         for (const auto& satObs : epoch0.satellites) {
-            if (satObs.system != GnssSystem::GPS) continue;
-            if (!isEnabled(satObs.system)) continue;
+            if (satObs.system != clkRefSys) continue;
             PppObservation o = formIfObs(satObs, satObs.system);
             if (!o.valid) continue;
             SatState sat;
@@ -473,7 +523,8 @@ std::vector<PppResult> PppSolver::solveAll(
             bsClk = clkSamples[clkSamples.size() / 2];
         }
         LOKI_INFO("PppSolver bootstrap: clk=" + std::to_string(bsClk)
-                  + " m  (median of " + std::to_string(clkSamples.size()) + " GPS sats)");
+                  + " m  (median of " + std::to_string(clkSamples.size()) + " "
+                  + (clkRefSys == GnssSystem::GPS ? "GPS" : "GAL") + " sats)");
     }
 
     const AntennaCalib* rcvAnt = findReceiverAntenna(obs.receiver.antennaType);
@@ -506,6 +557,15 @@ std::vector<PppResult> PppSolver::solveAll(
 
         double rx, ry, rz;
         filter.position(rx, ry, rz);
+
+        // Solid Earth tide: the antenna is displaced from its conventional
+        // (tide-free) position by up to ~0.3 m with a semi-diurnal period.
+        // The displacement is the same for all satellites of the epoch.
+        std::array<double, 3> tideDisp{0.0, 0.0, 0.0};
+        if (m_cfg.solidTides)
+            tideDisp = SolidTidesModel::displacement({rx, ry, rz},
+                                                     epoch.time.week,
+                                                     epoch.time.sow);
 
         std::vector<PppObservation> pppObs;
         pppObs.reserve(epoch.satellites.size());
@@ -563,10 +623,22 @@ std::vector<PppResult> PppSolver::solveAll(
 
             // Receiver PCO: ARP -> APC.
             if (m_cfg.pcoPcv) {
-                const double pco = rcvPcoCorrection(rcvAnt, satObs.system,
+                const double pco = rcvAntCorrection(rcvAnt, satObs.system,
                                                     rot, {rx, ry, rz});
                 o.ifCode  -= pco;
                 o.ifPhase -= pco;
+            }
+
+            // Solid tide: range to the displaced antenna is
+            // rho - dot(d, e_los); add dot(d, e_los) to move the observation
+            // back to the conventional position the filter estimates.
+            if (m_cfg.solidTides) {
+                const double lx = o.satX - rx, ly = o.satY - ry, lz = o.satZ - rz;
+                const double ln = std::sqrt(lx*lx + ly*ly + lz*lz);
+                const double proj = (tideDisp[0]*lx + tideDisp[1]*ly
+                                   + tideDisp[2]*lz) / ln;
+                o.ifCode  += proj;
+                o.ifPhase += proj;
             }
 
             // Phase windup.
@@ -597,6 +669,9 @@ std::vector<PppResult> PppSolver::solveAll(
         const bool converged = filter.measurementUpdate(pppObs, &resVec);
 
         filter.position(result.x, result.y, result.z);
+        result.x -= arpEcc[0];
+        result.y -= arpEcc[1];
+        result.z -= arpEcc[2];
         filter.positionSigma(result.sigmaXm, result.sigmaYm, result.sigmaZm);
 
         result.clkBiasM  = filter.clockBiasM();
@@ -613,6 +688,8 @@ std::vector<PppResult> PppSolver::solveAll(
         results.push_back(result);
     }
 
+    LOKI_INFO("PppSolver: outlier screening rejected "
+              + std::to_string(filter.rejectedCount()) + " observation rows");
     LOKI_INFO("PppSolver: processed "
               + std::to_string(obs.epochs.size()) + " epochs, "
               + std::to_string(results.size()) + " results.");

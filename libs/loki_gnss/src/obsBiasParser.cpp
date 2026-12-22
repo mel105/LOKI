@@ -19,6 +19,11 @@ double OsbFile::getBiasNs(GnssSystem system, int prn,
     return (it != records.end()) ? it->second.bias_ns : 0.0;
 }
 
+bool OsbFile::hasBias(GnssSystem system, int prn, const std::string& signal) const
+{
+    return records.find({system, prn, signal}) != records.end();
+}
+
 // =============================================================================
 //  Public interface
 // =============================================================================

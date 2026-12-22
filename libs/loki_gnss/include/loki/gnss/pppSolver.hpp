@@ -21,7 +21,7 @@ namespace loki::gnss {
 struct PppResult {
     GpsTime time;
 
-    // Position [m] ECEF.
+    // Marker position [m] ECEF (antenna eccentricity from the OBS header removed).
     double  x{0.0}, y{0.0}, z{0.0};
 
     // Formal position sigmas [m] from Kalman covariance diagonal.
@@ -55,6 +55,7 @@ struct PppSolverConfig {
     double elevMaskDeg{10.0};
     bool   phaseWindup{true};
     bool   pcoPcv{false};
+    bool   solidTides{false};  ///< IERS 2010 step-1 solid Earth tide (Moon + Sun).
     bool   applyOsb{true};
 
     PppFilterConfig filter{};
@@ -151,15 +152,16 @@ private:
 
     PppObservation formIfObs(const SatObs& satObs, GnssSystem system) const;
 
+    /// @brief Carrier phase [m] for frequency 1 or 2; lli receives its LLI flag.
     static double selectPhase(const SatObs& satObs, GnssSystem system,
-                               int freqIdx);
+                               int freqIdx, int* lli = nullptr);
 
     double osbCorrection(GnssSystem system, int prn,
                           const std::string& codeL1,
                           const std::string& codeL2) const;
 
     /**
-     * @brief Satellite antenna PCO range correction [m] (CoM -> APC).
+     * @brief Satellite antenna PCO + nadir PCV range correction [m] (CoM -> phase center).
      *
      * The ANTEX entry is selected by PRN and validity window.  The body
      * frame follows the nominal yaw-steering attitude (z to Earth centre,
@@ -172,11 +174,14 @@ private:
                             const std::array<double, 3>& rcv) const;
 
     /**
-     * @brief Receiver antenna PCO range correction [m] (ARP -> APC).
+     * @brief Receiver antenna PCO + PCV range correction [m] (ARP -> phase center).
+     *
+     * PCV is interpolated on the ANTEX zenith/azimuth grid per frequency and
+     * combined into the IF combination like the PCO.
      *
      * @return Value to ADD to the geometric ARP range; 0 if no calibration.
      */
-    double rcvPcoCorrection(const AntennaCalib* cal, GnssSystem system,
+    double rcvAntCorrection(const AntennaCalib* cal, GnssSystem system,
                             const std::array<double, 3>& sat,
                             const std::array<double, 3>& rcv) const;
 
@@ -191,6 +196,13 @@ private:
     /// @brief IF combination of the PCO of one antenna [m], in its own frame.
     static bool ifPco(const AntennaCalib& cal, GnssSystem system,
                       std::array<double, 3>& pcoM);
+
+    /// Azimuth value that selects the NOAZI row in ifPcv().
+    static constexpr double NOAZI = -1.0;
+
+    /// @brief IF combination of the PCV of one antenna [m] at zenith/azimuth [deg].
+    static double ifPcv(const AntennaCalib& cal, GnssSystem system,
+                        double zenDeg, double azDeg);
 };
 
 } // namespace loki::gnss

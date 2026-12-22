@@ -4,6 +4,7 @@
 
 #include <Eigen/Dense>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,11 @@ struct PppFilterConfig {
 
     // Cycle slip.
     double gfSlipThreshM{0.35};
+
+    // Outlier screening: a row whose post-fit residual |v|/sigma
+    // exceeds outlierK is removed from the epoch update (0 = disabled).
+    // A rejected phase row also resets the ambiguity of that satellite.
+    double outlierK{5.0};
 
     // Convergence: position shift must stay below convergenceM for
     // convergenceEpochs consecutive epochs before m_converged is set.
@@ -99,6 +105,7 @@ struct PppObservation {
 
     double gfObs{0.0};
     double elevation{0.0};
+    bool   lliSlip{false};  ///< Receiver flagged loss of lock (LLI bit 0) on a used phase.
     bool   valid{false};
 };
 
@@ -165,6 +172,8 @@ public:
     double clockBiasM()  const;
     double ztdWetM()     const;
     double isbGalM()     const;
+    /// @brief Number of observation rows rejected by outlier screening so far.
+    int    rejectedCount() const { return m_rejectedCount; }
 
     /// @brief Returns formal sigma [m] for each position component.
     void   positionSigma(double& sx, double& sy, double& sz) const;
@@ -185,6 +194,7 @@ private:
     bool            m_initialised{false};
     bool            m_converged{false};
     int             m_epochCount{0};
+    int             m_rejectedCount{0};      ///< Rows removed by outlier screening.
     int             m_convergenceStreak{0};  ///< Consecutive epochs below threshold.
     int             m_isbGalIdx{-1};
 
@@ -192,6 +202,7 @@ private:
     std::map<SatKey, int>    m_ambIdx;
     std::map<SatKey, double> m_prevGf;
     std::map<SatKey, int>    m_satAbsentCount;
+    std::set<SatKey>         m_pendingReset;  ///< Ambiguities to reset at the next epoch.
 
     double m_prevX{0.0}, m_prevY{0.0}, m_prevZ{0.0};
     double m_ztdPrior{0.135};
