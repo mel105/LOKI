@@ -91,6 +91,21 @@ private:
 bool checkDownloadedFile(const std::filesystem::path& path, std::string& error);
 
 /**
+ * @brief Host part of a URL, without credentials.
+ * @param url  Absolute URL.
+ * @return     Host name, empty when the URL has no scheme.
+ */
+std::string urlHost(const std::string& url);
+
+/**
+ * @brief Readable text for a failed HTTP transfer, e.g. "HTTP 404 from host: ...".
+ * @param status  HTTP status code.
+ * @param host    Server that answered (after redirects).
+ * @return        Text for the log.
+ */
+std::string httpErrorText(long status, const std::string& host);
+
+/**
  * @brief Finds a 9-char RINEX 3 station ID in an HTML or FTP directory listing.
  *
  * Looks for a daily 30 s observation file "<STA4>NNCCC_X_<YYYYDDD>0000_01D_30S_MO.crx.gz".

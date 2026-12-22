@@ -31,11 +31,23 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Format a double for gnuplot inline data (scientific notation, 10 digits).
+// 12 decimals keep 1 ms resolution for axis times of about 1.5e9 s.
+constexpr int FMT_DIGITS = 12;
+
+// UTC seconds since the GPS epoch (MJD 44244). Unlike seconds of day the value
+// never wraps, and whole days keep HH:MM labels right on the gnuplot time axis.
+double axisSeconds(const GpsTime& t)
+{
+    constexpr double MJD_GPS_EPOCH   = 44244.0;
+    constexpr double SECONDS_PER_DAY = 86400.0;
+    return (t.toTimeStamp().mjd() - MJD_GPS_EPOCH) * SECONDS_PER_DAY;
+}
+
+// Format a double for gnuplot inline data (scientific notation).
 std::string fmt(double v)
 {
     std::ostringstream oss;
-    oss << std::scientific << std::setprecision(10) << v;
+    oss << std::scientific << std::setprecision(FMT_DIGITS) << v;
     return oss.str();
 }
 
@@ -114,10 +126,9 @@ std::string PlotGnss::fwdSlash(const std::string& p)
     return r;
 }
 
-double PlotGnss::toSecOfDay(const GpsTime& t)
+double PlotGnss::toAxisSec(const GpsTime& t)
 {
-    const auto ts = t.toTimeStamp();
-    return ts.hour() * 3600.0 + ts.minute() * 60.0 + ts.second();
+    return axisSeconds(t);
 }
 
 std::string PlotGnss::utcDateStr(const GpsTime& t)
@@ -137,14 +148,14 @@ std::string PlotGnss::utcDateStr(const GpsTime& t)
 
 std::string PlotGnss::xAxisUtcSetup(const std::string& xlabel)
 {
-    // Use gnuplot's time axis with seconds-of-day as the raw value.
-    // Format: HH:MM.  Tics every 3 hours.
+    // Format: HH:MM.  Range and tics follow the data, so a session of a few
+    // minutes and a session over midnight are both readable.
     std::ostringstream s;
     s << "set xdata time\n"
       << "set timefmt '%s'\n"
       << "set format x '%H:%M'\n"
-      << "set xtics 10800\n"          // 3-hour tics
-      << "set mxtics 3\n"             // minor tics every hour
+      << "set xtics autofreq\n"
+      << "set autoscale xfix\n"
       << "set xlabel '" << xlabel << "'\n";
     return s.str();
 }
@@ -173,7 +184,7 @@ void PlotGnss::plotSatCount(const ObsFile& obs) const
                 default: break;
             }
         }
-        blk << fmt(toSecOfDay(ep.time)) << " "
+        blk << fmt(toAxisSec(ep.time)) << " "
             << tot << " " << gps << " " << glo << " " << gal << " " << bds << "\n";
     }
     blk << "EOD";
@@ -227,7 +238,7 @@ void PlotGnss::plotElevation(const ObsFile& obs, const NavFile& nav) const
             ++cnt;
         }
         if (cnt == 0) continue;
-        blk << fmt(toSecOfDay(ep.time)) << " "
+        blk << fmt(toAxisSec(ep.time)) << " "
             << fmt(sumEl / cnt) << " " << fmt(minEl) << " " << fmt(maxEl) << "\n";
     }
     blk << "EOD";
@@ -453,7 +464,7 @@ void PlotGnss::plotDop(const std::vector<SppResult>& spp) const
     blk << "$DOP << EOD\n";
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " " << fmt(r.pdop) << "\n";
+        blk << fmt(toAxisSec(r.time)) << " " << fmt(r.pdop) << "\n";
     }
     blk << "EOD";
 
@@ -486,7 +497,7 @@ void PlotGnss::plotClockBias(const std::vector<SppResult>& spp) const
     blk << "$CLK << EOD\n";
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM) << " "
             << fmt(r.clkBiasM / C * 1.0e6) << "\n";
     }
@@ -528,7 +539,7 @@ void PlotGnss::plotResiduals(const std::vector<SppResult>& spp) const
         for (double res : r.residuals) { sumAbs += std::fabs(res); sumSq += res * res; }
         const double n   = static_cast<double>(r.residuals.size());
         const double rms = std::sqrt(sumSq / n);
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(sumAbs / n) << " " << fmt(rms) << "\n";
     }
     blk << "EOD";
@@ -576,7 +587,7 @@ void PlotGnss::plotIsb(const std::vector<SppResult>& spp) const
             return (it != r.isbM.end()) ? it->second
                                         : std::numeric_limits<double>::quiet_NaN();
         };
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(get("GLONASS")) << " "
             << fmt(get("GALILEO")) << " "
             << fmt(get("BEIDOU"))  << "\n";
@@ -615,7 +626,7 @@ void PlotGnss::plotPositionEcef(const std::vector<SppResult>& spp) const
     blk << "$POS << EOD\n";
     for (const auto& r : spp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(r.x) << " " << fmt(r.y) << " " << fmt(r.z) << "\n";
     }
     blk << "EOD";
@@ -663,7 +674,7 @@ void PlotGnss::plotPositionError(const std::vector<SppResult>& spp,
         const double dY = r.y - summary.refY;
         const double dZ = r.z - summary.refZ;
         const double d3 = std::sqrt(dX*dX + dY*dY + dZ*dZ);
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(dX) << " " << fmt(dY) << " " << fmt(dZ) << " " << fmt(d3) << "\n";
     }
     blk << "EOD";
@@ -951,7 +962,7 @@ void PlotGnss::plotPppCoordDiff(const std::vector<PppResult>& ppp,
         const EnuDiff d = ecefToEnuDiff(r.x, r.y, r.z,
                                          summary.refX, summary.refY, summary.refZ,
                                          wgs84);
-        const double sod = toSecOfDay(r.time);
+        const double sod = toAxisSec(r.time);
         blkSig << fmt(sod) << " "
                << fmt(r.sigmaYm) << " "
                << fmt(r.sigmaXm) << " "
@@ -1035,7 +1046,7 @@ void PlotGnss::plotPppTroposphere(const std::vector<PppResult>& ppp) const
     blk << "$TRP << EOD\n";
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(r.ztdTotalM) << " "
             << fmt(r.sigmaZtdM) << "\n";
     }
@@ -1128,23 +1139,23 @@ void PlotGnss::plotPppMotion(const std::vector<PppResult>& ppp) const
     for (const auto& r : ppp) {
         if (!r.valid) continue;
         const auto g = loki::geodesy::ecef2geod({r.x, r.y, r.z}, wgs84);
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(std::hypot(r.velE, r.velN) * 3.6) << " "
             << fmt(g.h) << " "
             << fmt(std::sqrt(r.posCov.trace()) * 100.0) << "\n";
         if (r.bothConverged) {
-            dif << fmt(toSecOfDay(r.time)) << " " << fmt(r.fwdBwdDiffM * 100.0) << "\n";
+            dif << fmt(toAxisSec(r.time)) << " " << fmt(r.fwdBwdDiffM * 100.0) << "\n";
             hasDiff = true;
         }
     }
     blk << "EOD";
     dif << "EOD";
 
-    double tMin = toSecOfDay(first->time), tMax = tMin;
+    double tMin = toAxisSec(first->time), tMax = tMin;
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        tMin = std::min(tMin, toSecOfDay(r.time));
-        tMax = std::max(tMax, toSecOfDay(r.time));
+        tMin = std::min(tMin, toAxisSec(r.time));
+        tMax = std::max(tMax, toAxisSec(r.time));
     }
     const std::string xRange = "set xrange ['" + std::to_string(tMin) + "':'"
                              + std::to_string(std::max(tMax, tMin + 1.0)) + "']";
@@ -1157,9 +1168,6 @@ void PlotGnss::plotPppMotion(const std::vector<PppResult>& ppp) const
     if (hasDiff) gp(dif.str());
     gp("set multiplot layout 3,1 title 'PPP motion (" + utcDateStr(first->time) + ")'");
     gp(xAxisUtcSetup(""));
-    // Sessions are often short: tics and range follow the data.
-    gp("set xtics autofreq");
-    gp("unset mxtics");
     gp(xRange);
     gp("set grid");
     gp("unset key");
@@ -1168,9 +1176,7 @@ void PlotGnss::plotPppMotion(const std::vector<PppResult>& ppp) const
     gp("set ylabel 'Ellipsoidal height [m]'");
     gp("plot $MOT u 1:3 w l lc rgb '#2ca02c' lw 1.5");
     gp(xAxisUtcSetup());
-    gp("set xtics autofreq");
-    gp("unset mxtics");
-    gp("set key top right");
+    gp("set key bottom right");
     gp("set yrange [0:*]");
     gp("set ylabel 'Uncertainty [cm]'");
     std::string cmd = "plot $MOT u 1:4 w l lc rgb '#d62728' lw 1.5 title 'formal 3D sigma'";
@@ -1199,7 +1205,7 @@ void PlotGnss::plotPppClock(const std::vector<PppResult>& ppp) const
     blk << "$CLK << EOD\n";
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM * M2NS) << " "
             << fmt(r.sigmaClkM * M2NS) << "\n";
     }
@@ -1263,7 +1269,7 @@ void PlotGnss::plotPppSatCount(const std::vector<PppResult>& ppp) const
             pctReset = static_cast<double>(prevNSats - r.nSats)
                        / static_cast<double>(prevNSats) * 100.0;
         }
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << r.nSats << " "
             << fmt(pctReset) << "\n";
         prevNSats = r.nSats;
@@ -1304,8 +1310,7 @@ buildResidualMap(const std::vector<PppResult>& ppp, int residualType)
     std::map<std::string, std::vector<std::pair<double,double>>> m;
     for (const auto& r : ppp) {
         if (!r.valid || r.satResiduals.empty()) continue;
-        const auto   ts  = r.time.toTimeStamp();
-        const double sod = ts.hour() * 3600.0 + ts.minute() * 60.0 + ts.second();
+        const double sod = axisSeconds(r.time);
         for (const auto& sr : r.satResiduals) {
             if (residualType == 1 && !sr.hasPhase) continue;
             const double res = (residualType == 0) ? sr.codeResM : sr.phaseResM;
@@ -1441,7 +1446,7 @@ void PlotGnss::plotPppAmbiguity(const std::vector<PppResult>& ppp) const
 
     const double interval = [&]() -> double {
         if (ppp.size() < 2) return 30.0;
-        return toSecOfDay(ppp[1].time) - toSecOfDay(ppp[0].time);
+        return toAxisSec(ppp[1].time) - toAxisSec(ppp[0].time);
     }();
 
     // Separate data for green arcs, yellow arcs, and red reset ticks.
@@ -1458,7 +1463,7 @@ void PlotGnss::plotPppAmbiguity(const std::vector<PppResult>& ppp) const
 
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        const double sod = toSecOfDay(r.time);
+        const double sod = toAxisSec(r.time);
 
         std::set<std::string> seenThisEpoch;
         for (const auto& sr : r.satResiduals) {
@@ -1558,7 +1563,7 @@ void PlotGnss::plotPppPositionError(const std::vector<PppResult>& ppp,
         const double dY = r.y - summary.refY;
         const double dZ = r.z - summary.refZ;
         const double d3 = std::sqrt(dX*dX + dY*dY + dZ*dZ);
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(dX) << " " << fmt(dY) << " " << fmt(dZ) << " "
             << fmt(d3) << " " << (r.converged ? 1 : 0) << "\n";
     }
@@ -1604,7 +1609,7 @@ void PlotGnss::plotPppClockBias(const std::vector<PppResult>& ppp) const
     blk << "$CLK << EOD\n";
     for (const auto& r : ppp) {
         if (!r.valid) continue;
-        blk << fmt(toSecOfDay(r.time)) << " "
+        blk << fmt(toAxisSec(r.time)) << " "
             << fmt(r.clkBiasM) << " "
             << fmt(r.clkBiasM / C * 1.0e6) << " "
             << (r.converged ? 1 : 0) << "\n";

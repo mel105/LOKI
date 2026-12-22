@@ -113,11 +113,11 @@ e.g. 2024-03-15 -> `2024/075/`
 | ANTEX | files.igs.org | `.atx` | One-time download |
 | NAV broadcast | cddis.nasa.gov | `.rnx.gz` | Mixed GNSS (GPS+GAL+GLO+BDS) |
 | OBS RINEX3 | epncb.oma.be (EUREF/EPN) | `.crx.gz` | Hatanaka compressed |
-| SP3 MGEX | ftp.aiub.unibe.ch (CODE) | `.SP3.gz` | Multi-GNSS precise orbits |
-| CLK MGEX | ftp.aiub.unibe.ch (CODE) | `.CLK.gz` | 30s precise clocks |
-| IONEX | ftp.aiub.unibe.ch (CODE) | `.ION.gz` | Hourly TEC maps |
-| OSB BIAS | ftp.aiub.unibe.ch (CODE) | `.BIA.gz` | SINEX BIAS OSB |
-| DCB | ftp.aiub.unibe.ch (CODE) | `.DCB.Z` | P1C1, P1P2 monthly |
+| SP3 MGEX | www.aiub.unibe.ch/download (CODE) | `.SP3.gz` | Multi-GNSS precise orbits |
+| CLK MGEX | www.aiub.unibe.ch/download (CODE) | `.CLK.gz` | 30s precise clocks |
+| IONEX | www.aiub.unibe.ch/download (CODE) | `.ION.gz` | Hourly TEC maps |
+| OSB BIAS | www.aiub.unibe.ch/download (CODE) | `.BIA.gz` | SINEX BIAS OSB |
+| DCB | www.aiub.unibe.ch/download (CODE) | `.DCB.Z` | P1C1, P1P2 monthly |
 | VMF3 | vmf.geo.tuwien.ac.at | plain text | 6-hourly, YYYYMMDD format |
 | EOP | datacenter.iers.org | `.csv` | finals2000A |
 | Leap seconds | hpiers.obspm.fr | plain text | |

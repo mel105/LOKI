@@ -7879,8 +7879,8 @@ currently has no effect (PPP solver not yet implemented).
 | `ambiguity_resolution` | Enable PPP-AR using OSB/FCB products. Requires `osb_file`. Planned. |
 
 Product sources:
-- SP3 + CLK + BIAS: CODE Bern MGEX final -- `ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/`
-- IONEX + DCB: CODE Bern -- `ftp.aiub.unibe.ch/CODE/YYYY/`
+- SP3 + CLK + BIAS: CODE Bern MGEX final -- `https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/YYYY/`
+- IONEX + DCB: CODE Bern -- `https://www.aiub.unibe.ch/download/CODE/YYYY/`
 - ANTEX: IGS -- `igs20.atx` (current IGS antenna model)
 - VMF3 filenames use YYYYMMDD format, NOT DOY: `VMF3_20240315.H00`
 
@@ -8375,7 +8375,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
     "data_dir":       "INPUT/GNSS/gnss_data",
     "station_id":     "",
     "products":       [],
-    "orbit_products": ["COD0MGXFIN", "IGS0OPSFIN"],
+    "orbit_products": ["COD0MGXFIN", "COD0OPSFIN", "IGS0OPSFIN"],
     "overwrite":      false
 }
 ```
@@ -8385,7 +8385,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 | `data_dir` | `"INPUT/GNSS/gnss_data"` | GNSS data directory, relative to `workspace`. Downloads go here and empty input paths are looked up here. |
 | `station_id` | `""` | 9-character RINEX 3 station ID, e.g. `GOPE00CZE`. Empty: taken from `station` when it has 9 characters, otherwise found in the BKG / EPN directory listing. |
 | `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`. Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
-| `orbit_products` | `["COD0MGXFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `IGS0OPSFIN` = IGS final (GPS only). |
+| `orbit_products` | `["COD0MGXFIN","COD0OPSFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `COD0OPSFIN` = CODE final (GPS, GLONASS, Galileo), `IGS0OPSFIN` = IGS final (GPS only). |
 | `overwrite` | `false` | Download again files that already exist. |
 | `stall_timeout_s` | `60` | Abort a transfer when no data arrives for this many seconds. |
 
@@ -8407,9 +8407,10 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 |---|---|
 | OBS | EPN CB `ftp://epncb.oma.be/pub/obs/`, BKG `igs.bkg.bund.de/root_ftp/EUREF/obs/`, BKG `.../IGS/obs/`, CDDIS |
 | NAV | BKG `igs.bkg.bund.de/root_ftp/IGS/BRDC/`, CDDIS |
-| SP3, CLK (COD0MGXFIN) | CODE `ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/`, CDDIS `products/mgex/WWWW/` |
+| SP3, CLK (COD0MGXFIN) | CODE `https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/YYYY/`, CDDIS `products/WWWW/` and `products/mgex/WWWW/` |
+| SP3, CLK (COD0OPSFIN) | SOPAC `https://garner.ucsd.edu/pub/products/WWWW/`, CDDIS `products/WWWW/` |
 | SP3, CLK (IGS0OPSFIN) | BKG `igs.bkg.bund.de/root_ftp/IGS/products/WWWW/`, CDDIS `products/WWWW/` |
-| OSB | CODE `ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/YYYY/`, CDDIS `products/mgex/WWWW/` |
+| OSB | CODE `https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/YYYY/`, CDDIS `products/WWWW/` and `products/mgex/WWWW/`; then `COD0OPSRAP` from SOPAC, CDDIS `products/WWWW/` |
 | ANTEX | `https://files.igs.org/pub/station/general/igs20.atx` |
 | VMF3 | TU Wien `vmf.geo.tuwien.ac.at` (VMF3_OP, then VMF3_FC) |
 
@@ -8419,6 +8420,9 @@ NASA CDDIS needs a free NASA Earthdata account. Put the credentials into
 ```
 machine urs.earthdata.nasa.gov login <user> password <password>
 ```
+
+A failed transfer is logged with the HTTP status and the server that answered:
+401 = login rejected, 403 = access denied, 404 = the file is not there.
 
 Without this file the CDDIS sources are skipped. All other sources need no login.
 

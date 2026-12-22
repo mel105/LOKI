@@ -169,15 +169,15 @@ private:
                         const std::string& plotType) const;
     static std::string fwdSlash(const std::string& p);
 
-    // Converts a GpsTime to a fractional hour value (0-24) for gnuplot
-    // time axis.  Returns seconds-since-midnight as a double.
-    static double toSecOfDay(const GpsTime& t);
+    // Converts a GpsTime to UTC seconds for the gnuplot time axis. The value
+    // grows over midnight, so sessions of several days plot correctly.
+    static double toAxisSec(const GpsTime& t);
 
     // Returns the UTC date string "DD-MM-YYYY" for a GpsTime.
     static std::string utcDateStr(const GpsTime& t);
 
     // Emits gnuplot commands to set up a UTC HH:MM x-axis.
-    // dayStartSec is toSecOfDay() of the first epoch (anchors the axis).
+    // The range and the tics follow the data.
     static std::string xAxisUtcSetup(const std::string& xlabel = "UTC");
 };
 

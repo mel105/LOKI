@@ -11,7 +11,7 @@
 #
 # Sources:
 #   PECNY/GOP   ftp.pecny.cz              -- RINEX obs (GOPE)
-#   CODE Bern   ftp.aiub.unibe.ch         -- SP3, CLK, DCB, IONEX, BIAS
+#   CODE Bern   www.aiub.unibe.ch/download         -- SP3, CLK, DCB, IONEX, BIAS
 #   CDDIS       cddis.nasa.gov            -- SINEX ZTD, IGS products
 #   IGS         files.igs.org             -- ANTEX
 #   TU Wien     vmf.geo.tuwien.ac.at      -- VMF3
@@ -519,13 +519,13 @@ download_sp3() {
         # CODE final: COD0MGXFIN_YYYY_DDD_01D_05M_ORB.SP3.gz (MGEX, multi-GNSS)
         local file_mgex="COD0MGXFIN_${year}${doy}0000_01D_05M_ORB.SP3.gz"
         local dest_mgex="${dest_dir}/${file_mgex}"
-        local url_code_mgex="ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/${year}/${file_mgex}"
+        local url_code_mgex="https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/${year}/${file_mgex}"
 
 
         # CODE GPS-only fallback: COD<week><dow>.EPH.Z
         local file_gps="COD${gpsweek}${gpsdow}.EPH.Z"
         local dest_gps="${dest_dir}/${file_gps}"
-        local url_code_gps="ftp://ftp.aiub.unibe.ch/CODE/${year}/${file_gps}"
+        local url_code_gps="https://www.aiub.unibe.ch/download/CODE/${year}/${file_gps}"
 
         if ! download_file "${url_code_mgex}" "${dest_mgex}" "SP3 MGEX ${date_str}"; then
             download_file "${url_code_gps}" "${dest_gps}" "SP3 GPS-only ${date_str}" || true
@@ -548,12 +548,12 @@ download_clk() {
         # CODE MGEX clock: COD0MGXFIN_YYYY_DDD_01D_30S_CLK.CLK.gz
         local file_mgex="COD0MGXFIN_${year}${doy}0000_01D_30S_CLK.CLK.gz"
         local dest_mgex="${dest_dir}/${file_mgex}"
-        local url_mgex="ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/${year}/${file_mgex}"
+        local url_mgex="https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/${year}/${file_mgex}"
 
         # GPS-only fallback: COD<week><dow>.CLK.Z
         local file_gps="COD${gpsweek}${gpsdow}.CLK.Z"
         local dest_gps="${dest_dir}/${file_gps}"
-        local url_gps="ftp://ftp.aiub.unibe.ch/CODE/${year}/${file_gps}"
+        local url_gps="https://www.aiub.unibe.ch/download/CODE/${year}/${file_gps}"
 
         if ! download_file "${url_mgex}" "${dest_mgex}" "CLK MGEX ${date_str}"; then
             download_file "${url_gps}" "${dest_gps}" "CLK GPS-only ${date_str}" || true
@@ -576,13 +576,13 @@ download_ionex() {
         # CODE IONEX: COD0OPSFIN_YYYY_DDD_01D_01H_GIM.ION.gz (hourly, preferred)
         local file_hr="COD0OPSFIN_${year}${doy}0000_01D_01H_GIM.ION.gz"
         local dest_hr="${dest_dir}/${file_hr}"
-        local url_hr="ftp://ftp.aiub.unibe.ch/CODE/${year}/${file_hr}"
+        local url_hr="https://www.aiub.unibe.ch/download/CODE/${year}/${file_hr}"
 
         # Daily fallback: CODG<doy>0.<yy>i.Z
         local yy="${year:2:2}"
         local file_daily="CODG${doy}0.${yy}i.Z"
         local dest_daily="${dest_dir}/${file_daily}"
-        local url_daily="ftp://ftp.aiub.unibe.ch/CODE/${year}/${file_daily}"
+        local url_daily="https://www.aiub.unibe.ch/download/CODE/${year}/${file_daily}"
 
         if ! download_file "${url_hr}" "${dest_hr}" "IONEX hourly ${date_str}"; then
             download_file "${url_daily}" "${dest_daily}" "IONEX daily ${date_str}" || true
@@ -606,7 +606,7 @@ download_dcb() {
         for dcb_type in P1C1 P1P2; do
             local file="${dcb_type}${yy}${month}.DCB.Z"
             local dest="${dest_dir}/${file}"
-            local url="ftp://ftp.aiub.unibe.ch/CODE/${year}/${file}"
+            local url="https://www.aiub.unibe.ch/download/CODE/${year}/${file}"
             download_file "${url}" "${dest}" "DCB ${dcb_type} ${year}-${month}" || true
         done
     done
@@ -624,7 +624,7 @@ download_bias() {
         # CODE OSB: COD0MGXFIN_YYYY_DDD_01D_01D_OSB.BIA.gz
         local file="COD0MGXFIN_${year}${doy}0000_01D_01D_OSB.BIA.gz"
         local dest="${dest_dir}/${file}"
-        local url="ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE/${year}/${file}"
+        local url="https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/${year}/${file}"
         download_file "${url}" "${dest}" "OSB BIAS ${date_str}" || true
     done
 }

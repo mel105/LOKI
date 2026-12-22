@@ -128,6 +128,20 @@ CurlHandle makeHandle(const std::string& url, long stallTimeoutS, const std::str
     return h;
 }
 
+// Error text with the HTTP status and the host that answered. The host may differ
+// from the requested one after redirects (cddis -> urs.earthdata.nasa.gov).
+std::string transferError(CURL* h, CURLcode rc)
+{
+    long status = 0;
+    curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+    const char* effective = nullptr;
+    curl_easy_getinfo(h, CURLINFO_EFFECTIVE_URL, &effective);
+    const std::string host = urlHost(effective != nullptr ? effective : "");
+    if (rc == CURLE_HTTP_RETURNED_ERROR)
+        return httpErrorText(status, host);
+    return std::string(curl_easy_strerror(rc)) + (host.empty() ? "" : " [" + host + "]");
+}
+
 #endif // LOKI_GNSS_HAVE_CURL
 
 const char* statusText(DownloadOutcome::Status s)
@@ -146,6 +160,28 @@ const char* statusText(DownloadOutcome::Status s)
 // =============================================================================
 //  Free helpers
 // =============================================================================
+
+std::string urlHost(const std::string& url)
+{
+    const auto scheme = url.find("://");
+    if (scheme == std::string::npos) return {};
+    const auto begin = scheme + 3;
+    std::string host = url.substr(begin, url.find_first_of("/?#", begin) - begin);
+    const auto at = host.rfind('@');
+    return at == std::string::npos ? host : host.substr(at + 1);
+}
+
+std::string httpErrorText(long status, const std::string& host)
+{
+    constexpr long HTTP_UNAUTHORIZED = 401;
+    constexpr long HTTP_FORBIDDEN    = 403;
+    constexpr long HTTP_NOT_FOUND    = 404;
+    std::string s = "HTTP " + std::to_string(status) + " from " + host;
+    if (status == HTTP_UNAUTHORIZED)   s += ": login rejected, check user and password in .netrc";
+    else if (status == HTTP_FORBIDDEN) s += ": access denied";
+    else if (status == HTTP_NOT_FOUND) s += ": file not found on the server";
+    return s;
+}
 
 bool checkDownloadedFile(const std::filesystem::path& path, std::string& error)
 {
@@ -400,6 +436,7 @@ bool GnssDownloader::_fetchFile(const std::string& url, const std::filesystem::p
 
     const std::filesystem::path part = dest.string() + ".part";
     CURLcode rc = CURLE_OK;
+    std::string failure;
     {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);
         if (!out) { error = "cannot write " + part.string(); return false; }
@@ -407,10 +444,11 @@ bool GnssDownloader::_fetchFile(const std::string& url, const std::filesystem::p
         curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, &writeToStream);
         curl_easy_setopt(h.get(), CURLOPT_WRITEDATA, &out);
         rc = curl_easy_perform(h.get());
+        if (rc != CURLE_OK) failure = transferError(h.get(), rc);
         out.close();
     }
     if (rc != CURLE_OK) {
-        error = curl_easy_strerror(rc);
+        error = failure;
         std::filesystem::remove(part, ec);
         return false;
     }
@@ -436,7 +474,7 @@ bool GnssDownloader::_fetchText(const std::string& url, std::string& text,
     curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, &writeToString);
     curl_easy_setopt(h.get(), CURLOPT_WRITEDATA, &text);
     const CURLcode rc = curl_easy_perform(h.get());
-    if (rc != CURLE_OK) { error = curl_easy_strerror(rc); return false; }
+    if (rc != CURLE_OK) { error = transferError(h.get(), rc); return false; }
     return true;
 }
 

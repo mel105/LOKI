@@ -20,8 +20,10 @@ namespace {
 constexpr const char* BKG_ROOT   = "https://igs.bkg.bund.de/root_ftp";
 // EUREF/EPN central bureau, anonymous FTP.
 constexpr const char* EPN_ROOT   = "ftp://epncb.oma.be/pub/obs";
-// CODE Bern, anonymous FTP (MGEX products).
-constexpr const char* CODE_MGEX  = "ftp://ftp.aiub.unibe.ch/CODE_MGEX/CODE";
+// CODE Bern, HTTPS without login (MGEX products). The FTP server ended in June 2026.
+constexpr const char* CODE_MGEX  = "https://www.aiub.unibe.ch/download/CODE_MGEX/CODE";
+// SOPAC / CSRC San Diego (IGS global data centre), HTTPS without login.
+constexpr const char* SOPAC_ROOT = "https://garner.ucsd.edu/pub/products";
 // NASA CDDIS, HTTPS with NASA Earthdata login (~/.netrc).
 constexpr const char* CDDIS_ROOT = "https://cddis.nasa.gov/archive/gnss";
 // IGS antenna model.
@@ -32,7 +34,10 @@ constexpr const char* VMF3_FC    = "https://vmf.geo.tuwien.ac.at/trop_products/G
 
 constexpr const char* ANTEX_FILE = "igs20.atx";
 constexpr const char* FAMILY_CODE_MGEX = "COD0MGXFIN";
+constexpr const char* FAMILY_CODE_FINAL = "COD0OPSFIN";
 constexpr const char* FAMILY_IGS_FINAL = "IGS0OPSFIN";
+// CODE biases for the operational products are archived with the rapid solution.
+constexpr const char* FAMILY_CODE_RAPID = "COD0OPSRAP";
 
 constexpr int MIN_YEAR = 1994;  // first IGS products
 constexpr int MAX_YEAR = 2100;
@@ -211,9 +216,9 @@ GnssProductCatalog::GnssProductCatalog(std::filesystem::path    dataDir,
         setStationId(m_stationId);
 
     for (const auto& fam : m_orbitProducts) {
-        if (fam != FAMILY_CODE_MGEX && fam != FAMILY_IGS_FINAL)
+        if (fam != FAMILY_CODE_MGEX && fam != FAMILY_CODE_FINAL && fam != FAMILY_IGS_FINAL)
             throw ConfigException("GNSS download: unknown orbit product '" + fam
-                                  + "'. Valid: COD0MGXFIN, IGS0OPSFIN.");
+                                  + "'. Valid: COD0MGXFIN, COD0OPSFIN, IGS0OPSFIN.");
     }
     if (m_orbitProducts.empty())
         throw ConfigException("GNSS download: gnss.download.orbit_products must not be empty.");
@@ -286,7 +291,14 @@ ProductRequest GnssProductCatalog::_orbit(GnssProduct product) const
             const std::string f = std::string(FAMILY_CODE_MGEX) + "_" + _longNameDay()
                 + (isSp3 ? "_01D_05M_ORB.SP3.gz" : "_01D_30S_CLK.CLK.gz");
             r.candidates.push_back({f, std::string(CODE_MGEX) + "/" + _yyyy() + "/" + f, fam});
-            r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/products/mgex/" + _week() + "/" + f,
+            // CDDIS keeps long-name products in the main weekly directory; mgex is older.
+            for (const char* dir : {"/products/", "/products/mgex/"})
+                r.candidates.push_back({f, std::string(CDDIS_ROOT) + dir + _week() + "/" + f, fam});
+        } else if (fam == FAMILY_CODE_FINAL) {
+            const std::string f = std::string(FAMILY_CODE_FINAL) + "_" + _longNameDay()
+                + (isSp3 ? "_01D_05M_ORB.SP3.gz" : "_01D_30S_CLK.CLK.gz");
+            r.candidates.push_back({f, std::string(SOPAC_ROOT) + "/" + _week() + "/" + f, fam});
+            r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/products/" + _week() + "/" + f,
                                     fam});
         } else if (fam == FAMILY_IGS_FINAL) {
             const std::string f = std::string(FAMILY_IGS_FINAL) + "_" + _longNameDay()
@@ -305,8 +317,15 @@ ProductRequest GnssProductCatalog::_osb() const
     ProductRequest r{GnssProduct::OSB, m_dataDir / "bias", {}};
     const std::string f = std::string(FAMILY_CODE_MGEX) + "_" + _longNameDay() + "_01D_01D_OSB.BIA.gz";
     r.candidates.push_back({f, std::string(CODE_MGEX) + "/" + _yyyy() + "/" + f, FAMILY_CODE_MGEX});
-    r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/products/mgex/" + _week() + "/" + f,
-                            FAMILY_CODE_MGEX});
+    for (const char* dir : {"/products/", "/products/mgex/"})
+        r.candidates.push_back({f, std::string(CDDIS_ROOT) + dir + _week() + "/" + f,
+                                FAMILY_CODE_MGEX});
+    const std::string rapid = std::string(FAMILY_CODE_RAPID) + "_" + _longNameDay()
+        + "_01D_01D_OSB.BIA.gz";
+    r.candidates.push_back({rapid, std::string(SOPAC_ROOT) + "/" + _week() + "/" + rapid,
+                            FAMILY_CODE_RAPID});
+    r.candidates.push_back({rapid, std::string(CDDIS_ROOT) + "/products/" + _week() + "/" + rapid,
+                            FAMILY_CODE_RAPID});
     return r;
 }
 
