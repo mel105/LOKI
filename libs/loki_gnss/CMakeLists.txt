@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_gnss STATIC
+    src/gnssConfigLoader.cpp
     src/rinexNavParser.cpp
     src/rinexObsParser.cpp
     src/keplerOrbit.cpp

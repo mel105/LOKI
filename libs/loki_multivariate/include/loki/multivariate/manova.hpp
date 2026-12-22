@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 #include <vector>
 

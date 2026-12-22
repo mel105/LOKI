@@ -13,7 +13,7 @@ using namespace loki::ssa;
 //  Construction
 // ----------------------------------------------------------------------------
 
-SsaReconstructor::SsaReconstructor(const AppConfig& cfg)
+SsaReconstructor::SsaReconstructor(const SsaAppConfig& cfg)
     : m_cfg{cfg}
 {}
 

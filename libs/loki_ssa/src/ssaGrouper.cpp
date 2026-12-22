@@ -18,7 +18,7 @@ using namespace loki::ssa;
 //  Construction
 // ----------------------------------------------------------------------------
 
-SsaGrouper::SsaGrouper(const AppConfig& cfg)
+SsaGrouper::SsaGrouper(const SsaAppConfig& cfg)
     : m_cfg{cfg}
 {}
 

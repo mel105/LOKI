@@ -11,6 +11,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -18,6 +19,7 @@ from typing import Dict, List, Optional
 
 from . import history
 from . import modules as mods
+from . import plots
 from . import projects
 from . import results
 from .settings import Settings, is_windows
@@ -49,6 +51,7 @@ class Run:
         self.proc: Optional[subprocess.Popen] = None
         self.stopping = False
         self.lock = threading.Lock()
+        self.python_plots: List[str] = []      # images drawn by studio.plots
         self.config = config
         self.config_path = self._write_config(config)
 
@@ -126,6 +129,8 @@ class Run:
                 self.error = f"{self.module.exe} exited with code {self.returncode}."
         try:
             outs = results.collect(self.settings.workspace, self.started)
+            if status == "done" and not self.download:
+                self._draw_plots(outs["csv"])
             if not self.download:
                 history.archive(self.settings.workspace, self.module.id, self.started,
                                 status, outs["csv"], self.config_path)
@@ -134,6 +139,29 @@ class Run:
         # Status last: the page stops polling once it sees a final status.
         self.finished = time.time()
         self.status = status
+
+    def _draw_plots(self, csv_files: List[dict]) -> None:
+        """Python plots of the CSV files; a failure never affects the run itself."""
+        program = self.module.id
+        files = [f for f in csv_files if f["name"].startswith(program + "_")]
+        if not files or not plots.supported(program):
+            return
+        problem = plots.missing_packages()
+        if problem:
+            self._add(f"[LOKI Studio] Python plots skipped: {problem}. To get them, install "
+                      f"the packages listed in gui/{plots.REQUIREMENTS} for {sys.executable}")
+            return
+        section = self.config.get("plots")
+        fmt = section.get("output_format") if isinstance(section, dict) else None
+        if fmt not in plots.FORMATS:
+            fmt = plots.DEFAULT_FORMAT
+        out = os.path.join(self.settings.workspace, "OUTPUT", "IMG")
+        for f in files:
+            try:
+                self.python_plots += plots.render(program, f["path"], out, fmt)
+            except Exception as exc:  # noqa: BLE001 - drawing must not fail the run
+                self._add(f"[LOKI Studio] Python plots of {f['name']} failed: {exc}")
+        self._add(f"[LOKI Studio] Python plots drawn: {len(self.python_plots)}")
 
     def stop(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
@@ -175,6 +203,9 @@ class Run:
         }
         if self.status in ("done", "failed", "stopped"):
             out["outputs"] = results.collect(self.settings.workspace, self.started)
+            # Python plots first, in the order they were drawn (overview first).
+            order = {os.path.basename(p): i for i, p in enumerate(self.python_plots)}
+            out["outputs"]["images"].sort(key=lambda f: order.get(f["name"], len(order)))
         return out
 
 

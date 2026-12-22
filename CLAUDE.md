@@ -274,6 +274,34 @@ loki_seismology       (depends on loki_core + loki_gnss +
 
 ---
 
+## Configuration architecture
+
+Every module owns its configuration; loki_core keeps only the shared part.
+
+- `loki_core/core/config.hpp`: enums, `InputConfig`, `OutputConfig`,
+  `DeseasonalizationConfig`, `PlotConfig` (output format, plot options and the
+  generic flags timeSeries/comparison/histogram/acf/pacfPlot/qqPlot/boxplot),
+  `StatsConfig`, `SpatialInputConfig` / `GeodesyInputConfig` (used by the core
+  loaders) and the base struct `AppConfig`.
+- `loki_core/math/krigingConfig.hpp`: `KrigingConfig` and sub-configs (used by
+  core kriging math).
+- `loki_core/core/configUtils.hpp`: `configutil::getOrDefault`, `configutil::resolvePath`.
+- `ConfigLoader::load()` returns the shared `AppConfig`; `ConfigLoader::loadBase()`
+  fills the shared sections of any derived struct and returns the JSON root.
+- Module `xxx`: `include/loki/xxx/xxxConfig.hpp` holds `XxxConfig`, its sub-configs,
+  `XxxPlotConfig` (module flags of the JSON "plots" section) and
+  `struct XxxAppConfig : AppConfig { XxxConfig xxx; XxxPlotConfig xxxPlots; }`.
+  `xxxConfigLoader.hpp/.cpp` holds `XxxConfigLoader::load/parse/parsePlots`.
+- Analyzers and plotters of a module take `XxxAppConfig`; core classes (`Plot`,
+  `DataManager`, loaders) take `AppConfig` and accept the derived struct.
+- Module plot flags are read as `cfg.xxxPlots.flag`, generic ones as `cfg.plots.flag`.
+- Exceptions: `HomogeneityAppConfig` derives from `OutlierAppConfig` (PlotOutlier);
+  `SimulateAppConfig` also carries `ArimaConfig arima`.
+- JSON files are unchanged: each loader reads its section plus its flags from "plots".
+- Adding a config key: edit only the module `xxxConfig.hpp` + `xxxConfigLoader.cpp`.
+
+---
+
 ## Project Structure Reference
 
 ```
@@ -417,7 +445,7 @@ loki/
 ### GCC 13 aggregate-init bug -- CRITICAL
 Any `Config` struct with enum member + default value CANNOT be a nested struct inside
 a class. Define outside with descriptive name, add `using` alias inside class.
-All `XxxConfig` structs in `config.hpp` follow this pattern.
+All `XxxConfig` structs (core `config.hpp` and module `xxxConfig.hpp`) follow this pattern.
 
 ### Eigen BDCSVD linking bug -- CRITICAL
 `Eigen::BDCSVD` causes `undefined reference` errors when used in `.cpp` files compiled
@@ -784,9 +812,7 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 - loki_gnss CMakeLists: must include Eigen3 system includes and link zlib (-lz).
 - GnssFiguresConfig lives in GnssConfig (not PlotConfig) -- per-method figures
   sections (spp/ppp/rtk) follow the GNSS-specific hierarchy in gnss.json.
-  Other modules use PlotConfig booleans as before.
-- PlotConfig in config.hpp has geodesy plot flags (geodCovariancePanel,
-  geodDistanceBar) -- added but parsePlots patch not yet applied to configLoader.
+  Other modules use their XxxPlotConfig booleans (see Configuration architecture).
 
   ---
 

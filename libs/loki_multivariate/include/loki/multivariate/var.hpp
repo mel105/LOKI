@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 namespace loki::multivariate {
 
@@ -49,7 +49,7 @@ public:
 
     /**
      * @brief Constructs a VAR engine with the given configuration.
-     * @param cfg VAR configuration from AppConfig.
+     * @param cfg VAR configuration from MultivariateAppConfig.
      */
     explicit Var(const MultivariateVarConfig& cfg);
 

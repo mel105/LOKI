@@ -2,7 +2,7 @@
 
 #include "loki/kalman/kalmanResult.hpp"
 
-#include "loki/core/config.hpp"
+#include "loki/kalman/kalmanConfig.hpp"
 
 #include <filesystem>
 #include <string>
@@ -37,7 +37,7 @@ public:
      * @brief Constructs the plotter bound to the given configuration.
      * @param cfg Full application configuration (imgDir, PlotConfig, format).
      */
-    explicit PlotKalman(const AppConfig& cfg);
+    explicit PlotKalman(const KalmanAppConfig& cfg);
 
     /**
      * @brief Calls all enabled plot methods in sequence.
@@ -111,7 +111,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    KalmanAppConfig m_cfg;
 
     // ---- helpers ------------------------------------------------------------
 

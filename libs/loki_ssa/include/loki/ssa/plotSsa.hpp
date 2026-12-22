@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/ssa/ssaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/ssa/ssaConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <filesystem>
@@ -31,9 +31,9 @@ public:
 
     /**
      * @brief Constructs a PlotSsa bound to the given application configuration.
-     * @param cfg Application configuration. AppConfig::imgDir must be set.
+     * @param cfg Application configuration. SsaAppConfig::imgDir must be set.
      */
-    explicit PlotSsa(const AppConfig& cfg);
+    explicit PlotSsa(const SsaAppConfig& cfg);
 
     /**
      * @brief Renders all enabled SSA plots for one series.
@@ -115,7 +115,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SsaAppConfig m_cfg;
 
     /// Build base filename stem: "ssa_[dataset]_[componentName]"
     [[nodiscard]] std::string _baseName(const TimeSeries& ts) const;

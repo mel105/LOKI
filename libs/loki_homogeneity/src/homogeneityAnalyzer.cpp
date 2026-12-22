@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <numeric>
 #include <sstream>
 #include <string>
@@ -166,7 +167,7 @@ std::vector<SegStats> buildSegmentStats(const TimeSeries&              ts,
 //  Construction
 // ---------------------------------------------------------------------------
 
-HomogeneityAnalyzer::HomogeneityAnalyzer(const AppConfig& cfg)
+HomogeneityAnalyzer::HomogeneityAnalyzer(const HomogeneityAppConfig& cfg)
     : m_cfg{cfg}
 {}
 
@@ -688,10 +689,18 @@ void HomogeneityAnalyzer::_writeCsv(const TimeSeries&       original,
     ofs << "mjd;original;seasonal;deseasonalized;adjusted;flag;change_point\n";
     ofs << std::fixed << std::setprecision(10);
 
-    const std::size_t n = original.size();
+    // Gap filling may insert epochs, so the result vectors follow the time axis of
+    // the gap-filled series, not of the input. Inserted epochs have no original value.
+    const TimeSeries& grid = result.preOutlierCleaned;
+    const std::size_t n    = grid.size();
+    std::size_t       next = 0;   // first input epoch not written yet
     for (std::size_t i = 0; i < n; ++i) {
-        const double mjd    = original[i].time.mjd();
-        const double orig   = original[i].value;
+        const double mjd    = grid[i].time.mjd();
+        const bool   isOrig = next < original.size() && original[next].time.mjd() <= mjd;
+        const double orig   = isOrig ? original[next].value
+                                     : std::numeric_limits<double>::quiet_NaN();
+        const int    flag   = isOrig ? original[next].flag : grid[i].flag;
+        if (isOrig) ++next;
         const double seas   = (i < result.seasonal.size())
                               ? result.seasonal[i]
                               : std::numeric_limits<double>::quiet_NaN();
@@ -701,7 +710,6 @@ void HomogeneityAnalyzer::_writeCsv(const TimeSeries&       original,
         const double adj    = (i < result.adjustedSeries.size())
                               ? result.adjustedSeries[i].value
                               : std::numeric_limits<double>::quiet_NaN();
-        const int    flag   = original[i].flag;
 
         bool isCp = false;
         for (const auto& cp : result.changePoints) {

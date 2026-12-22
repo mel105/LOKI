@@ -17,7 +17,7 @@ using namespace loki::arima;
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotArima::PlotArima(const AppConfig& cfg)
+PlotArima::PlotArima(const ArimaAppConfig& cfg)
     : m_cfg{cfg}
 {
     std::filesystem::create_directories(m_cfg.imgDir);
@@ -33,7 +33,7 @@ void PlotArima::plotAll(const TimeSeries&          filled,
                          const ForecastResult&      forecast,
                          int                        forecastTail) const
 {
-    const auto& p = m_cfg.plots;
+    const auto& p = m_cfg.arimaPlots;
 
     if (p.arimaOverlay) {
         try { plotOverlay(filled, residuals, result); }

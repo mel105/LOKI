@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_decomposition STATIC
+    src/decompositionConfigLoader.cpp
     src/classicalDecomposer.cpp
     src/stlDecomposer.cpp
     src/decompositionAnalyzer.cpp

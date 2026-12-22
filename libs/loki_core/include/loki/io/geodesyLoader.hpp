@@ -61,12 +61,13 @@ public:
      * @brief Construct from application configuration.
      *
      * Reads file path, delimiter, coord system and stateSize from
-     * cfg.geodesy.input. The file path is resolved against
-     * cfg.workspace / "INPUT/" when not absolute.
+     * input. The file path is resolved against cfg.workspace / "INPUT/"
+     * when not absolute.
      *
-     * @param cfg  Fully populated AppConfig.
+     * @param cfg    AppConfig (workspace root).
+     * @param input  Geodesy input settings (JSON section "geodesy.input").
      */
-    explicit GeodesyLoader(const AppConfig& cfg);
+    GeodesyLoader(const AppConfig& cfg, const GeodesyInputConfig& input);
 
     /**
      * @brief Load and parse the configured data file.
@@ -80,7 +81,8 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    AppConfig          m_cfg;
+    GeodesyInputConfig m_input;
 
     // Resolve file path against workspace/INPUT/
     std::filesystem::path _resolvePath() const;

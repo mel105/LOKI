@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 namespace loki::multivariate {
 
@@ -32,7 +32,7 @@ public:
 
     /**
      * @brief Constructs a PCA engine with the given configuration.
-     * @param cfg PCA configuration from AppConfig.
+     * @param cfg PCA configuration from MultivariateAppConfig.
      */
     explicit Pca(const MultivariatePcaConfig& cfg);
 

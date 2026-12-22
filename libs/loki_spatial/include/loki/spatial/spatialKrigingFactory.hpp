@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/spatial/spatialConfig.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/spatial/spatialKrigingBase.hpp>
 #include <loki/spatial/spatialKrigingOrdinary.hpp>

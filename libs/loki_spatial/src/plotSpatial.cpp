@@ -19,7 +19,7 @@ namespace loki::spatial {
 //  Helpers
 // =============================================================================
 
-PlotSpatial::PlotSpatial(const AppConfig& cfg) : m_cfg(cfg) {}
+PlotSpatial::PlotSpatial(const SpatialAppConfig& cfg) : m_cfg(cfg) {}
 
 std::string PlotSpatial::fwdSlash(const std::string& p)
 {
@@ -45,7 +45,7 @@ std::string PlotSpatial::_plotPath(const std::string& dataset,
 void PlotSpatial::plot(const SpatialResult& result,
                         const std::string&   datasetName) const
 {
-    const auto& pcfg = m_cfg.plots;
+    const auto& pcfg = m_cfg.spatialPlots;
 
     if (pcfg.spatialHeatmap)   _plotHeatmap  (result, datasetName);
     if (pcfg.spatialScatter)   _plotScatter  (result, datasetName);

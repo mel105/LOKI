@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/qc/qcConfig.hpp>
 #include <loki/qc/qcResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -26,7 +26,7 @@ public:
      * @brief Constructs a PlotQc bound to the given application configuration.
      * @param cfg Application configuration.
      */
-    explicit PlotQc(const AppConfig& cfg);
+    explicit PlotQc(const QcAppConfig& cfg);
 
     // -------------------------------------------------------------------------
     // Individual plots
@@ -68,7 +68,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    QcAppConfig m_cfg;
 
     // -------------------------------------------------------------------------
     // Helpers

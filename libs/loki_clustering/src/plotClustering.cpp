@@ -30,7 +30,7 @@ static constexpr int N_COLOURS = 10;
 //  Construction
 // =============================================================================
 
-PlotClustering::PlotClustering(const AppConfig& cfg)
+PlotClustering::PlotClustering(const ClusteringAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -41,19 +41,19 @@ PlotClustering::PlotClustering(const AppConfig& cfg)
 void PlotClustering::plotAll(const TimeSeries&       series,
                               const ClusteringResult& result) const
 {
-    if (m_cfg.plots.clusteringLabels) {
+    if (m_cfg.clusteringPlots.clusteringLabels) {
         try { plotLabels(series, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotClustering: labels plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.clusteringScatter && result.featureNames.size() >= 2) {
+    if (m_cfg.clusteringPlots.clusteringScatter && result.featureNames.size() >= 2) {
         try { plotScatter(result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotClustering: scatter plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.clusteringSilhouette && result.method == "kmeans") {
+    if (m_cfg.clusteringPlots.clusteringSilhouette && result.method == "kmeans") {
         try { plotSilhouette(result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotClustering: silhouette plot failed: " + std::string(ex.what()));

@@ -1,5 +1,5 @@
 #include "loki/core/logger.hpp"
-#include "loki/core/configLoader.hpp"
+#include "loki/ssa/ssaConfigLoader.hpp"
 #include "loki/core/version.hpp"
 #include "loki/io/dataManager.hpp"
 #include "loki/stats/descriptive.hpp"
@@ -274,8 +274,8 @@ int main(int argc, char* argv[])
     if (args.showHelp)    { printHelp();    return EXIT_SUCCESS; }
     if (args.showVersion) { printVersion(); return EXIT_SUCCESS; }
 
-    loki::AppConfig cfg;
-    try { cfg = loki::ConfigLoader::load(args.configPath); }
+    loki::SsaAppConfig cfg;
+    try { cfg = loki::SsaConfigLoader::load(args.configPath); }
     catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";
         return EXIT_FAILURE;

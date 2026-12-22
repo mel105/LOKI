@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_filter STATIC
+    src/filterConfigLoader.cpp
     src/movingAverageFilter.cpp
     src/emaFilter.cpp
     src/weightedMovingAverageFilter.cpp

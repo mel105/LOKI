@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 namespace loki::multivariate {
 
@@ -35,7 +35,7 @@ public:
 
     /**
      * @brief Constructs an MSSA engine with the given configuration.
-     * @param cfg MSSA configuration from AppConfig.
+     * @param cfg MSSA configuration from MultivariateAppConfig.
      */
     explicit Mssa(const MultivariateMssaConfig& cfg);
 

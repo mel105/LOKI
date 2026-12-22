@@ -4,7 +4,7 @@
 #include <loki/gnss/orbitModel.hpp>
 #include <loki/gnss/correctionModel.hpp>
 #include <loki/gnss/satVisibility.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 #include <array>
 #include <map>

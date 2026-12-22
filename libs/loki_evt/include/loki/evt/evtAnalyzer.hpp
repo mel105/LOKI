@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/evt/evtConfig.hpp>
 #include <loki/evt/evtResult.hpp>
 #include <loki/math/nelderMead.hpp>
 #include <loki/timeseries/timeSeries.hpp>
@@ -40,7 +40,7 @@ public:
      * @brief Construct with a full application config.
      * @param cfg Application config. evt and plots sub-configs are used.
      */
-    explicit EvtAnalyzer(const AppConfig& cfg);
+    explicit EvtAnalyzer(const EvtAppConfig& cfg);
 
     /**
      * @brief Run EVT analysis on a single time series.
@@ -54,7 +54,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const EvtAppConfig& m_cfg;
 
     // -- Analysis steps -------------------------------------------------------
 

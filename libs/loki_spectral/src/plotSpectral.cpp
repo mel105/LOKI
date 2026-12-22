@@ -31,7 +31,7 @@ std::string PlotSpectral::fwdSlash(const std::filesystem::path& p)
 //  Construction
 // -----------------------------------------------------------------------------
 
-PlotSpectral::PlotSpectral(const loki::AppConfig& cfg)
+PlotSpectral::PlotSpectral(const loki::SpectralAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -43,19 +43,19 @@ void PlotSpectral::plot(const SpectralResult& result,
                          const loki::TimeSeries& ts,
                          const std::string& datasetName) const
 {
-    if (m_cfg.plots.spectralPsd) {
+    if (m_cfg.spectralPlots.spectralPsd) {
         try { _plotPsd(result, ts, datasetName); }
         catch (const loki::LOKIException& ex) {
             LOKI_WARNING(std::string("PlotSpectral: PSD plot failed: ") + ex.what());
         }
     }
-    if (m_cfg.plots.spectralAmplitude) {
+    if (m_cfg.spectralPlots.spectralAmplitude) {
         try { _plotAmplitude(result, ts, datasetName); }
         catch (const loki::LOKIException& ex) {
             LOKI_WARNING(std::string("PlotSpectral: amplitude plot failed: ") + ex.what());
         }
     }
-    if (m_cfg.plots.spectralPhase) {
+    if (m_cfg.spectralPlots.spectralPhase) {
         try { _plotPhase(result, ts, datasetName); }
         catch (const loki::LOKIException& ex) {
             LOKI_WARNING(std::string("PlotSpectral: phase plot failed: ") + ex.what());
@@ -253,7 +253,7 @@ void PlotSpectral::_plotPsd(const SpectralResult& result,
     const std::filesystem::path outFile =
         m_cfg.imgDir / ("spectral_" + datasetName + "_" + component + "_psd." + fmt);
 
-    const bool hasPeaks = m_cfg.plots.spectralPeaks && !result.peaks.empty();
+    const bool hasPeaks = m_cfg.spectralPlots.spectralPeaks && !result.peaks.empty();
     const double maxRaw = result.power.empty() ? 1.0
         : *std::max_element(result.power.begin(), result.power.end());
 

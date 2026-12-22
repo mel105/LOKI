@@ -17,7 +17,7 @@ namespace loki::kriging {
 //  Constructor
 // =============================================================================
 
-PlotKriging::PlotKriging(const AppConfig& cfg)
+PlotKriging::PlotKriging(const KrigingAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -51,13 +51,13 @@ void PlotKriging::plot(const KrigingResult& result,
                         const TimeSeries&    ts,
                         const std::string&   datasetName) const
 {
-    if (m_cfg.plots.krigingVariogram)
+    if (m_cfg.krigingPlots.krigingVariogram)
         _plotVariogram(result, datasetName);
 
-    if (m_cfg.plots.krigingPredictions)
+    if (m_cfg.krigingPlots.krigingPredictions)
         _plotPredictions(result, ts, datasetName);
 
-    if (m_cfg.plots.krigingCrossval
+    if (m_cfg.krigingPlots.krigingCrossval
         && m_cfg.kriging.crossValidate
         && !result.crossValidation.errors.empty())
         _plotCrossValidation(result, datasetName);

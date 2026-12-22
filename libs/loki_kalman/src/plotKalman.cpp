@@ -19,7 +19,7 @@ namespace loki::kalman {
 //  Construction
 // -----------------------------------------------------------------------------
 
-PlotKalman::PlotKalman(const AppConfig& cfg)
+PlotKalman::PlotKalman(const KalmanAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -31,37 +31,37 @@ void PlotKalman::plotAll(const KalmanResult& result,
                          const std::string&  dataset,
                          const std::string&  component) const
 {
-    if (m_cfg.plots.kalmanOverlay) {
+    if (m_cfg.kalmanPlots.kalmanOverlay) {
         try { plotOverlay(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: overlay plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.kalmanInnovations) {
+    if (m_cfg.kalmanPlots.kalmanInnovations) {
         try { plotInnovations(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: innovations plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.kalmanGain) {
+    if (m_cfg.kalmanPlots.kalmanGain) {
         try { plotGain(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: gain plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.kalmanUncertainty) {
+    if (m_cfg.kalmanPlots.kalmanUncertainty) {
         try { plotUncertainty(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: uncertainty plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.kalmanForecast && !result.forecastState.empty()) {
+    if (m_cfg.kalmanPlots.kalmanForecast && !result.forecastState.empty()) {
         try { plotForecast(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: forecast plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.kalmanDiagnostics) {
+    if (m_cfg.kalmanPlots.kalmanDiagnostics) {
         try { plotDiagnostics(result, dataset, component); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotKalman: diagnostics plot failed: " + std::string(ex.what()));

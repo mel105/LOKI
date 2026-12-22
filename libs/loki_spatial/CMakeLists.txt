@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_spatial STATIC
+    src/spatialConfigLoader.cpp
     src/spatialKriging.cpp
     src/spatialKrigingBase.cpp
     src/spatialInterp.cpp

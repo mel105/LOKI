@@ -2,7 +2,7 @@
 
 #include <loki/filter/filter.hpp>
 #include <loki/filter/filterResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/filter/filterConfig.hpp>
 
 #include <string>
 

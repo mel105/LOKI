@@ -4,6 +4,7 @@ add_library(loki_qc STATIC)
 
 target_sources(loki_qc
     PRIVATE
+        src/qcConfigLoader.cpp
         src/qcAnalyzer.cpp
         src/plotQc.cpp
 )

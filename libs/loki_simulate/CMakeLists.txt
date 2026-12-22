@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_simulate STATIC
+    src/simulateConfigLoader.cpp
     src/arimaSimulator.cpp
     src/kalmanSimulator.cpp
     src/simulateAnalyzer.cpp

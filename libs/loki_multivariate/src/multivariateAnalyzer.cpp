@@ -21,7 +21,7 @@ using namespace loki::multivariate;
 //  Construction
 // -----------------------------------------------------------------------------
 
-MultivariateAnalyzer::MultivariateAnalyzer(const AppConfig& cfg)
+MultivariateAnalyzer::MultivariateAnalyzer(const MultivariateAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

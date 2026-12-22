@@ -1,5 +1,5 @@
 #include "loki/core/logger.hpp"
-#include "loki/core/configLoader.hpp"
+#include "loki/multivariate/multivariateConfigLoader.hpp"
 #include "loki/core/version.hpp"
 #include "loki/io/loader.hpp"
 #include "loki/stats/descriptive.hpp"
@@ -83,9 +83,9 @@ int main(int argc, char* argv[])
     if (args.showVersion) { printVersion(); return EXIT_SUCCESS; }
 
     // -- Load config ----------------------------------------------------------
-    loki::AppConfig cfg;
+    loki::MultivariateAppConfig cfg;
     try {
-        cfg = loki::ConfigLoader::load(args.configPath);
+        cfg = loki::MultivariateConfigLoader::load(args.configPath);
     } catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";
         return EXIT_FAILURE;

@@ -18,7 +18,7 @@ using namespace loki;
 
 // -----------------------------------------------------------------------------
 
-DecompositionAnalyzer::DecompositionAnalyzer(const AppConfig& cfg)
+DecompositionAnalyzer::DecompositionAnalyzer(const DecompositionAppConfig& cfg)
     : m_cfg{cfg}
 {}
 
@@ -86,13 +86,13 @@ void DecompositionAnalyzer::run(const TimeSeries& ts,
     // Step 4: plots.
     PlotDecomposition plotter{m_cfg};
 
-    if (m_cfg.plots.decompOverlay) {
+    if (m_cfg.decompositionPlots.decompOverlay) {
         plotter.plotOverlay(filled, result, datasetName, compName);
     }
-    if (m_cfg.plots.decompPanels) {
+    if (m_cfg.decompositionPlots.decompPanels) {
         plotter.plotPanels(filled, result, datasetName, compName);
     }
-    if (m_cfg.plots.decompDiagnostics) {
+    if (m_cfg.decompositionPlots.decompDiagnostics) {
         plotter.plotDiagnostics(result, datasetName, compName);
     }
 }

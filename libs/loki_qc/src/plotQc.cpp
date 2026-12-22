@@ -19,7 +19,7 @@ using namespace loki::qc;
 //  Construction
 // =============================================================================
 
-PlotQc::PlotQc(const AppConfig& cfg)
+PlotQc::PlotQc(const QcAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -29,19 +29,19 @@ PlotQc::PlotQc(const AppConfig& cfg)
 
 void PlotQc::plotAll(const TimeSeries& series, const QcResult& result) const
 {
-    if (m_cfg.plots.qcCoverage) {
+    if (m_cfg.qcPlots.qcCoverage) {
         try { plotCoverage(series, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotQc: coverage plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.qcHistogram) {
+    if (m_cfg.qcPlots.qcHistogram) {
         try { plotHistogram(series, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotQc: histogram plot failed: " + std::string(ex.what()));
         }
     }
-    if (m_cfg.plots.qcAcf) {
+    if (m_cfg.qcPlots.qcAcf) {
         try { plotAcf(series, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotQc: ACF plot failed: " + std::string(ex.what()));

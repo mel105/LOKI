@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/decomposition/decompositionResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/decomposition/decompositionConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <vector>

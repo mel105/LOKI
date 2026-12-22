@@ -4,6 +4,7 @@ add_library(loki_clustering STATIC)
 
 target_sources(loki_clustering
     PRIVATE
+        src/clusteringConfigLoader.cpp
         src/kMeans.cpp
         src/dbscan.cpp
         src/clusteringAnalyzer.cpp
