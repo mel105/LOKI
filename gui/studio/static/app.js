@@ -75,8 +75,11 @@ function setAt(obj, path, val) {
 
 // ------------------------------------------------------------------ home
 
-async function loadState() {
-  S.state = await api("/api/state");
+async function loadState() { showState(await api("/api/state")); }
+
+function showState(state) {
+  S.state = state;
+  renderProjects();
   $("ver").textContent = "v" + S.state.version;
   const pr = S.state.settings.problems;
   $("problems").hidden = !pr.length;
@@ -84,7 +87,7 @@ async function loadState() {
   const st = S.state.settings;
   $("paths").textContent =
     `LOKI root:  ${st.loki_root}\nBinaries:   ${st.build_dir || "(not found)"}\n` +
-    `Workspace:  ${st.workspace}\nExtra PATH: ${st.extra_path.join("; ") || "-"}\n` +
+    `Workspace:  ${st.workspace}\nProjects:   ${st.projects_dir}\nExtra PATH: ${st.extra_path.join("; ") || "-"}\n` +
     `Change them in ${st.settings_file}`;
   const root = $("groups");
   root.replaceChildren();
@@ -96,6 +99,55 @@ async function loadState() {
         m.binary_found ? null : el("span", { class: "t-badge" }, "binary not built")));
     root.append(el("section", { class: "group" }, el("h2", {}, g.title), el("div", { class: "tiles" }, tiles)));
   }
+}
+
+// ------------------------------------------------------------------ projects
+
+const DEFAULT_PROJECT = "Default workspace";
+
+function renderProjects() {
+  const cur = S.state.settings.project;
+  $("projectSel").replaceChildren(...S.state.projects.map((p) =>
+    el("option", { value: p.name, selected: p.name === cur }, p.name || DEFAULT_PROJECT)));
+  const p = S.state.projects.find((x) => x.name === cur);
+  $("projectInfo").textContent = [p?.description, S.state.settings.workspace].filter(Boolean).join("  |  ");
+}
+
+async function openProject() {
+  const name = $("projectSel").value;
+  try { showState(await api("/api/project/open", { name })); } catch (e) {
+    toast(e.message, true);
+    loadState().catch(() => {});
+    return;
+  }
+  toast("Opened " + (name || DEFAULT_PROJECT));
+}
+
+function toggleNewProject(show) {
+  $("newProject").hidden = !show;
+  if (!show) return;
+  $("newProject").reset();
+  previewProjectPath();
+  $("npName").focus();
+}
+
+function previewProjectPath() {
+  $("npWhere").textContent = S.state ? `${S.state.settings.projects_dir}/${$("npName").value.trim()}` : "";
+}
+
+async function createProject(ev) {
+  ev.preventDefault();
+  const name = $("npName").value.trim();
+  try {
+    showState(await api("/api/project/create",
+      { name, description: $("npDesc").value, gnss: $("npGnss").checked }));
+  } catch (e) { toast(e.message, true); return; }
+  toggleNewProject(false);
+  toast(`Project ${name} created. Copy your data into its INPUT folder.`);
+}
+
+async function openFolder(which) {
+  try { await api("/api/folder", { which, project: S.state.settings.project }); } catch (e) { toast(e.message, true); }
 }
 
 function showHome() {
@@ -120,11 +172,14 @@ async function openModule(id) {
   $("mod").hidden = false;
   history.replaceState(null, "", "#" + id);
   const m = S.mod.module;
+  $("modProject").textContent = S.mod.project || DEFAULT_PROJECT;
   $("modTitle").textContent = m.title;
   $("modDesc").textContent = m.description;
   $("cfgSrc").textContent = "config/" + m.config;
   $("cfgSrc").title = m.config_path;
   $("btnRun").disabled = !m.binary_found;
+  $("btnDownload").hidden = id !== "gnss";
+  $("btnDownload").disabled = !m.binary_found;
   $("btnRun").title = m.binary_found ? m.binary : "Not built: " + m.binary;
   $("inKey").textContent = m.input_key ? "sets " + m.input_key : "file is set in the form";
   fillSaved(S.mod.saved);
@@ -327,10 +382,12 @@ function setStatus(cls, text) {
   s.textContent = text;
 }
 
-async function runProgram() {
+async function runProgram(download) {
   if ($("form").querySelector(".bad")) { toast("Fix the fields marked red first.", true); return; }
   try {
-    S.run = await api("/api/run", { module: S.mod.module.id, config: S.config });
+    S.run = await api("/api/run", {
+      module: S.mod.module.id, config: S.config, project: S.mod.project, download,
+    });
   } catch (e) { toast(e.message, true); return; }
   $("log").textContent = "";
   S.outputs = null;
@@ -350,6 +407,7 @@ function handleSnapshot(snap) {
   }
   const running = snap.status === "running" || snap.status === "starting";
   $("btnRun").hidden = running;
+  $("btnDownload").hidden = running || S.mod.module.id !== "gnss";
   $("btnStop").hidden = !running;
   if (!running) $("btnStop").disabled = false;
   if (running) {
@@ -362,6 +420,11 @@ function handleSnapshot(snap) {
   if (snap.error) {
     $("log").append("\n[LOKI Studio] " + snap.error + "\n");
     if (snap.status !== "done") toast(snap.error, true);
+  }
+  if (snap.download) {       // nothing computed: show the new files, keep the log open
+    browse(S.dir);
+    if (snap.status === "done") toast("Input files are ready.");
+    return;
   }
   S.outputs = snap.outputs || null;
   renderOutputs();
@@ -620,7 +683,7 @@ async function saveConfig() {
   const name = prompt("Save configuration as (letters, digits, _ - .):", S.mod.module.id + "_custom");
   if (!name) return;
   try {
-    const r = await api("/api/save", { module: S.mod.module.id, name, config: S.config });
+    const r = await api("/api/save", { module: S.mod.module.id, name, config: S.config, project: S.mod.project });
     fillSaved(r.saved);
     $("savedSel").value = name;
     toast("Saved to " + r.path);
@@ -659,7 +722,15 @@ $("btnHome").onclick = showHome;
 $("btnQuit").onclick = quitStudio;
 $("btnQuit2").onclick = quitStudio;
 $("btnSettings").onclick = () => ($("paths").hidden = !$("paths").hidden);
-$("btnRun").onclick = runProgram;
+$("projectSel").onchange = openProject;
+$("btnNewProject").onclick = () => toggleNewProject($("newProject").hidden);
+$("btnNpCancel").onclick = () => toggleNewProject(false);
+$("newProject").addEventListener("submit", createProject);
+$("npName").addEventListener("input", previewProjectPath);
+$("btnOpenInput").onclick = () => openFolder("INPUT");
+$("btnOpenOutput").onclick = () => openFolder("OUTPUT");
+$("btnRun").onclick = () => runProgram(false);
+$("btnDownload").onclick = () => runProgram(true);
 $("btnStop").onclick = stopRun;
 $("btnSave").onclick = saveConfig;
 $("btnLoad").onclick = loadConfig;

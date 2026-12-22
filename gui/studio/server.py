@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import re
+import subprocess
 import threading
 import time
 import traceback
@@ -24,14 +25,16 @@ from typing import Callable, Optional
 from . import __version__
 from . import history
 from . import modules as mods
+from . import projects
 from . import results
 from .runner import Runner
 from . import settings as st
-from .settings import GUI_DIR, Settings
+from .settings import GUI_DIR, Settings, is_windows
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 ICON_FILE = os.path.join(GUI_DIR, "loki_studio.png")
 SAVED_SUBDIR = "CONFIG"
+OPENABLE_DIRS = ("INPUT", "OUTPUT")
 PROBE_TIMEOUT_S = 1.0
 QUIT_WAIT_S = 5.0
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -81,7 +84,39 @@ class App:
     def state(self) -> dict:
         self.reload_settings()
         return {"version": __version__, "settings": self.settings.summary(),
+                "projects": projects.listing(self.settings),
                 "groups": mods.catalogue(self.settings)}
+
+    # ---- projects ------------------------------------------------------------
+
+    def open_project(self, name: str) -> dict:
+        projects.activate(self.settings, name)
+        return self.state()
+
+    def create_project(self, body: dict) -> dict:
+        name = str(body.get("name", "")).strip()
+        projects.create(self.settings, name, str(body.get("description", "")),
+                        bool(body.get("gnss")))
+        return self.open_project(name)
+
+    def check_project(self, body: dict) -> None:
+        """Refuse work from a page that still shows another project (second browser tab)."""
+        if body.get("project", self.settings.project) != self.settings.project:
+            now = self.settings.project or "the default workspace"
+            raise ApiError(409, f"Another project was opened in the meantime ({now}). "
+                                "Go back to All programs and open the project again.")
+
+    def open_folder(self, which: str) -> dict:
+        if which not in OPENABLE_DIRS:
+            raise ApiError(400, "Unknown folder.")
+        path = os.path.join(self.settings.workspace, which)
+        os.makedirs(path, exist_ok=True)
+        if is_windows():
+            os.startfile(os.path.normpath(path))  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["xdg-open", path], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"path": path.replace("\\", "/")}
 
     def module(self, module_id: str) -> dict:
         m = mods.get(module_id)
@@ -89,6 +124,7 @@ class App:
                 "config": mods.load_default_config(m, self.settings),
                 "hints": mods.hints(m),
                 "saved": self.saved_list(m.id),
+                "project": self.settings.project,
                 "input_dir": os.path.join(self.settings.workspace, "INPUT").replace("\\", "/")}
 
     def load_saved(self, module_id: str, name: str) -> dict:
@@ -99,6 +135,7 @@ class App:
             return {"config": json.load(f)}
 
     def save(self, body: dict) -> dict:
+        self.check_project(body)
         m = mods.get(body.get("module", ""))
         p = self.saved_path(m.id, str(body.get("name", "")))
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -222,13 +259,22 @@ def make_handler(app: App):
             path = urllib.parse.urlparse(self.path).path
             body = self._body()
             if path == "/api/run":
-                run = app.runner.start(body.get("module", ""), body["config"])
+                app.check_project(body)
+                run = app.runner.start(body.get("module", ""), body["config"],
+                                       bool(body.get("download")))
                 return self._json(run.snapshot())
             if path == "/api/stop":
                 app.runner.get(body.get("id", "")).stop()
                 return self._json({"ok": True})
             if path == "/api/save":
                 return self._json(app.save(body))
+            if path == "/api/project/create":
+                return self._json(app.create_project(body))
+            if path == "/api/project/open":
+                return self._json(app.open_project(str(body.get("name", ""))))
+            if path == "/api/folder":
+                app.check_project(body)
+                return self._json(app.open_folder(str(body.get("which", ""))))
             if path == "/api/quit":
                 self._json({"ok": True})
                 threading.Thread(target=app.httpd.shutdown, daemon=True).start()

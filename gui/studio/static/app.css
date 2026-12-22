@@ -46,6 +46,17 @@ select, input[type=text], input[type=number], textarea { border: 1px solid var(-
 .banner { margin: 10px 14px 0; padding: 8px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); white-space: pre-wrap; }
 .banner.warn { background: var(--warn-soft); border-color: #f0c99a; color: var(--warn); }
 
+/* ---------- project ---------- */
+#projectBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 14px 0; }
+#projectSel { min-width: 200px; max-width: 360px; }
+#projectInfo { word-break: break-all; }
+#newProject { max-width: 760px; white-space: normal; }
+#newProject .field { grid-template-columns: 110px 1fr; }
+#newProject .field input[type=checkbox] { vertical-align: middle; margin: 0 4px 0 0; }
+.np-buttons { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#npWhere { word-break: break-all; }
+.project-tag { background: var(--accent-soft); color: var(--accent); border-radius: var(--radius); padding: 2px 8px; font-weight: 600; white-space: nowrap; }
+
 /* ---------- home tiles ---------- */
 #home { min-height: 100vh; }
 #groups { padding: 6px 14px 24px; }
