@@ -289,11 +289,12 @@ def add_licenses(package: Path, build: Path, dlls: List[Path], mingw: Path) -> N
     for owner, names in sorted(dll_packages(dlls, mingw).items()):
         pkg = owner.split()[0]
         short = re.sub(r"^mingw-w64-ucrt-x86_64-", "", pkg)
-        texts = mingw.parent / "share" / "licenses" / short
-        if texts.is_dir():
-            shutil.copytree(texts, folder / short, dirs_exist_ok=True)
-        else:
-            log(f"WARNING: {pkg} has no licence folder in MSYS2")
+        # Some MSYS2 packages come without the licence text; those are in licenses/ here.
+        texts = [d for d in (mingw.parent / "share" / "licenses" / short, HERE / "licenses" / short)
+                 if d.is_dir()]
+        if not texts:
+            sys.exit(f"No licence text for {pkg}. Add it to tools/package/licenses/{short}/.")
+        shutil.copytree(texts[0], folder / short, dirs_exist_ok=True)
         lines.append(f"  {owner}\n    {', '.join(names)}\n"
                      f"    source: https://packages.msys2.org/package/{pkg}")
     template = (HERE / "THIRD_PARTY.txt").read_text(encoding="utf-8")
