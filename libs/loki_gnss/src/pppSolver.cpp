@@ -124,25 +124,17 @@ double PppSolver::osbCorrection(GnssSystem system, int prn,
 
     constexpr double NS_TO_M = SPEED_OF_LIGHT / 1.0e9;
 
-    if (system == GnssSystem::GPS) {
-        const double osb_userL1 = m_osb.getBiasNs(system, prn, codeL1);
-        const double osb_refL1  = m_osb.getBiasNs(system, prn, "C1W");
-        const double osb_userL2 = m_osb.getBiasNs(system, prn, codeL2);
-        const double osb_refL2  = m_osb.getBiasNs(system, prn, "C2W");
-        return -(GPS_ALPHA * (osb_userL1 - osb_refL1)
-               - GPS_BETA  * (osb_userL2 - osb_refL2)) * NS_TO_M;
-    }
+    // Each code observation is corrected by its own OSB. The clock product
+    // is consistent with an IF combination whose OSBs cancel (CODE: GPS
+    // C1W/C2W, Galileo C1C/C5Q), so no explicit reference signal is needed.
+    if (system != GnssSystem::GPS && system != GnssSystem::GALILEO) return 0.0;
+    if (!m_osb.hasBias(system, prn, codeL1) || !m_osb.hasBias(system, prn, codeL2))
+        return 0.0;
 
-    if (system == GnssSystem::GALILEO) {
-        const double osb_userL1 = m_osb.getBiasNs(system, prn, codeL1);
-        const double osb_refL1  = m_osb.getBiasNs(system, prn, "C1X");
-        const double osb_userL2 = m_osb.getBiasNs(system, prn, codeL2);
-        const double osb_refL2  = m_osb.getBiasNs(system, prn, "C5X");
-        return -(GAL_ALPHA * (osb_userL1 - osb_refL1)
-               - GAL_BETA  * (osb_userL2 - osb_refL2)) * NS_TO_M;
-    }
-
-    return 0.0;
+    const double alpha = (system == GnssSystem::GPS) ? GPS_ALPHA : GAL_ALPHA;
+    const double beta  = (system == GnssSystem::GPS) ? GPS_BETA  : GAL_BETA;
+    return -(alpha * m_osb.getBiasNs(system, prn, codeL1)
+           - beta  * m_osb.getBiasNs(system, prn, codeL2)) * NS_TO_M;
 }
 
 // =============================================================================
@@ -300,8 +292,8 @@ double PppSolver::selectPhase(const SatObs& satObs,
         if (freqIdx == 1) { codes = {"L1C", "L1W", "L1X"}; freq = GPS_F1; }
         else              { codes = {"L2W", "L2C", "L2X"}; freq = GPS_F2; }
     } else if (system == GnssSystem::GALILEO) {
-        if (freqIdx == 1) { codes = {"L1X", "L1C"};        freq = GAL_F1; }
-        else              { codes = {"L5X"};                freq = GAL_F5; }
+        if (freqIdx == 1) { codes = {"L1C", "L1X"};        freq = GAL_F1; }
+        else              { codes = {"L5Q", "L5X"};         freq = GAL_F5; }
     } else {
         return 0.0;
     }
@@ -343,12 +335,12 @@ PppObservation PppSolver::formIfObs(const SatObs& satObs,
                 { p2 = it->second.value; codeL2 = code; break; }
         }
     } else if (system == GnssSystem::GALILEO) {
-        for (const auto& code : {"C1X", "C1C"}) {
+        for (const auto& code : {"C1C", "C1X"}) {
             const auto it = satObs.obs.find(code);
             if (it != satObs.obs.end() && it->second.valid && it->second.value > 0.0)
                 { p1 = it->second.value; codeL1 = code; break; }
         }
-        for (const auto& code : {"C5X"}) {
+        for (const auto& code : {"C5Q", "C5X"}) {
             const auto it = satObs.obs.find(code);
             if (it != satObs.obs.end() && it->second.valid && it->second.value > 0.0)
                 { p2 = it->second.value; codeL2 = code; break; }
@@ -445,11 +437,13 @@ std::vector<PppResult> PppSolver::solveAll(
         // Robust median clock bootstrap from first epoch.
         // Position held at approxXYZ -- WLS was corrupted by G16/G26 outliers.
         const auto& epoch0 = obs.epochs.front();
+        // The receiver clock refers to GPS; without GPS it refers to Galileo.
+        const GnssSystem clkRefSys = isEnabled(GnssSystem::GPS) ? GnssSystem::GPS
+                                                                : GnssSystem::GALILEO;
         std::vector<double> clkSamples;
         clkSamples.reserve(epoch0.satellites.size());
         for (const auto& satObs : epoch0.satellites) {
-            if (satObs.system != GnssSystem::GPS) continue;
-            if (!isEnabled(satObs.system)) continue;
+            if (satObs.system != clkRefSys) continue;
             PppObservation o = formIfObs(satObs, satObs.system);
             if (!o.valid) continue;
             SatState sat;
@@ -473,7 +467,8 @@ std::vector<PppResult> PppSolver::solveAll(
             bsClk = clkSamples[clkSamples.size() / 2];
         }
         LOKI_INFO("PppSolver bootstrap: clk=" + std::to_string(bsClk)
-                  + " m  (median of " + std::to_string(clkSamples.size()) + " GPS sats)");
+                  + " m  (median of " + std::to_string(clkSamples.size()) + " "
+                  + (clkRefSys == GnssSystem::GPS ? "GPS" : "GAL") + " sats)");
     }
 
     const AntennaCalib* rcvAnt = findReceiverAntenna(obs.receiver.antennaType);

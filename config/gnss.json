@@ -111,10 +111,10 @@
 
         "reference_position": {
             "enabled": true,
-            "x":       3979316.439,
-            "y":       1050312.253,
-            "z":       4857066.904,
-            "source":  "ITRF2020"
+            "x":       3979315.8185,
+            "y":       1050312.7978,
+            "z":       4857067.2921,
+            "source":  "EPN EUR0OPSRAP week 2305 (IGb20)"
         }
     }
 }
