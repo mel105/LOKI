@@ -7,5 +7,6 @@
     "loki_root": "",
     "build_dir": "",
     "workspace": "",
+    "projects_dir": "",
     "extra_path": []
 }

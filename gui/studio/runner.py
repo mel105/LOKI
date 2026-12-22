@@ -18,6 +18,7 @@ from typing import Dict, List, Optional
 
 from . import history
 from . import modules as mods
+from . import projects
 from . import results
 from .settings import Settings, is_windows
 
@@ -25,15 +26,19 @@ MAX_LINES = 20000
 # After the program exits, wait at most this long for the rest of its output.
 # A child it left behind (e.g. gnuplot) can keep the pipe open indefinitely.
 READER_GRACE_S = 3.0
+DOWNLOAD_MODULE = "gnss"      # the only program with a downloader
+DOWNLOAD_ARGS = ("--download-only",)
 
 
 class Run:
     """One execution of a LOKI binary."""
 
-    def __init__(self, module: mods.Module, settings: Settings, config: dict):
+    def __init__(self, module: mods.Module, settings: Settings, config: dict,
+                 download: bool = False):
         self.id = uuid.uuid4().hex[:12]
         self.module = module
         self.settings = settings
+        self.download = download      # only fetch the input files, no computation
         self.lines: List[str] = []
         self.dropped = 0              # lines removed from the front (MAX_LINES)
         self.status = "starting"      # starting | running | done | failed | stopped
@@ -44,13 +49,15 @@ class Run:
         self.proc: Optional[subprocess.Popen] = None
         self.stopping = False
         self.lock = threading.Lock()
+        self.config = config
         self.config_path = self._write_config(config)
 
     def _write_config(self, config: dict) -> str:
         d = history.runs_dir(self.settings.workspace)
         os.makedirs(d, exist_ok=True)
-        stamp = history.stamp(self.started)
-        path = os.path.join(d, f"{self.module.id}_{stamp}.json").replace("\\", "/")
+        # A download is not a run to compare later: one file, overwritten each time.
+        suffix = "download" if self.download else history.stamp(self.started)
+        path = os.path.join(d, f"{self.module.id}_{suffix}.json").replace("\\", "/")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(config, f, indent=4)
         return path
@@ -74,9 +81,16 @@ class Run:
         for sub in results.OUTPUT_KINDS:
             os.makedirs(os.path.join(self.settings.workspace, "OUTPUT", sub), exist_ok=True)
         flags = subprocess.CREATE_NO_WINDOW if is_windows() else 0
-        cmd = [exe, self.config_path]
+        cmd = [exe, self.config_path, *(DOWNLOAD_ARGS if self.download else ())]
         self._add("$ " + " ".join(cmd))
         self._add(f"  LOKI_WORKSPACE={self.settings.workspace}")
+        if self.module.id == DOWNLOAD_MODULE:
+            try:
+                note = projects.share_antex(self.settings, self.config)
+            except OSError as exc:
+                note = f"Could not take igs20.atx from another project: {exc}"
+            if note:
+                self._add(f"[LOKI Studio] {note}")
         try:
             self.proc = subprocess.Popen(
                 cmd, cwd=self.settings.workspace, env=self.settings.env(),
@@ -112,8 +126,9 @@ class Run:
                 self.error = f"{self.module.exe} exited with code {self.returncode}."
         try:
             outs = results.collect(self.settings.workspace, self.started)
-            history.archive(self.settings.workspace, self.module.id, self.started,
-                            status, outs["csv"], self.config_path)
+            if not self.download:
+                history.archive(self.settings.workspace, self.module.id, self.started,
+                                status, outs["csv"], self.config_path)
         except OSError as exc:
             self._add(f"[LOKI Studio] Could not archive CSV outputs: {exc}")
         # Status last: the page stops polling once it sees a final status.
@@ -150,6 +165,7 @@ class Run:
             "id": self.id,
             "module": self.module.id,
             "status": self.status,
+            "download": self.download,
             "returncode": self.returncode,
             "error": self.error,
             "config_path": self.config_path,
@@ -170,14 +186,16 @@ class Runner:
         self.runs: Dict[str, Run] = {}
         self.lock = threading.Lock()
 
-    def start(self, module_id: str, config: dict) -> Run:
+    def start(self, module_id: str, config: dict, download: bool = False) -> Run:
         m = mods.get(module_id)
+        if download and m.id != DOWNLOAD_MODULE:
+            raise ValueError(f"{m.title} has nothing to download.")
         with self.lock:
             busy = [r for r in self.runs.values()
                     if r.module.id == m.id and r.status in ("starting", "running")]
             if busy:
                 raise RuntimeError(f"{m.title} is already running.")
-            run = Run(m, self.settings, config)
+            run = Run(m, self.settings, config, download)
             self.runs[run.id] = run
         run.start()
         return run

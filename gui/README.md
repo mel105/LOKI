@@ -11,6 +11,7 @@ gui/
 +-- loki_studio.local.json  your settings (optional, gitignored)
 +-- make_shortcut.py        desktop shortcut (Windows) / .desktop entry (Linux)
 +-- studio/                 server, program registry, runner, static page
+|   +-- projects.py         projects (one workspace directory per project)
 |   +-- history.py          CSV archive of finished runs (chart comparison)
 |   +-- hints/              option lists and help texts for form fields
 |       +-- auto/           generated from config/CONFIG_REFERENCE.md (do not edit)
@@ -34,6 +35,42 @@ gui/
 3. **Run** writes the config to `<workspace>/OUTPUT/GUI/runs/<program>_<time>.json`
    and starts the binary with `LOKI_WORKSPACE=<workspace>`. Results are the
    output files modified after the run started.
+
+## Projects
+
+A project keeps the data and the results of one topic together. It is an ordinary
+LOKI workspace, so the programs and scripts need no change:
+
+```
+<workspace>/                 default workspace, used when no project is open
++-- INPUT/ OUTPUT/ CONFIG/
++-- PROJECTS/
+    +-- active_project.json  the project LOKI Studio has open
+    +-- Test/
+    |   +-- project.json     name, description, date
+    |   +-- INPUT/ OUTPUT/ CONFIG/
+    +-- Kinematic/
+        +-- INPUT/GNSS/gnss_data/   downloaded products (obs, nav, sp3, clk, bias, antex)
+        +-- INPUT/GNSS/campaign/    your own RINEX files
+        +-- OUTPUT/ CONFIG/
+```
+
+- **New project** creates the directories and opens the project. *GNSS folders*
+  adds the two `INPUT/GNSS` directories.
+- The **Project** list switches between projects. *Default workspace* is the
+  workspace from the settings; its files are never moved or deleted.
+- **Open INPUT folder** opens the folder in the file manager, to copy data there.
+- **GNSS program, own RINEX files**: copy them to `INPUT/GNSS/campaign` and click
+  them in the *Input* panel; a second click removes the file. Several files are
+  processed as one session, so pick files of one antenna only. *Day of the data*
+  is filled in from the RINEX header, or choose it in the calendar.
+- **Download data** (GNSS program) runs `loki_gnss --download-only` with the
+  settings in the form and stores the files in the open project.
+- `igs20.atx` (about 60 MB) is not downloaded again when another project or the
+  default workspace has it: the project gets a hard link, which takes no disk
+  space. Where links are not possible (other disk, FAT) the file is copied.
+- To remove a project delete its directory. Files linked into other projects stay.
+- Command line: `./scripts/loki.sh run gnss release --workspace <workspace>/PROJECTS/Kinematic`.
 
 ## Chart tab
 
@@ -79,6 +116,7 @@ Create `gui/loki_studio.local.json` with the keys you need:
 | `loki_root` | parent of `gui/` | Repository root (contains `config/`). |
 | `build_dir` | first of `build/release`, `build/debug`, ... with `apps/` | Where the compiled programs are. Relative to `loki_root`. |
 | `workspace` | `LOKI_WORKSPACE`, else `workspace` of `config/outlier.json` resolved against `loki_root` | Data root with `INPUT/` and `OUTPUT/`. |
+| `projects_dir` | `PROJECTS` | Directory with the projects. Relative to `workspace`. |
 | `extra_path` | `[]` | Directories put in front of `PATH` for the programs (MinGW runtime DLLs, gnuplot). |
 | `server.port` | `8780` | First port tried; the next free one is used if it is taken. |
 

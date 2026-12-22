@@ -4,6 +4,7 @@ Tests of LOKI Studio (standard library unittest).
     python -m unittest discover -s gui/tests -v
 """
 
+import gzip
 import json
 import os
 import shutil
@@ -13,13 +14,16 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
+from unittest import mock
 
 GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, GUI)
 
 from studio import history  # noqa: E402
 from studio import modules as mods  # noqa: E402
+from studio import projects  # noqa: E402
 from studio import results  # noqa: E402
 from studio import settings as st  # noqa: E402
 from studio.runner import Runner  # noqa: E402
@@ -129,6 +133,31 @@ class ResultsTest(unittest.TestCase):
             self.assertEqual(d["columns"][2], [1.5, None])
 
 
+class RinexTest(unittest.TestCase):
+    HEAD = ("     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\n"
+            "  2025     2    28    12    34   56.5000000     GPS         TIME OF FIRST OBS\n"
+            "                                                            END OF HEADER\n")
+
+    def date(self, name, text, opener=open):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, name)
+            with opener(p, "wt") as f:
+                f.write(text)
+            r = results.preview(p)
+            self.assertEqual(r["lines"][0], text.splitlines()[0])
+            return r["obs_date"]
+
+    def test_day_from_header(self):
+        self.assertEqual(self.date("a.rnx", self.HEAD), "2025-02-28")
+        self.assertEqual(self.date("a.rnx.gz", self.HEAD, gzip.open), "2025-02-28")
+        crx = "3.0                 COMPACT RINEX FORMAT                    CRINEX VERS   / TYPE\n"
+        self.assertEqual(self.date("a.crx", crx + self.HEAD), "2025-02-28")
+
+    def test_other_files_have_no_day(self):
+        self.assertIsNone(self.date("a.txt", "1990-01-01 00:00:00 0.098\n"))
+        self.assertIsNone(self.date("a.rnx", self.HEAD.replace("  2025 ", "  abcd ")))
+
+
 class HistoryTest(unittest.TestCase):
     def test_archive_listing_and_prune(self):
         with tempfile.TemporaryDirectory() as ws:
@@ -151,6 +180,98 @@ class HistoryTest(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(
                 history.runs_dir(ws), f"outlier_{history.stamp(t0)}.json")))
             self.assertEqual(history.listing(ws, "filter"), [])
+
+
+class ProjectsTest(unittest.TestCase):
+    PPP = {"gnss": {"task": "ppp", "ppp": {"enabled": True, "antex_file": ""},
+                    "download": {"data_dir": "INPUT/GNSS/gnss_data"}}}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def open(self, name):
+        projects.activate(make_settings(self.tmp), name)
+        return make_settings(self.tmp)
+
+    def add_antex(self, workspace, text="antex"):
+        f = os.path.join(workspace, "INPUT", "GNSS", "gnss_data", "antex", "igs20.atx")
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w") as fh:
+            fh.write(text)
+        return f
+
+    def test_without_project_the_workspace_is_unchanged(self):
+        s = make_settings(self.tmp)
+        self.assertEqual(s.workspace, st.norm(os.path.join(self.tmp, "ws")))
+        self.assertEqual([p["name"] for p in projects.listing(s)], [""])
+        self.assertFalse(os.path.exists(s.projects_dir))
+
+    def test_create_and_open(self):
+        s = make_settings(self.tmp)
+        path = projects.create(s, "Kinematic", "Train campaign", gnss=True)
+        for d in ("INPUT/GNSS/gnss_data/sp3", "INPUT/GNSS/campaign", "OUTPUT/IMG", "CONFIG"):
+            self.assertTrue(os.path.isdir(os.path.join(path, d)), d)
+        projects.create(s, "Test")
+        self.assertFalse(os.path.exists(os.path.join(s.projects_dir, "Test", "INPUT", "GNSS")))
+        self.assertEqual([p["name"] for p in projects.listing(s)], ["", "Kinematic", "Test"])
+        self.assertEqual(projects.listing(s)[1]["description"], "Train campaign")
+        s = self.open("Kinematic")
+        self.assertEqual((s.project, s.workspace), ("Kinematic", path))
+        self.assertEqual(s.env()[st.WORKSPACE_ENV_VAR], path)
+        s = self.open("")
+        self.assertEqual(s.workspace, s.base_workspace)
+
+    def test_bad_and_duplicate_names(self):
+        s = make_settings(self.tmp)
+        projects.create(s, "Test")
+        for bad in ("", "..", "a/b", "a b", "\u017eeleznica", "CON", "com1", "test", "-x"):
+            with self.assertRaises(ValueError, msg=bad):
+                projects.create(s, bad)
+
+    def test_missing_active_project_falls_back(self):
+        s = make_settings(self.tmp)
+        projects.create(s, "Test")
+        self.open("Test")
+        shutil.rmtree(os.path.join(s.projects_dir, "Test"))
+        s = make_settings(self.tmp)
+        self.assertEqual((s.project, s.workspace), ("", s.base_workspace))
+        self.assertTrue(any("'Test' was not found" in p for p in s.problems))
+        with open(os.path.join(s.projects_dir, st.ACTIVE_FILE), "w") as f:
+            f.write('{"active": "../.."}')
+        self.assertEqual(make_settings(self.tmp).project, "")
+
+    def test_antex_is_shared_without_a_second_copy(self):
+        s = make_settings(self.tmp)
+        src = self.add_antex(s.base_workspace)
+        projects.create(s, "Kinematic", gnss=True)
+        s = self.open("Kinematic")
+        self.assertIn("linked", projects.share_antex(s, self.PPP))
+        dest = os.path.join(s.workspace, "INPUT", "GNSS", "gnss_data", "antex", "igs20.atx")
+        self.assertTrue(os.path.samefile(src, dest))
+        self.assertIsNone(projects.share_antex(s, self.PPP))     # already there
+        shutil.rmtree(s.workspace)                               # project deleted
+        self.assertTrue(os.path.isfile(src))
+
+    def test_antex_is_copied_when_links_are_not_possible(self):
+        s = make_settings(self.tmp)
+        src = self.add_antex(s.base_workspace)
+        projects.create(s, "Kinematic", gnss=True)
+        s = self.open("Kinematic")
+        with mock.patch("os.link", side_effect=OSError):
+            self.assertIn("copied", projects.share_antex(s, self.PPP))
+        dest = os.path.join(s.workspace, "INPUT", "GNSS", "gnss_data", "antex", "igs20.atx")
+        self.assertFalse(os.path.samefile(src, dest))
+        self.assertEqual(os.listdir(os.path.dirname(dest)), ["igs20.atx"])
+
+    def test_antex_is_not_touched_when_not_needed(self):
+        s = make_settings(self.tmp)
+        self.add_antex(s.base_workspace)
+        projects.create(s, "P")
+        s = self.open("P")
+        for cfg in ({}, {"gnss": {"task": "spp"}},
+                    {"gnss": {"task": "ppp", "ppp": {"enabled": True, "antex_file": "x.atx"}}}):
+            self.assertIsNone(projects.share_antex(s, cfg))
 
 
 @unittest.skipIf(sys.platform.startswith("win"), "fake binary is a shell script")
@@ -181,6 +302,26 @@ class RunnerTest(unittest.TestCase):
             runs = history.listing(s.workspace, "outlier")
             self.assertEqual([c["name"] for c in runs[0]["csv"]], ["outlier_x.csv"])
 
+
+    def test_download_passes_the_flag_and_is_not_archived(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe_dir = os.path.join(tmp, "build", "apps", "loki_gnss")
+            os.makedirs(exe_dir)
+            exe = os.path.join(exe_dir, "loki_gnss")
+            with open(exe, "w") as f:
+                f.write("#!/bin/sh\necho \"args=$2\"\n")
+            os.chmod(exe, os.stat(exe).st_mode | stat.S_IEXEC)
+            s = make_settings(tmp)
+            run = Runner(s).start("gnss", {}, download=True)
+            for _ in range(100):
+                if run.status not in ("starting", "running"):
+                    break
+                time.sleep(0.05)
+            self.assertEqual(run.status, "done")
+            self.assertIn("args=--download-only", run.snapshot()["lines"])
+            self.assertEqual(history.listing(s.workspace, "gnss"), [])
+            with self.assertRaises(ValueError):
+                Runner(s).start("outlier", {}, download=True)
 
     def test_stop_kills_child_holding_the_pipe(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -270,6 +411,28 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.get("/api/series?path=" + urllib.request.quote(__file__))
         self.assertEqual(e.exception.code, 403)
+
+    def test_project_routes(self):
+        base = self.app.settings.base_workspace
+        try:
+            state = self.post("/api/project/create", {"name": "Srv", "gnss": True})
+            self.assertEqual(state["settings"]["project"], "Srv")
+            self.assertEqual(self.get("/api/module?id=gnss")["input_dir"],
+                             base + "/PROJECTS/Srv/INPUT")
+            self.post("/api/save", {"module": "gnss", "name": "a", "config": {}, "project": "Srv"})
+            for path, body in (("/api/run", {"module": "gnss", "config": {}}),
+                               ("/api/save", {"module": "gnss", "name": "b", "config": {}}),
+                               ("/api/folder", {"which": "INPUT"})):
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    self.post(path, {**body, "project": ""})     # page of another project
+                self.assertEqual(e.exception.code, 409)
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.post("/api/project/open", {"name": "nope"})
+            self.assertEqual(e.exception.code, 400)
+        finally:
+            state = self.post("/api/project/open", {"name": ""})
+        self.assertEqual(state["settings"]["workspace"], base)
+        self.assertEqual(self.get("/api/module?id=gnss")["saved"], [])
 
     def test_history_and_series(self):
         ws = self.app.settings.workspace

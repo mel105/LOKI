@@ -19,6 +19,27 @@
     <button class="btn" id="btnSettings" title="Paths used by LOKI Studio">Paths</button>
     <button class="btn" id="btnQuit" title="Stop LOKI Studio">Quit</button>
   </header>
+  <section id="projectBar">
+    <label for="projectSel"><b>Project</b></label>
+    <select id="projectSel" title="Data and results of the programs belong to this project"></select>
+    <button class="btn" id="btnNewProject">New project&hellip;</button>
+    <button class="btn" id="btnOpenInput" title="Copy your data files here">Open INPUT folder</button>
+    <button class="btn" id="btnOpenOutput">Open OUTPUT folder</button>
+    <span class="muted" id="projectInfo"></span>
+  </section>
+  <form id="newProject" class="banner" hidden>
+    <div class="field"><label for="npName">Name</label>
+      <input type="text" id="npName" maxlength="40" spellcheck="false" autocomplete="off" placeholder="e.g. Kinematic"></div>
+    <div class="field"><label for="npDesc">Description</label>
+      <input type="text" id="npDesc" maxlength="200" autocomplete="off" placeholder="optional"></div>
+    <div class="field"><label for="npGnss">GNSS folders</label>
+      <span><input type="checkbox" id="npGnss"> <span class="muted">INPUT/GNSS/gnss_data for downloaded products, INPUT/GNSS/campaign for your own RINEX files</span></span></div>
+    <div class="np-buttons">
+      <button class="btn primary" type="submit">Create project</button>
+      <button class="btn" type="button" id="btnNpCancel">Cancel</button>
+      <span class="muted" id="npWhere"></span>
+    </div>
+  </form>
   <div id="problems" class="banner warn" hidden></div>
   <div id="paths" class="banner" hidden></div>
   <main id="groups"></main>
@@ -28,6 +49,7 @@
 <div id="mod" hidden>
   <header class="topbar">
     <button class="btn" id="btnHome">&larr; All programs</button>
+    <span class="project-tag" id="modProject" title="Open project"></span>
     <span class="brand-name" id="modTitle"></span>
     <span class="brand-ver" id="modDesc"></span>
     <span class="spacer"></span>
@@ -35,6 +57,7 @@
     <button class="btn" id="btnLoad">Load</button>
     <button class="btn" id="btnSave">Save as&hellip;</button>
     <button class="btn" id="btnDefault" title="Reload config/<program>.json">Default</button>
+    <button class="btn" id="btnDownload" title="Download the missing input files for the station and date in the form" hidden>Download data</button>
     <button class="btn primary" id="btnRun">Run</button>
     <button class="btn danger" id="btnStop" hidden>Stop</button>
     <button class="btn" id="btnQuit2" title="Stop LOKI Studio">Quit</button>
@@ -45,6 +68,11 @@
     <section class="panel" id="pInput">
       <div class="panel-head"><h2>Input</h2><span class="muted" id="inKey"></span></div>
       <div class="panel-body">
+        <div class="date-row" id="dateRow" hidden>
+          <label for="obsDate">Day of the data</label>
+          <input type="date" id="obsDate" min="1994-01-01">
+          <span class="muted" id="obsDoy"></span>
+        </div>
         <div class="path-row">
           <button class="btn small" id="btnUp" title="Parent directory">..</button>
           <input type="text" id="dirPath" spellcheck="false">

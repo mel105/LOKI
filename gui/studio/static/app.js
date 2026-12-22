@@ -75,8 +75,11 @@ function setAt(obj, path, val) {
 
 // ------------------------------------------------------------------ home
 
-async function loadState() {
-  S.state = await api("/api/state");
+async function loadState() { showState(await api("/api/state")); }
+
+function showState(state) {
+  S.state = state;
+  renderProjects();
   $("ver").textContent = "v" + S.state.version;
   const pr = S.state.settings.problems;
   $("problems").hidden = !pr.length;
@@ -84,7 +87,7 @@ async function loadState() {
   const st = S.state.settings;
   $("paths").textContent =
     `LOKI root:  ${st.loki_root}\nBinaries:   ${st.build_dir || "(not found)"}\n` +
-    `Workspace:  ${st.workspace}\nExtra PATH: ${st.extra_path.join("; ") || "-"}\n` +
+    `Workspace:  ${st.workspace}\nProjects:   ${st.projects_dir}\nExtra PATH: ${st.extra_path.join("; ") || "-"}\n` +
     `Change them in ${st.settings_file}`;
   const root = $("groups");
   root.replaceChildren();
@@ -96,6 +99,55 @@ async function loadState() {
         m.binary_found ? null : el("span", { class: "t-badge" }, "binary not built")));
     root.append(el("section", { class: "group" }, el("h2", {}, g.title), el("div", { class: "tiles" }, tiles)));
   }
+}
+
+// ------------------------------------------------------------------ projects
+
+const DEFAULT_PROJECT = "Default workspace";
+
+function renderProjects() {
+  const cur = S.state.settings.project;
+  $("projectSel").replaceChildren(...S.state.projects.map((p) =>
+    el("option", { value: p.name, selected: p.name === cur }, p.name || DEFAULT_PROJECT)));
+  const p = S.state.projects.find((x) => x.name === cur);
+  $("projectInfo").textContent = [p?.description, S.state.settings.workspace].filter(Boolean).join("  |  ");
+}
+
+async function openProject() {
+  const name = $("projectSel").value;
+  try { showState(await api("/api/project/open", { name })); } catch (e) {
+    toast(e.message, true);
+    loadState().catch(() => {});
+    return;
+  }
+  toast("Opened " + (name || DEFAULT_PROJECT));
+}
+
+function toggleNewProject(show) {
+  $("newProject").hidden = !show;
+  if (!show) return;
+  $("newProject").reset();
+  previewProjectPath();
+  $("npName").focus();
+}
+
+function previewProjectPath() {
+  $("npWhere").textContent = S.state ? `${S.state.settings.projects_dir}/${$("npName").value.trim()}` : "";
+}
+
+async function createProject(ev) {
+  ev.preventDefault();
+  const name = $("npName").value.trim();
+  try {
+    showState(await api("/api/project/create",
+      { name, description: $("npDesc").value, gnss: $("npGnss").checked }));
+  } catch (e) { toast(e.message, true); return; }
+  toggleNewProject(false);
+  toast(`Project ${name} created. Copy your data into its INPUT folder.`);
+}
+
+async function openFolder(which) {
+  try { await api("/api/folder", { which, project: S.state.settings.project }); } catch (e) { toast(e.message, true); }
 }
 
 function showHome() {
@@ -120,11 +172,14 @@ async function openModule(id) {
   $("mod").hidden = false;
   history.replaceState(null, "", "#" + id);
   const m = S.mod.module;
+  $("modProject").textContent = S.mod.project || DEFAULT_PROJECT;
   $("modTitle").textContent = m.title;
   $("modDesc").textContent = m.description;
   $("cfgSrc").textContent = "config/" + m.config;
   $("cfgSrc").title = m.config_path;
   $("btnRun").disabled = !m.binary_found;
+  $("btnDownload").hidden = id !== "gnss";
+  $("btnDownload").disabled = !m.binary_found;
   $("btnRun").title = m.binary_found ? m.binary : "Not built: " + m.binary;
   $("inKey").textContent = m.input_key ? "sets " + m.input_key : "file is set in the form";
   fillSaved(S.mod.saved);
@@ -135,10 +190,12 @@ async function openModule(id) {
   resetChart();
   loadChartSources(false);
   selectTab("plots");
-  const cur = m.input_key ? getAt(S.config, m.input_key.split(".")) : "";
-  $("selFile").textContent = cur || "none";
+  S.obsDates = new Map();
+  $("dateRow").hidden = !m.rinex_input;
+  const cur = selectedInputs()[0];
+  showSelected();
   $("preview").textContent = "";
-  await browse(S.mod.input_dir);
+  await browse(S.mod.input_start);
   if (cur) previewFile(absInput(cur));
 }
 
@@ -152,7 +209,18 @@ function fillSaved(list) {
 
 function absInput(rel) {
   if (/^([A-Za-z]:)?[\\/]/.test(rel)) return rel;
-  return S.mod.input_dir + "/" + rel;
+  return S.mod.input_base + "/" + rel;
+}
+
+// The input key holds one path, or a list when several RINEX files are joined.
+function selectedInputs() {
+  const key = S.mod.module.input_key;
+  const v = key ? getAt(S.config, key.split(".")) : "";
+  return (Array.isArray(v) ? v : [v]).filter((s) => typeof s === "string" && s);
+}
+
+function showSelected() {
+  $("selFile").textContent = selectedInputs().join("\n") || "none";
 }
 
 async function browse(dir) {
@@ -161,14 +229,13 @@ async function browse(dir) {
   S.dir = d.path;
   S.parent = d.parent;
   $("dirPath").value = d.path;
-  const cur = S.mod.module.input_key ? String(getAt(S.config, S.mod.module.input_key.split(".")) || "") : "";
-  const curAbs = cur ? absInput(cur).replace(/\\/g, "/") : "";
+  const chosen = new Set(selectedInputs().map((s) => absInput(s).replace(/\\/g, "/")));
   const items = [
     ...d.dirs.map((n) => el("div", { class: "item dir", ondblclick: () => browse(d.path + "/" + n),
       onclick: () => browse(d.path + "/" + n) }, n)),
     ...d.files.map((f) => {
       const p = d.path + "/" + f.name;
-      return el("div", { class: "item" + (p === curAbs ? " sel" : ""), onclick: () => pickFile(p) },
+      return el("div", { class: "item" + (chosen.has(p) ? " sel" : ""), onclick: () => pickFile(p) },
         el("span", {}, f.name), el("span", { class: "sz" }, fmtSize(f.size)));
     }),
   ];
@@ -179,23 +246,65 @@ async function previewFile(p) {
   try {
     const r = await api("/api/preview?path=" + q(p));
     $("preview").textContent = r.lines.join("\n");
+    return r;
   } catch (e) { $("preview").textContent = e.message; }
+  return null;
 }
 
 function pickFile(p) {
   const key = S.mod.module.input_key;
-  const inDir = S.mod.input_dir + "/";
+  const inDir = S.mod.input_base + "/";
   // Windows paths may differ in letter case (c: vs C:).
   const win = /^[A-Za-z]:/.test(p);
   const under = win ? p.toLowerCase().startsWith(inDir.toLowerCase()) : p.startsWith(inDir);
   const val = under ? p.slice(inDir.length) : p;
+  if (S.mod.module.rinex_input) { pickRinex(p, val); return; }
   if (key) {
     setAt(S.config, key.split("."), val);
     renderForm();
   }
-  $("selFile").textContent = key ? val : p + "  (not used - set the file in the form)";
+  if (key) showSelected();
+  else $("selFile").textContent = p + "  (not used - set the file in the form)";
   browse(S.dir);
   previewFile(p);
+}
+
+// Click adds an observation file to the session, a second click removes it.
+async function pickRinex(p, val) {
+  const mod = S.mod;
+  const r = await previewFile(p);
+  if (S.mod !== mod) return;
+  const old = selectedInputs();
+  if (!old.includes(val) && !r?.obs_date) {
+    toast("Not a RINEX observation file - it was not selected.", true);
+    return;
+  }
+  if (r?.obs_date) S.obsDates.set(val, r.obs_date);
+  const now = old.includes(val) ? old.filter((s) => s !== val) : [...old, val].sort();
+  setAt(S.config, S.mod.module.input_key.split("."), now.length > 1 ? now : now[0] || "");
+  const days = now.map((s) => S.obsDates.get(s)).filter(Boolean).sort();
+  if (days.length) setObsDate(days[0]);
+  renderForm();
+  showSelected();
+  browse(S.dir);
+}
+
+const DAY_MS = 86400000;
+
+function setObsDate(iso) {
+  const year = Number(iso.slice(0, 4));
+  setAt(S.config, ["gnss", "year"], year);
+  setAt(S.config, ["gnss", "doy"], Math.round((Date.parse(iso) - Date.UTC(year, 0, 1)) / DAY_MS) + 1);
+}
+
+// Calendar date of gnss.year / gnss.doy, kept in step with the form.
+function syncObsDate() {
+  const g = S.config.gnss;
+  if (!S.mod.module.rinex_input || !g) return;
+  const t = new Date(Date.UTC(g.year, 0, g.doy));
+  const ok = g.year >= 1994 && g.doy >= 1 && t.getUTCFullYear() === g.year;
+  if (document.activeElement !== $("obsDate")) $("obsDate").value = ok ? t.toISOString().slice(0, 10) : "";
+  $("obsDoy").textContent = ok ? `year ${g.year}, day ${g.doy}` : "invalid year or doy in the form";
 }
 
 // ------------------------------------------------------------------ config form
@@ -206,6 +315,7 @@ const OPTION_LABEL = { "": "(empty)", " ": "space", "\t": "tab", ";": "; semicol
 function hint(path) { return S.mod.hints[path.join(".")] || {}; }
 
 function arrayKind(arr) {
+  if (!arr.length) return "empty";   // type unknown: decided by what the user enters
   if (arr.every((v) => typeof v === "number")) return "num";
   if (arr.every((v) => typeof v === "string")) return "str";
   return "json";
@@ -265,11 +375,11 @@ function fieldRow(key, path, val) {
   } else if (Array.isArray(val) && arrayKind(val) !== "json") {
     const kind = arrayKind(val);
     input = el("input", { type: "text", id, value: val.join(", "), spellcheck: "false",
-      title: kind === "num" || !val.length ? "Comma-separated numbers" : "Comma-separated values" });
+      title: kind === "num" ? "Comma-separated numbers" : "Comma-separated values" });
     input.addEventListener("input", () => {
       const parts = input.value.split(",").map((s) => s.trim()).filter((s) => s !== "");
       const nums = parts.map(Number);
-      const asNum = kind === "num" || (!val.length && nums.every(Number.isFinite));
+      const asNum = kind === "num" || (kind === "empty" && nums.every(Number.isFinite));
       const ok = !asNum || nums.every(Number.isFinite);
       input.classList.toggle("bad", !ok);
       if (ok) commit(asNum ? nums : parts);
@@ -317,7 +427,10 @@ function renderForm() {
   updateJson();
 }
 
-function updateJson() { $("json").textContent = JSON.stringify(S.config, null, 4); }
+function updateJson() {
+  $("json").textContent = JSON.stringify(S.config, null, 4);
+  syncObsDate();
+}
 
 // ------------------------------------------------------------------ run
 
@@ -327,10 +440,12 @@ function setStatus(cls, text) {
   s.textContent = text;
 }
 
-async function runProgram() {
+async function runProgram(download) {
   if ($("form").querySelector(".bad")) { toast("Fix the fields marked red first.", true); return; }
   try {
-    S.run = await api("/api/run", { module: S.mod.module.id, config: S.config });
+    S.run = await api("/api/run", {
+      module: S.mod.module.id, config: S.config, project: S.mod.project, download,
+    });
   } catch (e) { toast(e.message, true); return; }
   $("log").textContent = "";
   S.outputs = null;
@@ -350,6 +465,7 @@ function handleSnapshot(snap) {
   }
   const running = snap.status === "running" || snap.status === "starting";
   $("btnRun").hidden = running;
+  $("btnDownload").hidden = running || S.mod.module.id !== "gnss";
   $("btnStop").hidden = !running;
   if (!running) $("btnStop").disabled = false;
   if (running) {
@@ -362,6 +478,11 @@ function handleSnapshot(snap) {
   if (snap.error) {
     $("log").append("\n[LOKI Studio] " + snap.error + "\n");
     if (snap.status !== "done") toast(snap.error, true);
+  }
+  if (snap.download) {       // nothing computed: show the new files, keep the log open
+    browse(S.dir);
+    if (snap.status === "done") toast("Input files are ready.");
+    return;
   }
   S.outputs = snap.outputs || null;
   renderOutputs();
@@ -620,7 +741,7 @@ async function saveConfig() {
   const name = prompt("Save configuration as (letters, digits, _ - .):", S.mod.module.id + "_custom");
   if (!name) return;
   try {
-    const r = await api("/api/save", { module: S.mod.module.id, name, config: S.config });
+    const r = await api("/api/save", { module: S.mod.module.id, name, config: S.config, project: S.mod.project });
     fillSaved(r.saved);
     $("savedSel").value = name;
     toast("Saved to " + r.path);
@@ -635,6 +756,8 @@ async function loadConfig() {
     S.config = r.config;
     $("cfgSrc").textContent = "saved: " + name;
     renderForm();
+    showSelected();
+    browse(S.dir);
     toast("Loaded " + name);
   } catch (e) { toast(e.message, true); }
 }
@@ -643,6 +766,8 @@ function loadDefault() {
   S.config = clone(S.defaults);
   $("cfgSrc").textContent = "config/" + S.mod.module.config;
   renderForm();
+  showSelected();
+  browse(S.dir);
 }
 
 // ------------------------------------------------------------------ wiring
@@ -659,7 +784,20 @@ $("btnHome").onclick = showHome;
 $("btnQuit").onclick = quitStudio;
 $("btnQuit2").onclick = quitStudio;
 $("btnSettings").onclick = () => ($("paths").hidden = !$("paths").hidden);
-$("btnRun").onclick = runProgram;
+$("projectSel").onchange = openProject;
+$("obsDate").onchange = () => {
+  if (!$("obsDate").value) return;
+  setObsDate($("obsDate").value);
+  renderForm();
+};
+$("btnNewProject").onclick = () => toggleNewProject($("newProject").hidden);
+$("btnNpCancel").onclick = () => toggleNewProject(false);
+$("newProject").addEventListener("submit", createProject);
+$("npName").addEventListener("input", previewProjectPath);
+$("btnOpenInput").onclick = () => openFolder("INPUT");
+$("btnOpenOutput").onclick = () => openFolder("OUTPUT");
+$("btnRun").onclick = () => runProgram(false);
+$("btnDownload").onclick = () => runProgram(true);
 $("btnStop").onclick = stopRun;
 $("btnSave").onclick = saveConfig;
 $("btnLoad").onclick = loadConfig;
