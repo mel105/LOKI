@@ -3,7 +3,7 @@
 // ==========================================================================
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/spatial/spatialConfig.hpp>
 #include <loki/spatial/spatialResult.hpp>
 
 #include <string>
@@ -26,14 +26,14 @@ namespace loki::spatial {
 class PlotSpatial {
 public:
 
-    explicit PlotSpatial(const AppConfig& cfg);
+    explicit PlotSpatial(const SpatialAppConfig& cfg);
 
     void plot(const SpatialResult& result,
               const std::string&   datasetName) const;
 
 private:
 
-    const AppConfig& m_cfg;
+    const SpatialAppConfig& m_cfg;
 
     void _plotHeatmap   (const SpatialResult& result, const std::string& dataset) const;
     void _plotScatter   (const SpatialResult& result, const std::string& dataset) const;

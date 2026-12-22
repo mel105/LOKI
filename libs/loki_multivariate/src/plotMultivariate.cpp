@@ -37,7 +37,7 @@ static std::string fmt(double v, int prec = 6)
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotMultivariate::PlotMultivariate(const AppConfig& cfg)
+PlotMultivariate::PlotMultivariate(const MultivariateAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -49,7 +49,7 @@ void PlotMultivariate::plotAll(const MultivariateSeries& data,
                                 const MultivariateResult& result,
                                 const std::string&        stem) const
 {
-    const auto& p = m_cfg.plots;
+    const auto& p = m_cfg.multivariatePlots;
 
     // -- CCF ------------------------------------------------------------------
     if (p.mvCorrelationMatrix) {

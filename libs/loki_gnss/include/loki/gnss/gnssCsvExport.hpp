@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/gnss/gnssResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 namespace loki::gnss {
 
@@ -35,7 +35,7 @@ namespace loki::gnss {
  */
 class GnssCsvExport {
 public:
-    explicit GnssCsvExport(const loki::AppConfig& cfg);
+    explicit GnssCsvExport(const loki::GnssAppConfig& cfg);
 
     /**
      * @brief Exports all available CSV files for the completed result.
@@ -55,7 +55,7 @@ public:
     void exportPppGeoJson(const std::vector<PppResult>& ppp) const;
 
 private:
-    loki::AppConfig m_cfg;
+    loki::GnssAppConfig m_cfg;
     std::string outPath(const std::string& tag) const;
 };
 

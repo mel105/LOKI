@@ -1,5 +1,5 @@
-#include <loki/core/config.hpp>
-#include <loki/core/configLoader.hpp>
+#include <loki/geodesy/geodesyConfig.hpp>
+#include <loki/geodesy/geodesyConfigLoader.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/core/version.hpp>
@@ -63,7 +63,7 @@ static CliArgs parseArgs(int argc, char* argv[])
     return args;
 }
 
-static loki::geodesy::GeodesyConfig buildAnalyzerConfig(const loki::AppConfig& cfg)
+static loki::geodesy::GeodesyConfig buildAnalyzerConfig(const loki::GeodesyAppConfig& cfg)
 {
     loki::geodesy::GeodesyConfig gcfg;
 
@@ -94,9 +94,9 @@ int main(int argc, char* argv[])
     if (args.showHelp)    { printHelp();    return EXIT_SUCCESS; }
     if (args.showVersion) { printVersion(); return EXIT_SUCCESS; }
 
-    loki::AppConfig cfg;
+    loki::GeodesyAppConfig cfg;
     try {
-        cfg = loki::ConfigLoader::load(args.configPath);
+        cfg = loki::GeodesyConfigLoader::load(args.configPath);
     } catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";
         return EXIT_FAILURE;
@@ -120,7 +120,7 @@ int main(int argc, char* argv[])
 
     loki::io::GeodesyLoadResult loadResult;
     try {
-        loki::io::GeodesyLoader loader(cfg);
+        loki::io::GeodesyLoader loader(cfg, cfg.geodesy.input);
         loadResult = loader.load();
     } catch (const loki::LOKIException& ex) {
         LOKI_ERROR(std::string("Data loading failed: ") + ex.what());
@@ -156,7 +156,7 @@ int main(int argc, char* argv[])
     // Blue ellipse   = analytical cov (Jacobian propagation)
     // Green ellipse  = empirical cov (computed from MC samples)
     // Red dashed     = Helmert curve (analytical)
-    if (cfg.plots.geodCovariancePanel
+    if (cfg.geodesyPlots.geodCovariancePanel
         && gcfg.task == loki::geodesy::GeodesyTask::MONTE_CARLO) {
         for (std::size_t i = 0; i < result.transforms.size(); ++i) {
             const auto& tr = result.transforms[i];
@@ -183,7 +183,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    if (cfg.plots.geodDistanceBar && result.hasLines)
+    if (cfg.geodesyPlots.geodDistanceBar && result.hasLines)
         plotter.plotDistances(result.lines);
 
     LOKI_INFO("loki_geodesy finished successfully.");

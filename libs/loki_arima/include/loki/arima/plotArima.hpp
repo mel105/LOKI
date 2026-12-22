@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/arima/arimaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/arima/arimaConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <filesystem>
@@ -28,9 +28,9 @@ public:
 
     /**
      * @brief Constructs a PlotArima bound to the given application configuration.
-     * @param cfg Application configuration. AppConfig::imgDir must be set.
+     * @param cfg Application configuration. ArimaAppConfig::imgDir must be set.
      */
-    explicit PlotArima(const AppConfig& cfg);
+    explicit PlotArima(const ArimaAppConfig& cfg);
 
     /**
      * @brief Renders all enabled ARIMA plots for one series.
@@ -40,7 +40,7 @@ public:
      * abort the remaining plots.
      *
      * Delegates residual diagnostics (4-panel) to loki::Plot::residualDiagnostics()
-     * when cfg.plots.arimaDiagnostics is true.
+     * when cfg.arimaPlots.arimaDiagnostics is true.
      *
      * @param filled     Gap-filled TimeSeries (provides MJD timestamps).
      * @param residuals  Deseasonalized residuals aligned to filled.
@@ -99,7 +99,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    ArimaAppConfig m_cfg;
 
     /// Build the base filename stem: "arima_[dataset]_[componentName]"
     [[nodiscard]] std::string _baseName(const TimeSeries& ts) const;

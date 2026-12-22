@@ -37,7 +37,7 @@ std::vector<double> rowToVector(const Eigen::MatrixXd& m, Eigen::Index r)
 //  Construction
 // =============================================================================
 
-ClusteringAnalyzer::ClusteringAnalyzer(const AppConfig& cfg)
+ClusteringAnalyzer::ClusteringAnalyzer(const ClusteringAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

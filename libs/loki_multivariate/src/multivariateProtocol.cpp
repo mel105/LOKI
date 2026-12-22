@@ -15,7 +15,7 @@ using namespace loki::multivariate;
 //  Construction
 // -----------------------------------------------------------------------------
 
-MultivariateProtocol::MultivariateProtocol(const AppConfig& cfg)
+MultivariateProtocol::MultivariateProtocol(const MultivariateAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

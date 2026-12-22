@@ -69,7 +69,7 @@ int dayOfYear(const GpsTime& t)
 //  Constructor / outPath
 // =============================================================================
 
-GnssCsvExport::GnssCsvExport(const AppConfig& cfg)
+GnssCsvExport::GnssCsvExport(const GnssAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

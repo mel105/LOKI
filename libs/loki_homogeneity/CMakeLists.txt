@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_homogeneity STATIC
+    src/homogeneityConfigLoader.cpp
     src/changePointDetector.cpp
     src/multiChangePointDetector.cpp
     src/snhtDetector.cpp

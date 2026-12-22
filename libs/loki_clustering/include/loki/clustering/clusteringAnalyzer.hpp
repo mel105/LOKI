@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/clustering/clusteringConfig.hpp>
 #include <loki/clustering/clusteringResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -37,7 +37,7 @@ public:
     /**
      * @brief Constructs a ClusteringAnalyzer bound to the given config.
      */
-    explicit ClusteringAnalyzer(const AppConfig& cfg);
+    explicit ClusteringAnalyzer(const ClusteringAppConfig& cfg);
 
     /**
      * @brief Runs the full clustering pipeline on a single series.
@@ -51,7 +51,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    ClusteringAppConfig m_cfg;
 
     // -------------------------------------------------------------------------
     // Feature engineering

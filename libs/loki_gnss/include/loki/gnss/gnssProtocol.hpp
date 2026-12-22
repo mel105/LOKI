@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/gnss/gnssResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 namespace loki::gnss {
 
@@ -20,7 +20,7 @@ namespace loki::gnss {
  */
 class GnssProtocol {
 public:
-    explicit GnssProtocol(const loki::AppConfig& cfg);
+    explicit GnssProtocol(const loki::GnssAppConfig& cfg);
 
     /**
      * @brief Writes the protocol file for the given result.
@@ -29,7 +29,7 @@ public:
     void write(const GnssResult& result) const;
 
 private:
-    loki::AppConfig m_cfg;
+    loki::GnssAppConfig m_cfg;
 
     void _writeHeader            (std::ostream& f) const;
     void _writeAppliedCorrections(std::ostream& f) const;

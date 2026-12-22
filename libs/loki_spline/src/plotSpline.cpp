@@ -19,7 +19,7 @@ namespace loki::spline {
 //  Constructor
 // =============================================================================
 
-PlotSpline::PlotSpline(const AppConfig& cfg)
+PlotSpline::PlotSpline(const SplineAppConfig& cfg)
     : m_cfg(cfg)
 {}
 
@@ -31,7 +31,7 @@ void PlotSpline::plot(const SplineResult& result,
                       const TimeSeries&   tsFilled,
                       const std::string&  datasetName) const
 {
-    const PlotConfig& pcfg = m_cfg.plots;
+    const SplinePlotConfig& pcfg = m_cfg.splinePlots;
     const std::string component = result.componentName;
 
     if (pcfg.splineOverlay)

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/simulate/simulationResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/simulate/simulateConfig.hpp>
 
 #include <string>
 
@@ -33,9 +33,9 @@ public:
 
     /**
      * @brief Constructs with the application configuration.
-     * @param cfg Full AppConfig (paths, plot flags, output format).
+     * @param cfg Full SimulateAppConfig (paths, plot flags, output format).
      */
-    explicit PlotSimulate(const AppConfig& cfg);
+    explicit PlotSimulate(const SimulateAppConfig& cfg);
 
     /**
      * @brief Produces all enabled plots for a completed SimulationResult.
@@ -45,7 +45,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SimulateAppConfig m_cfg;
 
     static constexpr int MAX_OVERLAY_SERIES = 20;  ///< Maximum replicas to draw in overlay.
 

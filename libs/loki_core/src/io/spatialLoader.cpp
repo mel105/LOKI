@@ -24,8 +24,9 @@ static const std::vector<std::string> VALID_COMMENT_PREFIXES = {
 //  Construction
 // =============================================================================
 
-SpatialLoader::SpatialLoader(const AppConfig& cfg)
+SpatialLoader::SpatialLoader(const AppConfig& cfg, const SpatialInputConfig& input)
     : m_cfg(cfg)
+    , m_input(input)
 {}
 
 // =============================================================================
@@ -138,7 +139,7 @@ bool SpatialLoader::_isNoData(double v, double noDataValue, double tolerance)
 
 SpatialLoadResult SpatialLoader::load() const
 {
-    const auto& icfg = m_cfg.spatial.input;
+    const auto& icfg = m_input;
 
     _validateCommentPrefix(icfg.commentPrefix);
 

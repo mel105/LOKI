@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_kalman STATIC
+    src/kalmanConfigLoader.cpp
     src/kalmanModelBuilder.cpp
     src/kalmanFilter.cpp
     src/rtsSmoother.cpp

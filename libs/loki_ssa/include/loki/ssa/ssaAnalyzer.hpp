@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/ssa/ssaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/ssa/ssaConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <string>
@@ -36,7 +36,7 @@ public:
      * @brief Constructs an analyzer bound to the given application configuration.
      * @param cfg Application configuration. SsaConfig used for all parameters.
      */
-    explicit SsaAnalyzer(const AppConfig& cfg);
+    explicit SsaAnalyzer(const SsaAppConfig& cfg);
 
     /**
      * @brief Runs the full SSA pipeline on a pre-processed value series.
@@ -65,7 +65,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SsaAppConfig m_cfg;
 };
 
 } // namespace loki::ssa

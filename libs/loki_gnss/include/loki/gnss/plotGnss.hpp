@@ -6,7 +6,7 @@
 #include <loki/gnss/satVisibility.hpp>
 #include <loki/gnss/pppSolver.hpp>
 #include <loki/math/ellipsoid.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 #include <string>
 
@@ -48,7 +48,7 @@ namespace loki::gnss {
  */
 class PlotGnss {
 public:
-    explicit PlotGnss(const loki::AppConfig& cfg, const std::string& station);
+    explicit PlotGnss(const loki::GnssAppConfig& cfg, const std::string& station);
 
     /**
      * @brief Produces all plots for the completed GnssResult.
@@ -157,7 +157,7 @@ public:
     void plotPppClockBias(const std::vector<PppResult>& ppp) const;
 
 private:
-    loki::AppConfig m_cfg;
+    loki::GnssAppConfig m_cfg;
     std::string     m_station;
     std::string     m_outDir;
 

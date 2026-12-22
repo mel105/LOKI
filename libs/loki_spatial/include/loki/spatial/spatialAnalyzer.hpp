@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/spatial/spatialConfig.hpp>
 #include <loki/math/spatialTypes.hpp>
 #include <loki/spatial/spatialResult.hpp>
 
@@ -37,7 +37,7 @@ namespace loki::spatial {
 class SpatialAnalyzer {
 public:
 
-    explicit SpatialAnalyzer(const AppConfig& cfg);
+    explicit SpatialAnalyzer(const SpatialAppConfig& cfg);
 
     /**
      * @brief Run the spatial interpolation pipeline for one variable.
@@ -59,7 +59,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const SpatialAppConfig& m_cfg;
 
     loki::math::GridExtent _buildGridExtent(
         const std::vector<loki::math::SpatialPoint>& points) const;

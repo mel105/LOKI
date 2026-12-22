@@ -31,7 +31,7 @@ using namespace loki;
 //  Construction
 // ---------------------------------------------------------------------------
 
-FilterAnalyzer::FilterAnalyzer(const AppConfig& cfg)
+FilterAnalyzer::FilterAnalyzer(const FilterAppConfig& cfg)
     : m_cfg{cfg}
 {}
 

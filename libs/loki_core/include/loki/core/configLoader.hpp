@@ -50,50 +50,32 @@ public:
      */
     static AppConfig load(const std::filesystem::path& jsonPath);
 
+    /**
+     * @brief Reads jsonPath, fills the shared sections of cfg and returns the JSON root.
+     *
+     * Used by the module loaders (XxxConfigLoader::load) which then parse
+     * their own sections from the returned JSON. cfg may be any struct
+     * derived from AppConfig.
+     *
+     * @throws FileNotFoundException if jsonPath does not exist.
+     * @throws ParseException if the file is not valid JSON.
+     * @throws ConfigException if the workspace is not defined.
+     */
+    static nlohmann::json loadBase(const std::filesystem::path& jsonPath, AppConfig& cfg);
+
 private:
 
     static InputConfig           _parseInput            (const nlohmann::json& j,
                                                          const std::filesystem::path& inputDir);
     static OutputConfig          _parseOutput           (const nlohmann::json& j);
-    static HomogeneityConfig     _parseHomogeneity      (const nlohmann::json& j);
-    static OutlierConfig         _parseOutlier          (const nlohmann::json& j);
-    static FilterConfig          _parseFilter           (const nlohmann::json& j);
-    static RegressionConfig      _parseRegression       (const nlohmann::json& j);
     static PlotConfig            _parsePlots            (const nlohmann::json& j);
     static StatsConfig           _parseStats            (const nlohmann::json& j);
-    static StationarityConfig    _parseStationarity     (const nlohmann::json& j);
     static TimeFormat            _parseTimeFormat       (const std::string& s);
     static MergeStrategy         _parseMergeStrategy    (const std::string& s);
-    static ArimaConfig           _parseArima            (const nlohmann::json& j);
-    static SsaConfig             _parseSsa              (const nlohmann::json& j);
-    static DecompositionConfig   _parseDecomposition    (const nlohmann::json& j);
-    static SpectralConfig        _parseSpectral         (const nlohmann::json& j);
-    static KalmanConfig          _parseKalman           (const nlohmann::json& j);
-    static QcConfig              _parseQc               (const nlohmann::json& j);
-    static ClusteringConfig      _parseClustering       (const nlohmann::json& j);
-    static SimulateConfig        _parseSimulate         (const nlohmann::json& j);
-    static EvtConfig             _parseEvt              (const nlohmann::json& j);
-    static KrigingConfig         _parseKriging          (const nlohmann::json& j);
-    static SplineConfig          _parseSpline           (const nlohmann::json& j);
-    static SpatialConfig         _parseSpatial          (const nlohmann::json& j);
-    static GeodesyConfig         _parseGeodesy          (const nlohmann::json& j);
-    static MultivariateConfig    _parseMultivariate     (const nlohmann::json& j, 
-                                                         const std::filesystem::path& inputDir);
-    static GnssConfig            _parseGnss             (const nlohmann::json& j,
-                                                         const std::filesystem::path& workspaceDir);
-
-
-    /// Parses a shared OutlierFilterConfig block (used for pre/post outlier in homogeneity).
-    static OutlierFilterConfig _parseOutlierFilter(const nlohmann::json& j,
-                                                   double defaultMadMultiplier = 5.0);
 
     /// Determines the workspace root from LOKI_WORKSPACE or the 'workspace' key.
     static std::filesystem::path _resolveWorkspace(const nlohmann::json& j,
                                                    const std::filesystem::path& jsonPath);
-
-    /// Resolves a path against baseDir if not already absolute.
-    static std::filesystem::path _resolvePath(const std::string& raw,
-                                              const std::filesystem::path& baseDir);
 };
 
 } // namespace loki

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/math/krigingConfig.hpp>
 #include <loki/math/krigingTypes.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 

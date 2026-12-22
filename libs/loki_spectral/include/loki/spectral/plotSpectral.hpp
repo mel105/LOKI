@@ -2,7 +2,7 @@
 
 #include "loki/spectral/spectralResult.hpp"
 
-#include "loki/core/config.hpp"
+#include "loki/spectral/spectralConfig.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 
 #include <filesystem>
@@ -39,9 +39,9 @@ public:
 
     /**
      * @brief Constructs the plotter bound to the given application config.
-     * @param cfg Full AppConfig (PlotConfig, SpectralConfig, imgDir used).
+     * @param cfg Full SpectralAppConfig (PlotConfig, SpectralConfig, imgDir used).
      */
-    explicit PlotSpectral(const loki::AppConfig& cfg);
+    explicit PlotSpectral(const loki::SpectralAppConfig& cfg);
 
     /**
      * @brief Generates all enabled plots for a completed SpectralResult.
@@ -69,7 +69,7 @@ public:
 
 private:
 
-    loki::AppConfig m_cfg;
+    loki::SpectralAppConfig m_cfg;
 
     /**
      * @brief PSD / periodogram plot with annotated peaks.

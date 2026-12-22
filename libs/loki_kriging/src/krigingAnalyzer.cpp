@@ -23,7 +23,7 @@ namespace loki::kriging {
 //  Constructor
 // =============================================================================
 
-KrigingAnalyzer::KrigingAnalyzer(const AppConfig& cfg)
+KrigingAnalyzer::KrigingAnalyzer(const KrigingAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

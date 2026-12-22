@@ -12,6 +12,7 @@ add_library(loki_outlier STATIC)
 
 target_sources(loki_outlier
     PRIVATE
+        src/outlierConfigLoader.cpp
         src/outlierDetector.cpp
         src/iqrDetector.cpp
         src/madDetector.cpp

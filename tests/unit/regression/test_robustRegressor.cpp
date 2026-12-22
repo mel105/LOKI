@@ -5,7 +5,7 @@
 #include <loki/timeseries/timeSeries.hpp>
 #include <loki/timeseries/timeStamp.hpp>
 #include <loki/core/exceptions.hpp>
-#include <loki/core/config.hpp>
+#include <loki/regression/regressionConfig.hpp>
 
 #include <cmath>
 #include <vector>

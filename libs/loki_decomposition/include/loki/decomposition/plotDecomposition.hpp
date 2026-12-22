@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/decomposition/decompositionResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/decomposition/decompositionConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <filesystem>
@@ -19,7 +19,7 @@ namespace loki {
  *                   (decompDiagnostics flag).
  *
  * File naming convention: decomposition_[dataset]_[component]_[plottype].[format]
- * Output directory: AppConfig::imgDir.
+ * Output directory: DecompositionAppConfig::imgDir.
  *
  * Plot errors are caught and logged as warnings so the pipeline continues.
  */
@@ -28,9 +28,9 @@ public:
 
     /**
      * @brief Constructs the plotter with the full application configuration.
-     * @param cfg Full AppConfig (plots, imgDir, output format).
+     * @param cfg Full DecompositionAppConfig (plots, imgDir, output format).
      */
-    explicit PlotDecomposition(const AppConfig& cfg);
+    explicit PlotDecomposition(const DecompositionAppConfig& cfg);
 
     /**
      * @brief Plots original series with trend overlaid on a single axis.
@@ -74,7 +74,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const DecompositionAppConfig& m_cfg;
 
     /// Converts filesystem path to gnuplot-safe forward-slash string.
     static std::string fwdSlash(const std::filesystem::path& p);

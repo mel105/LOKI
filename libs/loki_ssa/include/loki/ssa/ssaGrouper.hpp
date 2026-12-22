@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/ssa/ssaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/ssa/ssaConfig.hpp>
 
 #include <Eigen/Dense>
 
@@ -46,7 +46,7 @@ public:
      * @brief Constructs a grouper bound to the given SSA configuration.
      * @param cfg Application configuration (SsaGroupingConfig used).
      */
-    explicit SsaGrouper(const AppConfig& cfg);
+    explicit SsaGrouper(const SsaAppConfig& cfg);
 
     /**
      * @brief Assigns eigentriples to named groups and fills result.groups.
@@ -67,7 +67,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SsaAppConfig m_cfg;
 
     /// Manual grouping: indices explicitly specified in config.
     void _groupManual  (SsaResult& result) const;

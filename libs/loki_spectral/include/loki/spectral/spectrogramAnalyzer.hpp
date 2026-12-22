@@ -3,7 +3,7 @@
 #include "loki/spectral/spectralResult.hpp"
 #include "loki/spectral/fftAnalyzer.hpp"
 
-#include "loki/core/config.hpp"
+#include "loki/spectral/spectralConfig.hpp"
 
 #include <vector>
 

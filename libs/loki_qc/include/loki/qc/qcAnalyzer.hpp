@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/qc/qcConfig.hpp>
 #include <loki/qc/qcResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -35,7 +35,7 @@ public:
      * @brief Constructs a QcAnalyzer bound to the given application configuration.
      * @param cfg Application configuration. cfg.qc controls all QC sections.
      */
-    explicit QcAnalyzer(const AppConfig& cfg);
+    explicit QcAnalyzer(const QcAppConfig& cfg);
 
     /**
      * @brief Runs the full QC pipeline on a single series.
@@ -52,7 +52,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    QcAppConfig m_cfg;
 
     // -------------------------------------------------------------------------
     // Analysis sections

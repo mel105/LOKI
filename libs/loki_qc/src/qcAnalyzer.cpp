@@ -27,7 +27,7 @@ using namespace loki::qc;
 //  Construction
 // =============================================================================
 
-QcAnalyzer::QcAnalyzer(const AppConfig& cfg)
+QcAnalyzer::QcAnalyzer(const QcAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/kriging/krigingConfig.hpp>
 #include <loki/kriging/krigingResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -35,7 +35,7 @@ namespace loki::kriging {
 class KrigingAnalyzer {
 public:
 
-    explicit KrigingAnalyzer(const AppConfig& cfg);
+    explicit KrigingAnalyzer(const KrigingAppConfig& cfg);
 
     /**
      * @brief Run the Kriging pipeline on a single time series.
@@ -50,7 +50,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const KrigingAppConfig& m_cfg;
 
     std::vector<double> _buildTargetGrid(const TimeSeries& ts) const;
 

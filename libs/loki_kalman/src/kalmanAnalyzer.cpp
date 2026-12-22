@@ -39,7 +39,7 @@ static constexpr double DT_6H_MAX_DAYS = 0.30;
 //  Construction
 // -----------------------------------------------------------------------------
 
-KalmanAnalyzer::KalmanAnalyzer(const AppConfig& cfg)
+KalmanAnalyzer::KalmanAnalyzer(const KalmanAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

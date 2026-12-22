@@ -56,7 +56,7 @@ Eigen::MatrixXd GeodesyLoader::_upperTriangleToMatrix(
 
 std::filesystem::path GeodesyLoader::_resolvePath() const
 {
-    std::filesystem::path p(m_cfg.geodesy.input.file);
+    std::filesystem::path p(m_input.file);
     if (p.is_absolute()) return p;
     return m_cfg.workspace / "INPUT" / p;
 }
@@ -65,10 +65,11 @@ std::filesystem::path GeodesyLoader::_resolvePath() const
 // Constructor
 // ---------------------------------------------------------------------------
 
-GeodesyLoader::GeodesyLoader(const AppConfig& cfg)
+GeodesyLoader::GeodesyLoader(const AppConfig& cfg, const GeodesyInputConfig& input)
     : m_cfg(cfg)
+    , m_input(input)
 {
-    int ss = m_cfg.geodesy.input.stateSize;
+    int ss = m_input.stateSize;
     if (ss != 3 && ss != 6)
         throw loki::ConfigException(
             "GeodesyLoader: stateSize must be 3 or 6, got "
@@ -87,15 +88,15 @@ GeodesyLoadResult GeodesyLoader::load() const
         throw loki::FileNotFoundException(
             "GeodesyLoader: cannot open '" + resolvedPath.string() + "'");
 
-    int  N        = m_cfg.geodesy.input.stateSize;
-    const std::string& delimStr = m_cfg.geodesy.input.delimiter;
+    int  N        = m_input.stateSize;
+    const std::string& delimStr = m_input.delimiter;
     char delim    = delimStr.empty() ? ';' : delimStr[0];
     int  covElems = N * (N + 1) / 2;   // 6 for N=3, 21 for N=6
     int  fullCols = N + covElems;
 
     GeodesyLoadResult res;
     res.filePath    = resolvedPath;
-    res.coordSystem = m_cfg.geodesy.input.coordSystem;
+    res.coordSystem = m_input.coordSystem;
     res.stateSize   = N;
 
     bool hasCov   = false;

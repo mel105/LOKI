@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_geodesy STATIC
+    src/geodesyConfigLoader.cpp
     src/coordTransform.cpp
     src/geodesicLine.cpp
     src/geodesyAnalyzer.cpp

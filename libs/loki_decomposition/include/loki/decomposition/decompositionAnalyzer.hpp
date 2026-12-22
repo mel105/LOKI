@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/decomposition/decompositionResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/decomposition/decompositionConfig.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
 #include <string>
@@ -25,9 +25,9 @@ public:
 
     /**
      * @brief Constructs the analyzer with the full application configuration.
-     * @param cfg Full AppConfig (decomposition, plots, paths).
+     * @param cfg Full DecompositionAppConfig (decomposition, plots, paths).
      */
-    explicit DecompositionAnalyzer(const AppConfig& cfg);
+    explicit DecompositionAnalyzer(const DecompositionAppConfig& cfg);
 
     /**
      * @brief Runs the full decomposition pipeline on one series.
@@ -42,7 +42,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const DecompositionAppConfig& m_cfg;
 
     /**
      * @brief Writes a text protocol summarising the decomposition result.

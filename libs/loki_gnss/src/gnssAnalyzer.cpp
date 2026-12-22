@@ -48,7 +48,7 @@ constexpr double KIN_CORR_TIME_S     = 30.0;
 //  Constructor
 // =============================================================================
 
-GnssAnalyzer::GnssAnalyzer(const AppConfig& cfg)
+GnssAnalyzer::GnssAnalyzer(const GnssAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

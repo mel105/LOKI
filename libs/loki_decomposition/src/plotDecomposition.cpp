@@ -13,7 +13,7 @@ using namespace loki;
 
 // -----------------------------------------------------------------------------
 
-PlotDecomposition::PlotDecomposition(const AppConfig& cfg)
+PlotDecomposition::PlotDecomposition(const DecompositionAppConfig& cfg)
     : m_cfg{cfg}
 {
     std::filesystem::create_directories(m_cfg.imgDir);

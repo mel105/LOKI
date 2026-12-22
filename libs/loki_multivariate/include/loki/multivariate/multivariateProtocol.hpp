@@ -2,7 +2,7 @@
 
 #include "loki/multivariate/multivariateResult.hpp"
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 
 #include <filesystem>
 #include <string>
@@ -29,7 +29,7 @@ namespace loki::multivariate {
 class MultivariateProtocol {
 public:
 
-    explicit MultivariateProtocol(const AppConfig& cfg);
+    explicit MultivariateProtocol(const MultivariateAppConfig& cfg);
 
     /**
      * @brief Writes the protocol file.
@@ -43,7 +43,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const MultivariateAppConfig& m_cfg;
 
     [[nodiscard]]
     std::filesystem::path _outPath(const std::string& stem) const;
