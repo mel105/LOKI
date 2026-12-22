@@ -7663,7 +7663,7 @@ the position error against a known ITRF2020 reference.
 | `station` | `"UNKN"` | Station identifier (up to 9 characters). Used in output file names. |
 | `year` | `0` | Year of observation. Used to find and download input products. |
 | `doy` | `0` | Day of year 1--366. Used to find and download input products. |
-| `crx2rnx_path` | `"tools/hatanaka/CRX2RNX"` | Path to the CRX2RNX binary (Hatanaka decompressor). Relative to the working directory (project root). |
+| `crx2rnx_path` | `"tools/hatanaka/CRX2RNX"` | Path to the CRX2RNX binary (Hatanaka decompressor), relative to the working directory. If it is not there, `loki_gnss` tries `<workspace>/tools/hatanaka/CRX2RNX` and then `tools/hatanaka/CRX2RNX` in the LOKI source tree it was built from. `.exe` is appended on Windows. |
 | `nav_file` | `""` | Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
 | `obs_file` | `""` | Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
 | `constellations` | `["GPS","GLONASS","GALILEO","BEIDOU"]` | Active constellations. See Section 24.4. |
@@ -8399,5 +8399,7 @@ The download needs libcurl at build time (MSYS2:
 `pacman -S mingw-w64-ucrt-x86_64-curl`, Ubuntu: `apt install libcurl4-openssl-dev`).
 Without it `loki_gnss` builds, but `--download` reports that it is not available.
 
-`CRX2RNX` (Hatanaka decompressor) is not downloaded. If it is missing,
-`loki_gnss` stops and prints the paths where it looked for it.
+`CRX2RNX` (Hatanaka decompressor) is not downloaded. `loki_gnss` looks for it at
+`crx2rnx_path`, then `<workspace>/tools/hatanaka/`, then `tools/hatanaka/` in the
+LOKI source tree. If it is missing, `loki_gnss` stops and prints the paths where it
+looked for it.
