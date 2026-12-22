@@ -487,9 +487,14 @@ struct IonexFile {
  * elevations runs from 0 to 90 deg in steps given by the ANTEX header.
  */
 struct PcvPattern {
-    std::vector<double>              azimuths;    ///< [deg], empty = non-azimuth dependent.
-    std::vector<double>              elevations;  ///< [deg], 0..90.
-    std::vector<std::vector<double>> pcv;         ///< [mm], rows = azimuth, cols = elevation.
+    std::vector<double>              azimuths;    ///< [deg] of the azimuth rows, empty = NOAZI only.
+    std::vector<double>              elevations;  ///< Unused (kept for compatibility).
+    /// [mm]; row 0 = NOAZI, rows 1..n = azimuths[0..n-1]; columns = zenith grid.
+    std::vector<std::vector<double>> pcv;
+    double zen1{0.0};   ///< First zenith (receiver) or nadir (satellite) angle [deg].
+    double zen2{0.0};   ///< Last zenith / nadir angle [deg].
+    double dzen{0.0};   ///< Zenith / nadir increment [deg]; 0 = no grid.
+    double dazi{0.0};   ///< Azimuth increment [deg]; 0 = NOAZI only.
 };
 
 /**
