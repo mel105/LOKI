@@ -66,8 +66,13 @@
         },
 
         "kinematic": {
-            "process_noise_pos_m2s":   1.0,
+            "process_noise_pos_m2s":   0.0,
+            "process_noise_vel_m2s3":  1.0,
             "process_noise_clk_m2s":   10000.0,
+            "filter_direction":        "combined",
+            "converged_sigma_m":       0.1,
+            "max_gap_s":               5.0,
+            "antenna_height_m":        0.0,
             "output_trajectory":       true,
             "map_visualization":       false
         },

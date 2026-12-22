@@ -73,6 +73,8 @@ void GnssProtocol::_writeHeader(std::ostream& f) const
     f << "  Task          : " << gcfg.task            << "\n";
     f << "  NAV file      : " << gcfg.navFile         << "\n";
     f << "  OBS file      : " << gcfg.obsFile         << "\n";
+    for (std::size_t i = 1; i < gcfg.obsFiles.size(); ++i)
+        f << "                  " << gcfg.obsFiles[i] << "\n";
     f << "  Constellations: ";
     for (const auto& c : gcfg.constellations) f << c << " ";
     f << "\n";
@@ -268,27 +270,50 @@ void GnssProtocol::_writePppResults(std::ostream& f,
 
     f << "  Valid epochs      : " << s.nEpochsValid    << " / " << s.nEpochsTotal    << "\n";
     f << "  Converged epochs  : " << s.nEpochsConverged << "\n";
-    f << "  Convergence time  : " << std::fixed << std::setprecision(1)
-                                  << s.convergenceTimeMin << " min\n";
+    f << std::fixed << std::setprecision(1);
+    if (s.kinematic && s.nEpochsConverged == 0)
+        f << "  Convergence time  : not reached (3D sigma never below "
+          << m_cfg.gnss.kinematic.convergedSigmaM * 100.0 << " cm)\n";
+    else
+        f << "  Convergence time  : " << s.convergenceTimeMin << " min\n";
     f << "  Mean sats         : " << std::setprecision(1) << s.meanNSats             << "\n";
 
-    f << "\n";
-    f << "  Post-convergence mean ECEF position (WGS-84):\n";
-    f << std::fixed << std::setprecision(4);
-    f << "    X = " << s.meanX << " +/- " << s.stdX << " [m]\n";
-    f << "    Y = " << s.meanY << " +/- " << s.stdY << " [m]\n";
-    f << "    Z = " << s.meanZ << " +/- " << s.stdZ << " [m]\n";
-
-    // Mean geodetic.
-    if (s.meanX != 0.0 || s.meanY != 0.0 || s.meanZ != 0.0) {
-        const auto gm = toGeod(s.meanX, s.meanY, s.meanZ);
+    if (s.kinematic) {
+        const GnssKinematicConfig& k = m_cfg.gnss.kinematic;
         f << "\n";
-        f << "  Post-convergence mean geodetic position (WGS-84):\n";
-        f << "    Lat = " << toDms(gm.lat)
-          << "  (" << std::setprecision(9) << gm.lat << " deg)\n";
-        f << "    Lon = " << toDms(gm.lon)
-          << "  (" << std::setprecision(9) << gm.lon << " deg)\n";
-        f << "    h   = " << std::setprecision(4) << gm.h << " [m]\n";
+        f << "  Kinematic solution (position estimated in every epoch):\n";
+        f << std::fixed;
+        f << "    Filter direction    : " << k.filterDirection << "\n";
+        f << "    Antenna height      : " << std::setprecision(3) << k.antennaHeightM
+          << " [m]" << (k.antennaHeightM == 0.0 ? "  (RINEX header value used)" : "") << "\n";
+        f << "    Track length        : " << std::setprecision(1) << s.trackLengthM << " [m]\n";
+        f << "    Max speed           : " << s.maxSpeedMs * 3.6 << " [km/h]\n";
+        f << std::setprecision(3);
+        f << "    Formal 3D sigma     : median " << s.medianSigma3dM
+          << "  95% " << s.p95Sigma3dM << " [m]\n";
+        if (s.nBothConverged > 0)
+            f << "    Forward - backward  : median " << s.medianFwdBwdM
+              << "  95% " << s.p95FwdBwdM << " [m]  (" << s.nBothConverged
+              << " epochs converged in both runs)\n";
+    } else {
+        f << "\n";
+        f << "  Post-convergence mean ECEF position (WGS-84):\n";
+        f << std::fixed << std::setprecision(4);
+        f << "    X = " << s.meanX << " +/- " << s.stdX << " [m]\n";
+        f << "    Y = " << s.meanY << " +/- " << s.stdY << " [m]\n";
+        f << "    Z = " << s.meanZ << " +/- " << s.stdZ << " [m]\n";
+
+        // Mean geodetic.
+        if (s.meanX != 0.0 || s.meanY != 0.0 || s.meanZ != 0.0) {
+            const auto gm = toGeod(s.meanX, s.meanY, s.meanZ);
+            f << "\n";
+            f << "  Post-convergence mean geodetic position (WGS-84):\n";
+            f << "    Lat = " << toDms(gm.lat)
+              << "  (" << std::setprecision(9) << gm.lat << " deg)\n";
+            f << "    Lon = " << toDms(gm.lon)
+              << "  (" << std::setprecision(9) << gm.lon << " deg)\n";
+            f << "    h   = " << std::setprecision(4) << gm.h << " [m]\n";
+        }
     }
 
     f << "\n" << std::setprecision(3);

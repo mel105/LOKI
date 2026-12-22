@@ -25,7 +25,7 @@ PppFilter::PppFilter(Config cfg)
 void PppFilter::init(double approxX, double approxY, double approxZ,
                      double ztdPrior)
 {
-    m_x = Eigen::VectorXd::Zero(BASE_DIM);
+    m_x = Eigen::VectorXd::Zero(baseDim());
     m_x(0) = approxX;
     m_x(1) = approxY;
     m_x(2) = approxZ;
@@ -33,7 +33,7 @@ void PppFilter::init(double approxX, double approxY, double approxZ,
     m_x(4) = ztdPrior;
     m_ztdPrior = ztdPrior;
 
-    m_P = Eigen::MatrixXd::Zero(BASE_DIM, BASE_DIM);
+    m_P = Eigen::MatrixXd::Zero(baseDim(), baseDim());
     m_P(0,0) = m_cfg.p0Pos;
     m_P(1,1) = m_cfg.p0Pos;
     m_P(2,2) = m_cfg.p0Pos;
@@ -42,6 +42,9 @@ void PppFilter::init(double approxX, double approxY, double approxZ,
     // This allows the filter to move away from the Saastamoinen prior
     // and estimate the true ZWD from phase observations.
     m_P(4,4) = m_cfg.p0Ztd;
+    if (m_cfg.kinematic)
+        for (int i = VEL_IDX; i < VEL_IDX + 3; ++i) m_P(i,i) = m_cfg.p0Vel;
+    m_lastDt = 0.0;
 
     m_isbGalIdx        = -1;
     m_epochCount       = 0;
@@ -72,6 +75,52 @@ void PppFilter::initClock(double clkM)
 }
 
 // =============================================================================
+//  Restarts (kinematic mode)
+// =============================================================================
+
+void PppFilter::decorrelate(int i, double variance)
+{
+    m_P.row(i).setZero();
+    m_P.col(i).setZero();
+    m_P(i,i) = variance;
+}
+
+void PppFilter::restartPosition(double x, double y, double z)
+{
+    if (!m_initialised) return;
+    m_x(0) = x;
+    m_x(1) = y;
+    m_x(2) = z;
+    for (int i = 0; i < 3; ++i) decorrelate(i, m_cfg.p0Pos);
+    if (m_cfg.kinematic) {
+        for (int i = VEL_IDX; i < VEL_IDX + 3; ++i) {
+            m_x(i) = 0.0;
+            decorrelate(i, m_cfg.p0Vel);
+        }
+    }
+    m_converged         = false;
+    m_convergenceStreak = 0;
+}
+
+void PppFilter::restartClock(double clkM)
+{
+    if (!m_initialised) return;
+    m_x(3) = clkM;
+    decorrelate(3, 100.0 * 100.0);
+}
+
+void PppFilter::resetAllAmbiguities()
+{
+    while (!m_ambIdx.empty()) {
+        const SatKey key = m_ambIdx.begin()->first;
+        removeAmbiguity(key.first, key.second);
+    }
+    m_prevGf.clear();
+    m_satAbsentCount.clear();
+    m_pendingReset.clear();
+}
+
+// =============================================================================
 //  reset
 // =============================================================================
 
@@ -95,10 +144,28 @@ void PppFilter::reset()
 //  timeUpdate
 // =============================================================================
 
-void PppFilter::timeUpdate(double dt)
+void PppFilter::timeUpdate(double dtSigned)
 {
     if (!m_initialised) return;
-    const int n = static_cast<int>(m_x.size());
+    const int    n  = static_cast<int>(m_x.size());
+    const double dt = std::abs(dtSigned);
+    m_lastDt = dt;
+
+    if (m_cfg.kinematic) {
+        // Constant velocity: pos += v * dt, P = F P F^T + Q.
+        m_x.head<3>() += dtSigned * m_x.segment<3>(VEL_IDX);
+        m_P.topRows(3)  += dtSigned * m_P.middleRows(VEL_IDX, 3).eval();
+        m_P.leftCols(3) += dtSigned * m_P.middleCols(VEL_IDX, 3).eval();
+
+        const double q = m_cfg.qVel;
+        for (int i = 0; i < 3; ++i) {
+            const int v = VEL_IDX + i;
+            m_P(i,i) += q * dt * dt * dt / 3.0;
+            m_P(v,v) += q * dt;
+            m_P(i,v) += q * dt * dtSigned / 2.0;
+            m_P(v,i) += q * dt * dtSigned / 2.0;
+        }
+    }
 
     for (int i = 0; i < 3; ++i)
         m_P(i,i) += m_cfg.qPos * dt;
@@ -110,7 +177,7 @@ void PppFilter::timeUpdate(double dt)
         m_P(m_isbGalIdx, m_isbGalIdx) += 1.0e-8 * dt;
 
     if (m_cfg.qAmb > 0.0) {
-        for (int i = BASE_DIM; i < n; ++i) {
+        for (int i = baseDim(); i < n; ++i) {
             if (i == m_isbGalIdx) continue;
             m_P(i,i) += m_cfg.qAmb * dt;
         }
@@ -154,20 +221,24 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
     // Galileo ISB.
     // An ISB is only observable when both GPS and Galileo are present;
     // in a Galileo-only solution the receiver clock absorbs it.
+    bool isbAdded = false;
     {
         bool hasGps = false, hasGal = false;
         for (const auto* o : valid) {
             if (needsIsb(o->system)) hasGal = true;
             else                     hasGps = true;
         }
-        if (hasGps && hasGal) ensureIsbGal();
+        if (hasGps && hasGal && m_isbGalIdx < 0) {
+            ensureIsbGal();
+            isbAdded = true;
+        }
     }
 
     // Galileo ISB bootstrap: estimate ISB from median code prefit offset
     // (GAL - GPS) on first epoch when ISB state is added.
     // Uses code measurements only for robustness against phase ambiguity errors.
-    // Runs only once (when |ISB| < 0.1 m, i.e. at initialisation).
-    if (m_isbGalIdx >= 0 && std::abs(m_x(m_isbGalIdx)) < 0.1) {
+    // Runs only in the epoch in which the ISB state is added.
+    if (isbAdded) {
         const double rx0 = m_x(0), ry0 = m_x(1), rz0 = m_x(2);
         std::vector<double> gpsPf, galPf;
         gpsPf.reserve(valid.size());
@@ -287,6 +358,19 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         }
     }
 
+    // Outliers are judged by the single-epoch noise, the update uses the
+    // noise scaled for time-correlated errors.
+    const Eigen::VectorXd sigmaRow = R.diagonal().cwiseSqrt();
+    {
+        const auto inflation = [this](double corrTime) {
+            return (corrTime > m_lastDt && m_lastDt > 0.0) ? corrTime / m_lastDt : 1.0;
+        };
+        const double fc = inflation(m_cfg.codeCorrTimeS);
+        const double fp = inflation(m_cfg.phaseCorrTimeS);
+        for (int r = 0; r < mSat; ++r)
+            R(r, r) *= (withPhase && r % rowsPerSat == 1) ? fp : fc;
+    }
+
     // ---- ZWD soft constraint ----
     if (useZtdConstraint) {
         H(mSat, 4)    = 1.0;
@@ -311,7 +395,7 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         double worstW = m_cfg.outlierK;
         for (int r = 0; r < mSat; ++r) {
             if (H.row(r).isZero()) continue;
-            const double w = std::abs(v(r)) / std::sqrt(R(r, r));
+            const double w = std::abs(v(r)) / sigmaRow(r);
             if (w > worstW) { worstW = w; worst = r; }
         }
         if (worst < 0) break;
@@ -353,7 +437,12 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
     // position shift.  Prevents premature convergence declaration caused by
     // the near-zero shift at the first epoch when ambiguities are bootstrapped
     // exactly to the current modeled range.
-    if (withPhase) {
+    if (m_cfg.kinematic) {
+        // The antenna moves, so convergence is judged by the formal sigma.
+        // It is not latched: an outage makes the solution unconverged again.
+        m_converged = withPhase
+            && std::sqrt(m_P.topLeftCorner<3,3>().trace()) < m_cfg.convergedSigmaM;
+    } else if (withPhase) {
         const double dx  = m_x(0) - m_prevX;
         const double dy  = m_x(1) - m_prevY;
         const double dz  = m_x(2) - m_prevZ;
@@ -382,6 +471,24 @@ void PppFilter::position(double& x, double& y, double& z) const
     x = m_x.size() > 0 ? m_x(0) : 0.0;
     y = m_x.size() > 1 ? m_x(1) : 0.0;
     z = m_x.size() > 2 ? m_x(2) : 0.0;
+}
+
+Eigen::Vector3d PppFilter::velocity() const
+{
+    if (!m_cfg.kinematic || m_x.size() < baseDim()) return Eigen::Vector3d::Zero();
+    return m_x.segment<3>(VEL_IDX);
+}
+
+Eigen::Matrix3d PppFilter::positionCovariance() const
+{
+    if (m_P.rows() < BASE_DIM) return Eigen::Matrix3d::Zero();
+    return m_P.topLeftCorner<3,3>();
+}
+
+Eigen::Matrix3d PppFilter::velocityCovariance() const
+{
+    if (!m_cfg.kinematic || m_P.rows() < baseDim()) return Eigen::Matrix3d::Zero();
+    return m_P.block<3,3>(VEL_IDX, VEL_IDX);
 }
 
 double PppFilter::clockBiasM() const { return m_x.size() > 3 ? m_x(3) : 0.0; }
@@ -423,7 +530,7 @@ int PppFilter::ensureIsbGal()
 {
     if (m_isbGalIdx >= 0) return m_isbGalIdx;
 
-    const int insertAt = BASE_DIM;
+    const int insertAt = baseDim();
     const int oldSize  = static_cast<int>(m_x.size());
     const int newSize  = oldSize + 1;
 
@@ -569,7 +676,8 @@ bool PppFilter::detectCycleSlip(GnssSystem system, int prn,
     it->second = gf_current;
 
     const double sinEl  = std::sin(std::max(elevRad, 0.1));
-    const double thresh = m_cfg.gfSlipThreshM / sinEl;
+    const double base   = m_cfg.gfSlipThreshM + m_cfg.gfSlipRateMs * m_lastDt;
+    const double thresh = m_cfg.gfSlipElevScaling ? base / sinEl : base;
 
     return delta > thresh;
 }

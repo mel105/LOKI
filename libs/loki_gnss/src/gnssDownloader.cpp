@@ -213,6 +213,9 @@ GnssDownloader::GnssDownloader(const GnssConfig& cfg)
                 m_products.push_back(p);
         }
     }
+    // The user's own observations are never looked up on a server.
+    m_ownObs = !cfg.obsFile.empty();
+    if (m_ownObs) std::erase(m_products, GnssProduct::OBS);
 }
 
 bool GnssDownloader::available()
@@ -233,7 +236,8 @@ std::vector<DownloadOutcome> GnssDownloader::run(bool dryRun)
 
     const auto& d = m_catalog.date();
     auto two = [](int v) { return (v < 10 ? "0" : "") + std::to_string(v); };
-    LOKI_INFO("Download: station " + m_catalog.station4() + ", " + std::to_string(d.year)
+    LOKI_INFO("Download: " + (m_ownObs ? std::string("products for the OBS file")
+                                       : "station " + m_catalog.station4()) + ", " + std::to_string(d.year)
               + "-" + two(d.month) + "-" + two(d.day)
               + " (DOY " + std::to_string(d.doy) + ", GPS week "
               + std::to_string(d.gpsWeek) + ")");

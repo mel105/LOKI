@@ -14,6 +14,7 @@
 #include <loki/gnss/sp3Orbit.hpp>
 #include <loki/gnss/pppSolver.hpp>
 #include <loki/gnss/relativity.hpp>
+#include <loki/gnss/sessionMerge.hpp>
 #include <loki/gnss/obsBiasParser.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/math/ellipsoid.hpp>
@@ -29,6 +30,19 @@
 
 using namespace loki;
 using namespace loki::gnss;
+
+namespace {
+
+// Kinematic PPP tuning (see GnssKinematicConfig for the user options).
+constexpr double KIN_SIGMA_ZWD0_M    = 0.15;   // initial ZWD sigma [m]
+constexpr double KIN_GF_SLIP_M       = 0.05;   // L1-L2 jump below one common cycle [m]
+constexpr double KIN_GF_SLIP_RATE_MS = 0.002;  // allowed ionospheric change [m/s]
+// Error correlation time [s]. Calibrated on 8 windows of 21 min of 1 Hz data
+// (GOPE 2024/075) processed as kinematic: the ratio of the true 3D error to
+// the formal sigma drops from 3-12 to about 1.
+constexpr double KIN_CORR_TIME_S     = 30.0;
+
+} // namespace
 
 // =============================================================================
 //  Constructor
@@ -162,6 +176,14 @@ std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
     ClkParser clkParser;
     ClkFile clk = clkParser.parseGz(pppCfg.clkFile);
 
+    for (const auto& day : m_cfg.gnss.extraDays) {
+        if (day.sp3File.empty() || day.clkFile.empty()) continue;
+        LOKI_INFO("PPP: loading SP3: " + day.sp3File);
+        appendSp3(sp3, sp3Parser.parseGz(day.sp3File));
+        LOKI_INFO("PPP: loading CLK: " + day.clkFile);
+        appendClk(clk, clkParser.parseGz(day.clkFile));
+    }
+
     LOKI_INFO("PPP: SP3 epochs: " + std::to_string(sp3.epochs.size())
               + "  CLK records: " + std::to_string(clk.records.size()));
 
@@ -206,8 +228,41 @@ std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
     solverCfg.solidTides     = m_cfg.gnss.corrections.solidTides;
     solverCfg.applyOsb       = !osb.records.empty();
 
+    ObsFile const* input = &obs;
+    ObsFile        adjusted;
+    if (m_cfg.gnss.mode == "kinematic") {
+        const GnssKinematicConfig& k = m_cfg.gnss.kinematic;
+        solverCfg.kinematic = true;
+        solverCfg.combined  = (k.filterDirection == "combined");
+        solverCfg.maxGapS   = k.maxGapS;
+
+        PppFilterConfig& f  = solverCfg.filter;
+        f.qPos              = k.processNoisePosM2s;
+        f.qVel              = k.processNoiseVelM2s3;
+        f.qClk              = k.processNoiseClkM2s;
+        f.convergedSigmaM   = k.convergedSigmaM;
+        // The ZWD prior enters once, through its initial variance: repeating
+        // it every epoch would pin ZWD to the prior at high sampling rates.
+        f.p0Ztd              = KIN_SIGMA_ZWD0_M * KIN_SIGMA_ZWD0_M;
+        f.sigmaZtdConstraint = 0.0;
+        // Signals are often blocked for a moment along a track. A satellite
+        // that was lost for a single epoch gets a new ambiguity.
+        f.ambiguityHoldEpochs = 1;
+        f.gfSlipThreshM       = KIN_GF_SLIP_M;
+        f.gfSlipRateMs        = KIN_GF_SLIP_RATE_MS;
+        f.gfSlipElevScaling   = false;
+        f.codeCorrTimeS       = KIN_CORR_TIME_S;
+        f.phaseCorrTimeS      = KIN_CORR_TIME_S;
+
+        if (k.antennaHeightM != 0.0) {
+            adjusted = obs;
+            adjusted.receiver.antDeltaH = k.antennaHeightM;
+            input    = &adjusted;
+        }
+    }
+
     PppSolver solver(solverCfg, orbit, std::move(osb), std::move(antex));
-    return solver.solveAll(obs, {}, m_cfg.gnss);
+    return solver.solveAll(*input, {}, m_cfg.gnss);
 }
 
 // =============================================================================
@@ -219,6 +274,7 @@ PppSummary GnssAnalyzer::_computePppSummary(
 {
     PppSummary s;
     s.nEpochsTotal = results.size();
+    const bool kinematic = (m_cfg.gnss.mode == "kinematic");
 
     const bool hasRef = m_cfg.gnss.referencePosition.enabled;
     if (hasRef) {
@@ -236,6 +292,12 @@ PppSummary GnssAnalyzer::_computePppSummary(
     for (const auto& r : results) {
         if (!r.valid) continue;
         ++s.nEpochsValid;
+        // A short or interrupted kinematic session may never converge.
+        if (kinematic && !r.converged) {
+            clks.push_back(r.clkBiasM);
+            ztds.push_back(r.ztdWetM);
+            nsats.push_back(static_cast<double>(r.nSats));
+        }
         if (r.converged) {
             ++s.nEpochsConverged;
             if (firstConvSec < 0.0)
@@ -295,6 +357,37 @@ PppSummary GnssAnalyzer::_computePppSummary(
         s.mean3dErrorM = mean(errors3d);
         s.std3dErrorM  = stddev(errors3d);
         s.rmsErrorM    = rms(errors3d);
+    }
+
+    s.kinematic = kinematic;
+    if (s.kinematic) {
+        // Distance is summed between points at least MIN_STEP_M apart, so
+        // position noise of a standing vehicle does not add length.
+        constexpr double MIN_STEP_M         = 1.0;
+        constexpr double MAX_SPEED_SIGMA_MS = 5.0;
+        std::vector<double> sigmas, diffs;
+        const PppResult* anchor = nullptr;
+        for (const auto& r : results) {
+            if (!r.valid) continue;
+            sigmas.push_back(std::sqrt(r.posCov.trace()));
+            if (r.bothConverged) diffs.push_back(r.fwdBwdDiffM);
+            // Right after an outage the velocity itself is not known yet.
+            if (r.sigmaVelMs < MAX_SPEED_SIGMA_MS)
+                s.maxSpeedMs = std::max(s.maxSpeedMs, std::hypot(r.velE, r.velN));
+            if (!anchor) { anchor = &r; continue; }
+            const double d = std::hypot(r.x - anchor->x, r.y - anchor->y, r.z - anchor->z);
+            if (d >= MIN_STEP_M) { s.trackLengthM += d; anchor = &r; }
+        }
+        const auto quantile = [](std::vector<double>& v, double q) {
+            if (v.empty()) return 0.0;
+            std::sort(v.begin(), v.end());
+            return v[static_cast<std::size_t>(q * static_cast<double>(v.size() - 1))];
+        };
+        s.medianSigma3dM = quantile(sigmas, 0.50);
+        s.p95Sigma3dM    = quantile(sigmas, 0.95);
+        s.nBothConverged = diffs.size();
+        s.medianFwdBwdM  = quantile(diffs, 0.50);
+        s.p95FwdBwdM     = quantile(diffs, 0.95);
     }
 
     return s;

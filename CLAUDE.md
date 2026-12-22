@@ -367,6 +367,7 @@ loki/
 |   |   |   +-- sppSolver.hpp/.cpp   <- injected OrbitModel + CorrectionModel vector
 |   |   |   +-- gnssResult.hpp       <- ParseResult, SppSummary, GnssResult
 |   |   |   +-- gnssAnalyzer.hpp/.cpp
+|   |   |   +-- sessionMerge.hpp/.cpp <- joins OBS files and products of several days
 |   |   |   +-- gnssProtocol.hpp/.cpp
 |   |   |   +-- plotGnss.hpp/.cpp
 |   |   |   +-- gnssCsvExport.hpp/.cpp
@@ -1010,6 +1011,24 @@ DO NOT revert to linear search.
   std 2.1/1.2/2.2 cm. WTZR (IGS, GPS): E +0.9 N +1.4 U +0.3 cm.
 - Still missing: satellite attitude for azimuth PCV / eclipse yaw, ambiguity
   fixing, VMF3, SP3 extrapolation spike at the last epoch.
+
+### Kinematic PPP (mode = "kinematic" or task = "kinematic_ppp")
+- `PppSolver::solveKinematic()`: forward + backward `PppFilter` runs combined by
+  covariance. Extra states VX, VY, VZ (constant velocity). The static path is unchanged.
+- Start and restart (gap > `max_gap_s`) from `solveCode()`, a code-only LSQ with
+  precise orbits; the RINEX header position is not needed.
+- LLI refers to the interval BEFORE an epoch: the backward run applies the flag
+  of epoch k at epoch k-1.
+- Code and phase noise is scaled by sqrt(30 s / dt) (`codeCorrTimeS`,
+  `phaseCorrTimeS`). Without it formal sigmas at 1 Hz are 3-12x too small and
+  the result is worse (GOPE 1 Hz, 21 min windows: 13 -> 10 cm).
+- The ZWD prior enters only through p0Ztd in kinematic mode; the per-epoch
+  constraint would pin ZWD to the prior at high rates.
+- GOPE 2024/075 processed as kinematic vs EPN, median 3D: 24 h 30 s GPS+GAL 3 cm,
+  GPS only 5 cm; 21 min 1 Hz windows GPS+GAL 10 cm, GPS only 18 cm.
+- `obs_file` may be a list or a wildcard; the day comes from the epochs
+  (`sessionMerge.hpp`), products of all days are joined.
+- Missing: Doppler, IMU / odometer coupling, ambiguity fixing.
 
 ### OSB correction -- verified correct
 osbCorrection() in pppSolver.cpp:

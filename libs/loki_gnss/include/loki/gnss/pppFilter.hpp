@@ -71,6 +71,24 @@ struct PppFilterConfig {
     // Epochs to keep an ambiguity state after satellite disappears.
     int ambiguityHoldEpochs{5};
 
+    // Kinematic mode: velocity states VX, VY, VZ are added and the position
+    // is propagated with a constant-velocity model.
+    bool   kinematic{false};
+    double qVel{1.0};             ///< Velocity random walk [m^2/s^3].
+    double p0Vel{2500.0};         ///< Initial velocity variance [m^2/s^2] -- sigma 50 m/s.
+    double convergedSigmaM{0.10}; ///< Kinematic: converged when the 3D position sigma is below [m].
+
+    // Correlation time of code and phase errors (multipath) [s]. Epochs
+    // closer together than this are not independent, so their noise is scaled
+    // by sqrt(corrTime / dt). 0 = epochs are treated as independent.
+    double codeCorrTimeS{0.0};
+    double phaseCorrTimeS{0.0};
+
+    // Geometry-free slip threshold growth with the epoch interval [m/s] and
+    // elevation scaling (gfSlipThreshM / sin(el)).
+    double gfSlipRateMs{0.0};
+    bool   gfSlipElevScaling{true};
+
     explicit PppFilterConfig() = default;
 };
 
@@ -135,8 +153,9 @@ struct PppSatResidual {
  *   [0-2]  X, Y, Z     ECEF [m]
  *   [3]    clk_GPS      receiver clock [m]
  *   [4]    ZTD_wet      zenith wet delay [m]
- *   [5]    ISB_GAL      Galileo ISB [m]  (added on first Galileo obs)
- *   [6+]   N_i          float IF ambiguities [m]  (added on first appearance)
+ *   [5-7]  VX, VY, VZ   ECEF velocity [m/s]  (kinematic mode only)
+ *   next   ISB_GAL      Galileo ISB [m]  (added on first Galileo obs)
+ *   rest   N_i          float IF ambiguities [m]  (added on first appearance)
  *
  * Both code and phase are used from the first epoch.  Ambiguities are
  * bootstrapped as N = ifPhase - ifCode, which absorbs any code biases.
@@ -155,7 +174,34 @@ public:
     /// @brief Sets the receiver clock state after a code-WLS bootstrap.
     void initClock(double clkM);
 
+    /**
+     * @brief Propagates the state by dt seconds.
+     *
+     * A negative dt runs the filter backward in time (kinematic smoothing):
+     * the position is propagated with -|dt| and the process noise with |dt|.
+     */
     void timeUpdate(double dt);
+
+    /**
+     * @brief Restarts the position and velocity states (kinematic mode).
+     *
+     * Used at the start and after a signal outage. ZWD and ISB are kept.
+     */
+    void restartPosition(double x, double y, double z);
+
+    /// @brief Replaces the clock state, e.g. after a receiver clock jump.
+    void restartClock(double clkM);
+
+    /// @brief Drops all ambiguities (data gap or loss of all satellites).
+    void resetAllAmbiguities();
+
+    /**
+     * @brief Drops ambiguities of satellites that are not observed.
+     *
+     * measurementUpdate() calls this itself; call it directly for epochs that
+     * are skipped because of too few satellites.
+     */
+    void pruneAbsentSatellites(const std::vector<PppObservation>& obs);
 
     /**
      * @brief Kalman measurement update.
@@ -169,6 +215,12 @@ public:
                            std::vector<PppSatResidual>* residualsOut = nullptr);
 
     void   position(double& x, double& y, double& z) const;
+    /// @brief ECEF velocity [m/s]; zero in static mode.
+    Eigen::Vector3d velocity() const;
+    /// @brief 3x3 ECEF position covariance [m^2].
+    Eigen::Matrix3d positionCovariance() const;
+    /// @brief 3x3 ECEF velocity covariance [m^2/s^2]; zero in static mode.
+    Eigen::Matrix3d velocityCovariance() const;
     double clockBiasM()  const;
     double ztdWetM()     const;
     double isbGalM()     const;
@@ -207,7 +259,15 @@ private:
     double m_prevX{0.0}, m_prevY{0.0}, m_prevZ{0.0};
     double m_ztdPrior{0.135};
 
-    static constexpr int BASE_DIM = 5;
+    static constexpr int BASE_DIM = 5;  ///< X, Y, Z, clock, ZWD.
+    static constexpr int VEL_IDX  = 5;  ///< First velocity state (kinematic only).
+
+    /// Size of the fixed part of the state vector.
+    int baseDim() const { return m_cfg.kinematic ? BASE_DIM + 3 : BASE_DIM; }
+    /// Zeroes row and column i of the covariance and sets its variance.
+    void decorrelate(int i, double variance);
+
+    double m_lastDt{0.0};  ///< |dt| of the last time update [s].
 
     bool usePhase() const { return m_epochCount >= m_cfg.codeOnlyEpochs; }
 
@@ -215,7 +275,6 @@ private:
     static bool needsIsb(GnssSystem system);
     int  ensureAmbiguity(GnssSystem system, int prn, double bootstrapValue);
     void removeAmbiguity(GnssSystem system, int prn);
-    void pruneAbsentSatellites(const std::vector<PppObservation>& obs);
     void josephUpdate(const Eigen::MatrixXd& K,
                       const Eigen::MatrixXd& H,
                       const Eigen::MatrixXd& R);
