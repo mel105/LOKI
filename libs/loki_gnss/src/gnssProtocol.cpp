@@ -222,7 +222,7 @@ void GnssProtocol::_writeSppResults(std::ostream& f,
     f << "\n";
     f << "  Per-epoch sample (first 20 valid):\n";
     f << "  " << std::left
-      << std::setw(14) << "MJD"
+      << std::setw(16) << "MJD"
       << std::setw(16) << "X [m]"
       << std::setw(16) << "Y [m]"
       << std::setw(16) << "Z [m]"
@@ -241,7 +241,7 @@ void GnssProtocol::_writeSppResults(std::ostream& f,
         if (printed >= 20) break;
         const auto gp = toGeod(r.x, r.y, r.z);
         f << "  " << std::left << std::fixed
-          << std::setprecision(8) << std::setw(14) << r.time.toTimeStamp().mjd()
+          << std::setprecision(8) << std::setw(16) << r.time.toTimeStamp().mjd()
           << std::setprecision(3)
           << std::setw(16) << r.x << std::setw(16) << r.y << std::setw(16) << r.z
           << std::setprecision(9)
@@ -320,7 +320,7 @@ void GnssProtocol::_writePppResults(std::ostream& f,
     f << "\n";
     f << "  Per-epoch sample (first 20 converged):\n";
     f << "  " << std::left
-      << std::setw(14) << "MJD"
+      << std::setw(16) << "MJD"
       << std::setw(14) << "X [m]"
       << std::setw(14) << "Y [m]"
       << std::setw(14) << "Z [m]"
@@ -340,7 +340,7 @@ void GnssProtocol::_writePppResults(std::ostream& f,
         if (printed >= 20) break;
         const auto gp = toGeod(r.x, r.y, r.z);
         f << "  " << std::left << std::fixed
-          << std::setprecision(8) << std::setw(14) << r.time.toTimeStamp().mjd()
+          << std::setprecision(8) << std::setw(16) << r.time.toTimeStamp().mjd()
           << std::setprecision(3)
           << std::setw(14) << r.x << std::setw(14) << r.y << std::setw(14) << r.z
           << std::setprecision(9)
