@@ -5,6 +5,7 @@ add_executable(loki_spline_app main.cpp)
 set_target_properties(loki_spline_app PROPERTIES OUTPUT_NAME "loki_spline")
 
 target_link_libraries(loki_spline_app
+    PRIVATE loki::app
     PRIVATE
         loki_spline
         loki_core

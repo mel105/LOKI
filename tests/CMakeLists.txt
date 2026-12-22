@@ -56,6 +56,7 @@ endmacro()
 # =============================================================================
 
 add_subdirectory(unit/core)
+add_subdirectory(unit/app)
 add_subdirectory(unit/timeseries)
 add_subdirectory(unit/stats)
 add_subdirectory(unit/math)

@@ -9,6 +9,7 @@ add_executable(loki
 )
 
 target_link_libraries(loki
+    PRIVATE loki::app
     PRIVATE loki::core
     PRIVATE loki::homogeneity
     PRIVATE loki_compiler_options

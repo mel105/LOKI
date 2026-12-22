@@ -12,6 +12,7 @@ target_include_directories(loki_qc_app
 )
 
 target_link_libraries(loki_qc_app
+    PRIVATE loki::app
     PRIVATE
         loki_core
         loki_outlier

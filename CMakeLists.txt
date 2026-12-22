@@ -45,6 +45,7 @@ add_subdirectory(libs/loki_spatial)
 add_subdirectory(libs/loki_geodesy)
 add_subdirectory(libs/loki_multivariate)
 add_subdirectory(libs/loki_gnss)
+add_subdirectory(libs/loki_app)
 
 # ── Applications ──────────────────────────────────────────────────────────────
 add_subdirectory(apps/loki)

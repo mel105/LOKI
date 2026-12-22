@@ -9,6 +9,7 @@ add_executable(homogenization
 )
 
 target_link_libraries(homogenization
+    PRIVATE loki::app
     PRIVATE loki::core
     PRIVATE loki::homogeneity
     PRIVATE loki_compiler_options

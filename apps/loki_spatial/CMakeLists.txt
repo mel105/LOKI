@@ -5,6 +5,7 @@ add_executable(loki_spatial_app main.cpp)
 set_target_properties(loki_spatial_app PROPERTIES OUTPUT_NAME "loki_spatial")
 
 target_link_libraries(loki_spatial_app
+    PRIVATE loki::app
     PRIVATE
         loki_spatial
         loki_core

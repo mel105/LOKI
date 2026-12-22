@@ -13,6 +13,7 @@ set_target_properties(loki_multivariate_app PROPERTIES
 )
 
 target_link_libraries(loki_multivariate_app
+    PRIVATE loki::app
     PRIVATE loki::core
     PRIVATE loki::multivariate
     PRIVATE loki_compiler_options
