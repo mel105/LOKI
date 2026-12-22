@@ -1,9 +1,11 @@
 """
 Static plots of LOKI results drawn with matplotlib from the output CSV files.
 
-One module per LOKI program, listed in PLOTTERS. A plotter module defines
+One module per LOKI program, its CSV files are described in PLOTTERS. A plotter module defines
 
     figures(csv_path) -> iterator of (plot type, matplotlib Figure)
+
+and reuses style.py (look) and series.py (CSV reading, common figures).
 
 File names follow the LOKI convention [program]_[dataset]_[parameter]_[plottype].
 matplotlib is optional: it is imported only when something is drawn, so LOKI
@@ -15,21 +17,47 @@ from __future__ import annotations
 
 import os
 import threading
-from typing import Dict, List
+from dataclasses import dataclass
+from typing import Dict, List, Tuple
 
 FORMATS = ("png", "pdf", "svg", "eps")
 DEFAULT_FORMAT = "png"
 REQUIREMENTS = "requirements-plots.txt"     # in gui/
 
-# Program id -> module of this package.
-PLOTTERS: Dict[str, str] = {"homogeneity": "homogeneity"}
+
+
+@dataclass(frozen=True)
+class CsvNames:
+    """How a program names the CSV files its plots are drawn from."""
+
+    prefix: str = ""
+    suffixes: Tuple[str, ...] = ("",)
+
+    def match(self, name: str) -> bool:
+        stem, ext = os.path.splitext(name)
+        return (ext.lower() == ".csv" and stem.startswith(self.prefix)
+                and stem.endswith(self.suffixes))
+
+    def series_name(self, stem: str) -> str:
+        """[dataset]_[parameter] part of a file name without extension."""
+        suffix = next((x for x in self.suffixes if x and stem.endswith(x)), "")
+        stem = stem[:len(stem) - len(suffix)]
+        return stem[len(self.prefix):] if stem.startswith(self.prefix) else stem
+
+
+# Programs with Python plots.
+PLOTTERS: Dict[str, CsvNames] = {
+    "homogeneity": CsvNames(prefix="homogeneity_"),
+    "outlier": CsvNames(suffixes=("_outlier", "_hat_matrix")),
+}
 
 # matplotlib settings are global, so only one thread draws at a time.
 _LOCK = threading.Lock()
 
 
-def supported(program: str) -> bool:
-    return program in PLOTTERS
+def is_input(program: str, name: str) -> bool:
+    """True if the program's plots are drawn from the CSV file with this name."""
+    return program in PLOTTERS and PLOTTERS[program].match(name)
 
 
 def missing_packages() -> str:
@@ -47,6 +75,9 @@ def _plotter(program: str):
     if program == "homogeneity":
         from . import homogeneity
         return homogeneity
+    if program == "outlier":
+        from . import outlier
+        return outlier
     raise ValueError(f"No Python plots for program '{program}'.")
 
 
@@ -58,11 +89,12 @@ def render(program: str, csv_path: str, out_dir: str, fmt: str = DEFAULT_FORMAT)
     from . import style
 
     stem = os.path.splitext(os.path.basename(csv_path))[0]
+    name = PLOTTERS[program].series_name(stem)
     os.makedirs(out_dir, exist_ok=True)
     paths = []
     with _LOCK, style.context():
         for plot_type, fig in plotter.figures(csv_path):
-            path = os.path.join(out_dir, f"{stem}_{plot_type}.{fmt}").replace("\\", "/")
+            path = os.path.join(out_dir, f"{program}_{name}_{plot_type}.{fmt}").replace("\\", "/")
             fig.savefig(path, format=fmt)
             paths.append(path)
     return paths

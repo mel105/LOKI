@@ -80,8 +80,11 @@ LOKI workspace, so the programs and scripts need no change:
 
 After a run Studio draws static plots from the CSV files with matplotlib and shows
 them first in the *Plots* tab, before the gnuplot ones. Files go to `OUTPUT/IMG` in
-the format set by `plots.output_format`. Programs done so far: **Homogeneity**
-(`overview`, `segments`, `season`, `outliers`, `diagnostics`).
+the format set by `plots.output_format`. Programs done so far:
+
+- **Homogeneity**: `overview`, `segments`, `season`, `outliers`, `diagnostics`
+- **Outlier**: `overview`, `detail`, `counts`, `season`, `diagnostics`, and
+  `hat_matrix` for that detection method
 
 matplotlib is optional. Without it everything else works and the log says that the
 Python plots were skipped. Install it for the Python that starts Studio:
@@ -98,7 +101,8 @@ python -m studio.plots homogeneity <workspace>/OUTPUT/CSV/homogeneity_X_col_3.cs
 ```
 
 To add a program: write `gui/studio/plots/<program>.py` with `figures(csv_path)`
-and add it to `PLOTTERS` and `_plotter()` in `plots/__init__.py`.
+and add it to `PLOTTERS` and `_plotter()` in `plots/__init__.py`. `style.py` has the
+look, `series.py` reads the CSV and has the figures shared by several programs.
 
 ## Chart tab
 

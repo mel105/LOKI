@@ -143,8 +143,8 @@ class Run:
     def _draw_plots(self, csv_files: List[dict]) -> None:
         """Python plots of the CSV files; a failure never affects the run itself."""
         program = self.module.id
-        files = [f for f in csv_files if f["name"].startswith(program + "_")]
-        if not files or not plots.supported(program):
+        files = [f for f in csv_files if plots.is_input(program, f["name"])]
+        if not files:
             return
         problem = plots.missing_packages()
         if problem:
