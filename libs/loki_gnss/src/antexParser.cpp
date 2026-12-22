@@ -1,6 +1,8 @@
 #include <loki/gnss/antexParser.hpp>
 #include <loki/core/exceptions.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -62,6 +64,7 @@ bool AntexParser::parseAntennaBlock(std::istream& stream,
 {
     std::string line;
     bool sawType = false;
+    PcvPattern grid;
 
     while (std::getline(stream, line)) {
         if (line.find("END OF ANTENNA") != std::string::npos)
@@ -111,12 +114,25 @@ bool AntexParser::parseAntennaBlock(std::istream& stream,
             continue;
         }
 
-        // DAZI -- azimuth increment (not stored, PCV rows carry their own azimuth).
+        // DAZI and ZEN1 / ZEN2 / DZEN define the PCV grid of all frequencies.
+        if (line.find("DAZI") != std::string::npos && line.size() >= 64
+            && line.substr(60, 4) == "DAZI") {
+            std::sscanf(line.c_str(), " %lf", &grid.dazi);
+            continue;
+        }
+        if (line.find("ZEN1 / ZEN2 / DZEN") != std::string::npos) {
+            std::sscanf(line.c_str(), " %lf %lf %lf", &grid.zen1, &grid.zen2, &grid.dzen);
+            continue;
+        }
 
         // START OF FREQUENCY.
         if (line.find("START OF FREQUENCY") != std::string::npos) {
             try {
                 AntennaFreq freq = parseFreqBlock(stream, source);
+                freq.pcv.zen1 = grid.zen1;
+                freq.pcv.zen2 = grid.zen2;
+                freq.pcv.dzen = grid.dzen;
+                freq.pcv.dazi = grid.dazi;
                 // Frequency label: columns 4-6 (format 3X,A1,I2), e.g. "G01".
                 if (line.size() >= 6) {
                     std::string lbl = line.substr(3, 3);
@@ -163,8 +179,9 @@ AntennaFreq AntexParser::parseFreqBlock(std::istream& stream,
         }
 
         // NOAZI row (non-azimuth-dependent PCV).
-        if (line.substr(0, 5) == "NOAZI") {
-            freq.pcv.pcv.push_back(parsePcvRow(line.substr(5)));
+        // NOAZI row: format 3X,A5 -- the label sits in columns 4-8.
+        if (line.size() >= 8 && line.substr(3, 5) == "NOAZI") {
+            freq.pcv.pcv.push_back(parsePcvRow(line.substr(8)));
             continue;
         }
 
@@ -223,3 +240,41 @@ std::vector<double> AntexParser::parsePcvRow(const std::string& line)
         vals.push_back(v);
     return vals;
 }
+
+// =============================================================================
+//  pcvMm
+// =============================================================================
+
+namespace loki::gnss {
+
+double pcvMm(const PcvPattern& pcv, double zenDeg, double azDeg)
+{
+    if (pcv.pcv.empty() || pcv.dzen <= 0.0) return 0.0;
+
+    // Linear interpolation along the zenith grid of one row, clamped to the
+    // grid limits (observations below the calibrated range keep the edge value).
+    auto alongZen = [&](const std::vector<double>& row) -> double {
+        if (row.empty()) return 0.0;
+        const double pos  = (zenDeg - pcv.zen1) / pcv.dzen;
+        const double last = static_cast<double>(row.size() - 1);
+        if (pos <= 0.0)  return row.front();
+        if (pos >= last) return row.back();
+        const auto   i = static_cast<std::size_t>(pos);
+        const double w = pos - static_cast<double>(i);
+        return row[i] * (1.0 - w) + row[i + 1] * w;
+    };
+
+    const std::size_t nAz = pcv.azimuths.size();
+    if (azDeg < 0.0 || pcv.dazi <= 0.0 || nAz < 2 || pcv.pcv.size() != nAz + 1)
+        return alongZen(pcv.pcv.front());
+
+    constexpr double FULL_CIRCLE_DEG = 360.0;
+    const double az = std::fmod(azDeg, FULL_CIRCLE_DEG);
+    const double pos = (az - pcv.azimuths.front()) / pcv.dazi;
+    auto i = static_cast<std::size_t>(std::max(0.0, pos));
+    if (i >= nAz - 1) i = nAz - 2;
+    const double w = std::clamp(pos - static_cast<double>(i), 0.0, 1.0);
+    return alongZen(pcv.pcv[i + 1]) * (1.0 - w) + alongZen(pcv.pcv[i + 2]) * w;
+}
+
+} // namespace loki::gnss

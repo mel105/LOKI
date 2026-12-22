@@ -986,7 +986,19 @@ DO NOT revert to linear search.
   no correction is applied. GAL code priority C1C>C1X, C5Q>C5X.
 - Galileo-only: clock bootstrap uses GAL satellites; ISB state is created only
   when GPS and GAL are both present in the epoch.
-- Still missing: receiver PCV, LLI-based slip detection, outlier screening.
+- PPP reports the MARKER position: the filter estimates the ARP and the OBS
+  header ANTENNA: DELTA H/E/N is removed from the output. Before this, U was
+  biased by +antDeltaH (GOPE +11 cm, WTZR +7 cm).
+- Receiver PCV (zenith/azimuth grid) and satellite PCV (NOAZI, nadir) applied
+  from ANTEX; observed range = geometric + PCV (ANTEX 1.4 spec). The ANTEX
+  NOAZI row label sits in columns 4-8 (was never read before).
+- Slips: GF jump OR RINEX LLI bit 0 OR phase row rejected in the previous epoch.
+- Outliers: post-fit |v|/sigma > outlierK (5) -> row zero-weighted. Pre-fit
+  tests do not work: the clock variance (qClk) dominates S.
+- GOPE vs EPN, CODE MGEX, GPS+GAL, 2nd half: E +1.0 N +1.4 U -0.2 cm,
+  std 2.1/1.2/2.2 cm. WTZR (IGS, GPS): E +0.9 N +1.4 U +0.3 cm.
+- Still missing: satellite attitude for azimuth PCV / eclipse yaw, ambiguity
+  fixing, VMF3, SP3 extrapolation spike at the last epoch.
 
 ### OSB correction -- verified correct
 osbCorrection() in pppSolver.cpp:

@@ -7,6 +7,15 @@
 namespace loki::gnss {
 
 /**
+ * @brief Phase center variation [mm] at a zenith (or nadir) angle and azimuth.
+ *
+ * Linear in zenith and azimuth on the ANTEX grid; uses the NOAZI row when
+ * the pattern has no azimuth rows or azDeg is negative (NOAZI requested).
+ * Returns 0 when the pattern has no grid.
+ */
+double pcvMm(const PcvPattern& pcv, double zenDeg, double azDeg);
+
+/**
  * @brief Parser for IGS ANTEX antenna calibration files.
  *
  * ANTEX (ANTenna EXchange format) stores phase center offsets (PCO) and

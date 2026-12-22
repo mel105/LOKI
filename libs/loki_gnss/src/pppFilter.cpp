@@ -48,6 +48,8 @@ void PppFilter::init(double approxX, double approxY, double approxZ,
     m_convergenceStreak = 0;
     m_ambIdx.clear();
     m_prevGf.clear();
+    m_pendingReset.clear();
+    m_rejectedCount = 0;
     m_satAbsentCount.clear();
     m_initialised = true;
     m_converged   = false;
@@ -82,6 +84,8 @@ void PppFilter::reset()
     m_convergenceStreak = 0;
     m_ambIdx.clear();
     m_prevGf.clear();
+    m_pendingReset.clear();
+    m_rejectedCount = 0;
     m_satAbsentCount.clear();
     m_initialised = false;
     m_converged   = false;
@@ -134,10 +138,14 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
     ++m_epochCount;
     const bool withPhase = usePhase();
 
-    // Cycle slip detection (phase only).
+    // Cycle slip detection (phase only): geometry-free jump, receiver LLI
+    // flag, or a phase outlier rejected in the previous epoch.
     if (withPhase) {
         for (const auto* o : valid) {
-            if (detectCycleSlip(o->system, o->prn, o->gfObs, o->elevation))
+            const SatKey key{o->system, o->prn};
+            const bool gfSlip  = detectCycleSlip(o->system, o->prn, o->gfObs, o->elevation);
+            const bool pending = m_pendingReset.erase(key) > 0;
+            if (gfSlip || o->lliSlip || pending)
                 resetAmbiguity(o->system, o->prn);
         }
         pruneAbsentSatellites(obs);
@@ -286,11 +294,38 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         R(mSat, mSat) = m_cfg.sigmaZtdConstraint * m_cfg.sigmaZtdConstraint;
     }
 
-    // Kalman gain (Joseph-form update for numerical stability).
-    const Eigen::MatrixXd PHt = m_P * H.transpose();
-    const Eigen::MatrixXd S   = H * PHt + R;
-    const Eigen::MatrixXd K   = PHt * S.ldlt().solve(
-        Eigen::MatrixXd::Identity(m, m));
+    // Outlier screening on post-fit residuals: the receiver clock dominates
+    // the innovation covariance, so pre-fit tests cannot see single-row
+    // outliers. The worst row whose |v|/sigma exceeds outlierK is given zero
+    // weight (H row and y zeroed, unit variance) and the gain is recomputed.
+    const Eigen::VectorXd yPrefit = y;  // kept for the residual output
+    Eigen::MatrixXd K;
+    for (int iter = 0; ; ++iter) {
+        const Eigen::MatrixXd PHt = m_P * H.transpose();
+        const Eigen::MatrixXd S   = H * PHt + R;
+        K = PHt * S.ldlt().solve(Eigen::MatrixXd::Identity(m, m));
+        if (m_cfg.outlierK <= 0.0 || iter >= mSat) break;
+
+        const Eigen::VectorXd v = y - H * (K * y);
+        int    worst  = -1;
+        double worstW = m_cfg.outlierK;
+        for (int r = 0; r < mSat; ++r) {
+            if (H.row(r).isZero()) continue;
+            const double w = std::abs(v(r)) / std::sqrt(R(r, r));
+            if (w > worstW) { worstW = w; worst = r; }
+        }
+        if (worst < 0) break;
+
+        const auto* o = valid[static_cast<std::size_t>(worst / rowsPerSat)];
+        if (withPhase && worst % rowsPerSat == 1)
+            m_pendingReset.insert({o->system, o->prn});
+        ++m_rejectedCount;
+        H.row(worst).setZero();
+        y(worst) = 0.0;
+        R.row(worst).setZero();
+        R.col(worst).setZero();
+        R(worst, worst) = 1.0;
+    }
 
     m_x += K * y;
 
@@ -306,10 +341,10 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
             PppSatResidual sr;
             sr.system    = valid[static_cast<std::size_t>(i)]->system;
             sr.prn       = valid[static_cast<std::size_t>(i)]->prn;
-            sr.codeResM  = y(i * rowsPerSat);
+            sr.codeResM  = yPrefit(i * rowsPerSat);
             sr.hasPhase  = withPhase;
             if (withPhase)
-                sr.phaseResM = y(i * rowsPerSat + 1);
+                sr.phaseResM = yPrefit(i * rowsPerSat + 1);
             residualsOut->push_back(sr);
         }
     }
