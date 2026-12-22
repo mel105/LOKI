@@ -1,0 +1,4 @@
+# Optional packages of LOKI Studio: plots drawn in Python (gui/studio/plots).
+# Without them Studio works and shows only the gnuplot plots.
+matplotlib>=3.7
+numpy>=1.23
