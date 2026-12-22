@@ -13,6 +13,7 @@ gui/
 +-- studio/                 server, program registry, runner, static page
 |   +-- projects.py         projects (one workspace directory per project)
 |   +-- history.py          CSV archive of finished runs (chart comparison)
+|   +-- plots/              static plots drawn in Python (matplotlib) from the CSV files
 |   +-- hints/              option lists and help texts for form fields
 |       +-- auto/           generated from config/CONFIG_REFERENCE.md (do not edit)
 |       +-- common.json     hand-written, overrides auto/
@@ -75,6 +76,30 @@ LOKI workspace, so the programs and scripts need no change:
 - To remove a project delete its directory. Files linked into other projects stay.
 - Command line: `./scripts/loki.sh run gnss release --workspace <workspace>/PROJECTS/Kinematic`.
 
+## Python plots
+
+After a run Studio draws static plots from the CSV files with matplotlib and shows
+them first in the *Plots* tab, before the gnuplot ones. Files go to `OUTPUT/IMG` in
+the format set by `plots.output_format`. Programs done so far: **Homogeneity**
+(`overview`, `segments`, `season`, `outliers`, `diagnostics`).
+
+matplotlib is optional. Without it everything else works and the log says that the
+Python plots were skipped. Install it for the Python that starts Studio:
+
+```
+python -m pip install -r gui/requirements-plots.txt
+pacman -S mingw-w64-ucrt-x86_64-python-matplotlib     # only if that Python is from MSYS2
+```
+
+The same plots from the command line, e.g. PDF for an article (run in `gui/`):
+
+```
+python -m studio.plots homogeneity <workspace>/OUTPUT/CSV/homogeneity_X_col_3.csv --out <dir> --format pdf
+```
+
+To add a program: write `gui/studio/plots/<program>.py` with `figures(csv_path)`
+and add it to `PLOTTERS` and `_plotter()` in `plots/__init__.py`.
+
 ## Chart tab
 
 Interactive chart of the CSV files a run wrote, drawn in the browser without any
@@ -132,7 +157,7 @@ python gui/loki_studio.pyw          # with console (server log)
 python gui/make_shortcut.py         # desktop shortcut, then double-click it
 ```
 
-Requires Python 3.8+. No extra packages.
+Requires Python 3.8+. No extra packages, except matplotlib for the optional *Python plots*.
 
 - **Quit** (top right) stops the server. Starting LOKI Studio again also stops an
   older instance still running on the same port, so the browser never shows a stale one.
