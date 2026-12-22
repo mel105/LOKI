@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -186,15 +187,15 @@ AntennaFreq AntexParser::parseFreqBlock(std::istream& stream,
         }
 
         // Azimuth-dependent row: starts with numeric azimuth.
+        // strtod instead of istringstream: constructing a stream per line is
+        // very slow with MinGW (igs20.atx has ~1.5 million PCV rows).
         if (!line.empty() && (line[0] == ' ' || std::isdigit(static_cast<unsigned char>(line[0])))) {
-            // Check if it looks like a numeric azimuth (not a label).
-            std::istringstream probe(line);
-            double az;
-            if (probe >> az) {
+            const char* begin = line.c_str();
+            char*       end   = nullptr;
+            const double az = std::strtod(begin, &end);
+            if (end != begin) {
                 freq.pcv.azimuths.push_back(az);
-                std::string rest;
-                std::getline(probe, rest);
-                freq.pcv.pcv.push_back(parsePcvRow(rest));
+                freq.pcv.pcv.push_back(parsePcvRow(std::string(end)));
             }
         }
     }
@@ -234,10 +235,14 @@ double AntexParser::parseEpoch(const std::string& line)
 std::vector<double> AntexParser::parsePcvRow(const std::string& line)
 {
     std::vector<double> vals;
-    std::istringstream iss(line);
-    double v;
-    while (iss >> v)
+    const char* p = line.c_str();
+    for (;;) {
+        char* end = nullptr;
+        const double v = std::strtod(p, &end);
+        if (end == p) break;
         vals.push_back(v);
+        p = end;
+    }
     return vals;
 }
 
