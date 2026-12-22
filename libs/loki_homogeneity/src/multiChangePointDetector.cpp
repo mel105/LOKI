@@ -3,6 +3,8 @@
 #include <loki/core/exceptions.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <numeric>
 #include <stdexcept>
 
 using namespace loki;
@@ -51,6 +53,10 @@ std::vector<ChangePoint> MultiChangePointDetector::detect(
                   return a.globalIndex < b.globalIndex;
               });
 
+    // split() measured each shift on the sub-series tested at that moment, which
+    // may contain breaks found only later. Measure it on the final segments.
+    updateShifts(z, result);
+
     return result;
 }
 
@@ -72,6 +78,24 @@ bool MultiChangePointDetector::isLongEnough(const std::vector<double>& times,
     static constexpr double SECONDS_PER_DAY = 86400.0;
     const double spanSeconds = (times[end - 1] - times[begin]) * SECONDS_PER_DAY;
     return spanSeconds >= m_cfg.minSegmentSeconds;
+}
+
+void MultiChangePointDetector::updateShifts(const std::vector<double>& z,
+                                            std::vector<ChangePoint>& sorted)
+{
+    const auto segmentMean = [&z](std::size_t begin, std::size_t end) {
+        const auto first = z.begin() + static_cast<std::ptrdiff_t>(begin);
+        const auto last  = z.begin() + static_cast<std::ptrdiff_t>(end);
+        return std::accumulate(first, last, 0.0) / static_cast<double>(end - begin);
+    };
+
+    std::size_t begin = 0;
+    for (std::size_t i = 0; i < sorted.size(); ++i) {
+        const std::size_t cp  = sorted[i].globalIndex;
+        const std::size_t end = (i + 1 < sorted.size()) ? sorted[i + 1].globalIndex : z.size();
+        sorted[i].shift = segmentMean(cp, end) - segmentMean(begin, cp);
+        begin = cp;
+    }
 }
 
 // ----------------------------------------------------------------------------

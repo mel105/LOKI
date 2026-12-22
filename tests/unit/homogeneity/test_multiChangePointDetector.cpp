@@ -307,3 +307,24 @@ TEST_CASE("MultiChangePointDetector -- minSegmentSeconds applies to both resulti
     cfg.minSegmentSeconds = 200.0 * SECONDS_PER_DAY;
     CHECK(MultiChangePointDetector(cfg).detect(z, times).size() == 1);
 }
+
+// ----------------------------------------------------------------------------
+
+TEST_CASE("MultiChangePointDetector -- shifts are measured between adjacent segments",
+          "[homogeneity][multi]")
+{
+    // Levels 0, 3, 1: the split found first still has the other break inside
+    // one of its halves, so its shift there differs from the real step.
+    const std::vector<double> z = makeTwoShifts(900, 300, 600, 3.0, -2.0);
+
+    for (const char* method : {"yao_davis", "snht"}) {
+        MultiChangePointDetectorConfig cfg;
+        cfg.method = method;
+        const auto result = MultiChangePointDetector(cfg).detect(z);
+
+        INFO("method " << method);
+        REQUIRE(result.size() == 2);
+        CHECK_THAT(result[0].shift, Catch::Matchers::WithinAbs(3.0, 0.05));
+        CHECK_THAT(result[1].shift, Catch::Matchers::WithinAbs(-2.0, 0.05));
+    }
+}

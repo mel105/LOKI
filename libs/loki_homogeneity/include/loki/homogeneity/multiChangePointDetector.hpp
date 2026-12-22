@@ -94,6 +94,16 @@ private:
                       std::size_t end) const;
 
     /**
+     * @brief Sets each shift to the difference of the means of the two segments
+     *        that meet at the change point (same definition as PeltDetector).
+     *
+     * @param z      Full series.
+     * @param sorted Change points sorted by globalIndex, updated in place.
+     */
+    static void updateShifts(const std::vector<double>& z,
+                             std::vector<ChangePoint>& sorted);
+
+    /**
      * @brief Recursive helper -- tests segment [begin, end) and recurses on sub-segments.
      *
      * @param z       Full series (passed by reference, not copied).
