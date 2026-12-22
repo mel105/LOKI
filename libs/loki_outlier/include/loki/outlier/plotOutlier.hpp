@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/outlier/outlierConfig.hpp>
 #include <loki/outlier/outlierResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -37,7 +37,7 @@ public:
      * @param cfg         Application configuration.
      * @param programName Prefix used in output filenames: "outlier" or "homogeneity".
      */
-    explicit PlotOutlier(const AppConfig&   cfg,
+    explicit PlotOutlier(const OutlierAppConfig&   cfg,
                          const std::string& programName = "outlier");
 
     // -------------------------------------------------------------------------
@@ -136,7 +136,7 @@ public:
 
 private:
 
-    AppConfig   m_cfg;
+    OutlierAppConfig   m_cfg;
     std::string m_programName;
 
     [[nodiscard]] std::string             _stem(const TimeSeries&  series,

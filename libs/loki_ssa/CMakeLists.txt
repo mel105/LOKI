@@ -4,6 +4,7 @@ add_library(loki_ssa STATIC)
 
 target_sources(loki_ssa
     PRIVATE
+        src/ssaConfigLoader.cpp
         src/ssaGrouper.cpp
         src/ssaReconstructor.cpp
         src/ssaAnalyzer.cpp

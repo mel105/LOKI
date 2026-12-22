@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/kriging/krigingConfig.hpp>
 #include <loki/kriging/krigingResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -24,7 +24,7 @@ namespace loki::kriging {
 class PlotKriging {
 public:
 
-    explicit PlotKriging(const AppConfig& cfg);
+    explicit PlotKriging(const KrigingAppConfig& cfg);
 
     void plot(const KrigingResult& result,
               const TimeSeries&    ts,
@@ -32,7 +32,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const KrigingAppConfig& m_cfg;
 
     void _plotVariogram      (const KrigingResult& result,
                                const std::string&   datasetName) const;

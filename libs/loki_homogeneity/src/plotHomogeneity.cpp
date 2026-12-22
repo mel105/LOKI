@@ -29,7 +29,7 @@ static std::string fwdSlash(const std::filesystem::path& p)
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotHomogeneity::PlotHomogeneity(const AppConfig& cfg)
+PlotHomogeneity::PlotHomogeneity(const HomogeneityAppConfig& cfg)
     : m_cfg{cfg}
 {}
 
@@ -42,24 +42,26 @@ void PlotHomogeneity::plotAll(const TimeSeries&          original,
                               const std::vector<double>& seasonal) const
 {
     const auto& p = m_cfg.plots;
+    const auto& hp = m_cfg.homogeneityPlots;
+    const auto& op = m_cfg.outlierPlots;
 
-    if (p.originalSeries)   plotOriginal(original);
-    if (p.seasonalOverlay)  plotSeasonalOverlay(original, seasonal);
-    if (p.deseasonalized)   plotDeseasonalized(original, result.deseasonalizedValues);
-    if (p.changePoints)     plotChangePoints(original, result.deseasonalizedValues,
+    if (op.originalSeries)   plotOriginal(original);
+    if (op.seasonalOverlay)  plotSeasonalOverlay(original, seasonal);
+    if (op.deseasonalized)   plotDeseasonalized(original, result.deseasonalizedValues);
+    if (hp.changePoints)     plotChangePoints(original, result.deseasonalizedValues,
                                              result.changePoints);
-    if (p.adjustedSeries)   plotAdjusted(result.adjustedSeries);
-    if (p.homogComparison)  plotComparison(original, result.adjustedSeries);
-    if (p.shiftMagnitudes && !result.changePoints.empty())
+    if (op.adjustedSeries)   plotAdjusted(result.adjustedSeries);
+    if (op.homogComparison)  plotComparison(original, result.adjustedSeries);
+    if (hp.shiftMagnitudes && !result.changePoints.empty())
         plotShiftMagnitudes(original, result.changePoints);
-    if (p.correctionCurve)
+    if (hp.correctionCurve)
         plotCorrectionCurve(original, result.changePoints);
 
     // Outlier overlay -- renders pre and post detection passes on one plot.
     // Only produced when at least one pass actually detected something.
     const bool hasOutliers = (result.preOutlierDetection.nOutliers  > 0 ||
                               result.postOutlierDetection.nOutliers > 0);
-    if (p.outlierOverlay && hasOutliers) {
+    if (op.outlierOverlay && hasOutliers) {
         try {
             loki::outlier::PlotOutlier outlierPlotter(m_cfg);
             outlierPlotter.plotOutlierOverlay(original,
@@ -73,7 +75,7 @@ void PlotHomogeneity::plotAll(const TimeSeries&          original,
     // Residuals with detection bounds -- rendered when either pass ran.
     const bool eitherPassRan = (result.preOutlierDetection.n  > 0 ||
                                 result.postOutlierDetection.n > 0);
-    if (p.residualsWithBounds && eitherPassRan) {
+    if (op.residualsWithBounds && eitherPassRan) {
         try {
             // Build a TimeSeries of residuals for the plotter.
             loki::TimeSeries residualSeries(original.metadata());

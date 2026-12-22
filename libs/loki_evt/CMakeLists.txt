@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_evt STATIC
+    src/evtConfigLoader.cpp
     src/gpd.cpp
     src/gev.cpp
     src/thresholdSelector.cpp

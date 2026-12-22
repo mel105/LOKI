@@ -16,7 +16,7 @@ using namespace loki::ssa;
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotSsa::PlotSsa(const AppConfig& cfg)
+PlotSsa::PlotSsa(const SsaAppConfig& cfg)
     : m_cfg{cfg}
 {
     std::filesystem::create_directories(m_cfg.imgDir);
@@ -30,7 +30,7 @@ void PlotSsa::plotAll(const TimeSeries& filled,
                        const SsaResult&  result,
                        int               nComponents) const
 {
-    const auto& p = m_cfg.plots;
+    const auto& p = m_cfg.ssaPlots;
 
     if (p.ssaScree) {
         try { plotScree(filled, result); }

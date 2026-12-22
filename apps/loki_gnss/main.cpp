@@ -5,8 +5,8 @@
 #include <loki/gnss/gnssDownloader.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/sessionMerge.hpp>
-#include <loki/core/config.hpp>
-#include <loki/core/configLoader.hpp>
+#include <loki/gnss/gnssConfig.hpp>
+#include <loki/gnss/gnssConfigLoader.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/core/version.hpp>
@@ -156,7 +156,7 @@ static bool endsWith(const std::string& s, std::string_view suffix)
 
 /// Parses all OBS files of the session and joins them in time order.
 /// Sets gnss.crx2rnx_path to the binary found when a file is compressed.
-static loki::gnss::ObsFile loadObs(loki::AppConfig& cfg)
+static loki::gnss::ObsFile loadObs(loki::GnssAppConfig& cfg)
 {
     auto& g = cfg.gnss;
     const std::vector<std::string> files =
@@ -197,7 +197,7 @@ static loki::gnss::ObsFile loadObs(loki::AppConfig& cfg)
 }
 
 /// Checks that every input the task needs is set and present; logs what is missing.
-static bool checkInputs(const loki::AppConfig& cfg)
+static bool checkInputs(const loki::GnssAppConfig& cfg)
 {
     const auto& g = cfg.gnss;
     bool ok = true;
@@ -249,9 +249,9 @@ int main(int argc, char* argv[])
     }
 
     // -- Config ----------------------------------------------------------------
-    loki::AppConfig cfg;
+    loki::GnssAppConfig cfg;
     try {
-        cfg = loki::ConfigLoader::load(args.configPath);
+        cfg = loki::GnssConfigLoader::load(args.configPath);
         applyOverrides(args, cfg.gnss);
     } catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";

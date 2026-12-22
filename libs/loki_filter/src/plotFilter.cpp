@@ -28,7 +28,7 @@ static std::string fwdSlash(const std::filesystem::path& p)
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotFilter::PlotFilter(const AppConfig& cfg)
+PlotFilter::PlotFilter(const FilterAppConfig& cfg)
     : m_cfg{cfg}
 {
     std::filesystem::create_directories(m_cfg.imgDir);
@@ -43,44 +43,45 @@ void PlotFilter::plotAll(const TimeSeries&   original,
                          const FilterResult& result) const
 {
     const auto& p = m_cfg.plots;
+    const auto& fp = m_cfg.filterPlots;
 
     // -- Pipeline-specific plots ----------------------------------------------
-    if (p.filterOverlay) {
+    if (fp.filterOverlay) {
         try { plotOverlay(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: overlay failed: " + std::string(ex.what()));
         }
     }
 
-    if (p.filterOverlayResiduals) {
+    if (fp.filterOverlayResiduals) {
         try { plotOverlayResiduals(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: overlay_residuals failed: " + std::string(ex.what()));
         }
     }
 
-    if (p.filterResiduals) {
+    if (fp.filterResiduals) {
         try { plotResiduals(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: residuals failed: " + std::string(ex.what()));
         }
     }
 
-    if (p.filterResidualsAcf) {
+    if (fp.filterResidualsAcf) {
         try { plotResidualsAcf(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: residuals_acf failed: " + std::string(ex.what()));
         }
     }
 
-    if (p.residualsHistogram) {
+    if (fp.residualsHistogram) {
         try { plotResidualsHistogram(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: residuals_histogram failed: " + std::string(ex.what()));
         }
     }
 
-    if (p.residualsQq) {
+    if (fp.residualsQq) {
         try { plotResidualsQq(filled, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotFilter: residuals_qq failed: " + std::string(ex.what()));

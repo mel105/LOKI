@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/filter/filterConfig.hpp>
 #include <loki/filter/filterResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -24,9 +24,9 @@ public:
 
     /**
      * @brief Constructs the analyzer with the full application configuration.
-     * @param cfg Full AppConfig (filter, plots, paths).
+     * @param cfg Full FilterAppConfig (filter, plots, paths).
      */
-    explicit FilterAnalyzer(const AppConfig& cfg);
+    explicit FilterAnalyzer(const FilterAppConfig& cfg);
 
     /**
      * @brief Runs the full filtering pipeline on one series.
@@ -41,7 +41,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const FilterAppConfig& m_cfg;
 
     /**
      * @brief Writes a text protocol summarising the filter result.

@@ -2,7 +2,7 @@
 
 #include <loki/gnss/gnssResult.hpp>
 #include <loki/gnss/gnssTypes.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 namespace loki::gnss {
 
@@ -24,9 +24,9 @@ class GnssAnalyzer {
 public:
     /**
      * @brief Constructs the analyzer with the full application configuration.
-     * @param cfg  Fully populated AppConfig (contains GnssConfig, output paths).
+     * @param cfg  Fully populated GnssAppConfig (contains GnssConfig, output paths).
      */
-    explicit GnssAnalyzer(const loki::AppConfig& cfg);
+    explicit GnssAnalyzer(const loki::GnssAppConfig& cfg);
 
     /**
      * @brief Runs the full GNSS pipeline on pre-parsed NAV + OBS data.
@@ -46,7 +46,7 @@ public:
     GnssResult run(const NavFile& nav, const ObsFile& obs) const;
 
 private:
-    loki::AppConfig m_cfg;
+    loki::GnssAppConfig m_cfg;
 
     ParseResult            _buildParseSummary(const NavFile& nav,
                                                const ObsFile& obs) const;

@@ -47,7 +47,7 @@ struct SpatialLoadResult {
  *
  * Usage:
  * @code
- *   SpatialLoader loader(cfg);
+ *   SpatialLoader loader(cfg, cfg.spatial.input);
  *   SpatialLoadResult result = loader.load();
  * @endcode
  */
@@ -57,9 +57,10 @@ public:
     /**
      * @brief Construct loader from application configuration.
      *
-     * @param cfg  AppConfig with populated cfg.spatial.input sub-config.
+     * @param cfg    AppConfig (workspace root).
+     * @param input  Spatial input settings (JSON section "spatial.input").
      */
-    explicit SpatialLoader(const AppConfig& cfg);
+    SpatialLoader(const AppConfig& cfg, const SpatialInputConfig& input);
 
     /**
      * @brief Load the configured spatial data file.
@@ -73,7 +74,8 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const AppConfig&   m_cfg;
+    SpatialInputConfig m_input;
 
     /**
      * @brief Validate that the configured commentPrefix is recognised.

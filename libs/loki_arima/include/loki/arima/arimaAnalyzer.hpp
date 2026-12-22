@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/arima/arimaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/arima/arimaConfig.hpp>
 
 #include <vector>
 
@@ -39,7 +39,7 @@ public:
 
     /**
      * @brief Construct with optional configuration.
-     * @param cfg Full ArimaConfig from AppConfig.
+     * @param cfg Full ArimaConfig from ArimaAppConfig.
      */
     explicit ArimaAnalyzer(Config cfg = {});
 

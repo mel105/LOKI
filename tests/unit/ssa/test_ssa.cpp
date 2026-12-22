@@ -3,7 +3,7 @@
 
 #include <loki/ssa/ssaAnalyzer.hpp>
 #include <loki/ssa/ssaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/ssa/ssaConfig.hpp>
 #include <loki/core/exceptions.hpp>
 
 #include <loki_test/synthetic.hpp>
@@ -31,9 +31,9 @@ std::vector<double> trendPlusSine()
     return y;
 }
 
-AppConfig ssaConfig(int svdRank)
+SsaAppConfig ssaConfig(int svdRank)
 {
-    AppConfig cfg;
+    SsaAppConfig cfg;
     cfg.ssa.window.windowLength = L;
     cfg.ssa.svdRank             = svdRank;
     cfg.ssa.grouping.method     = "variance";
@@ -115,7 +115,7 @@ TEST_CASE("SsaAnalyzer: w-correlation matrix is symmetric with unit diagonal", "
 
 TEST_CASE("SsaAnalyzer: manual grouping reconstructs named groups", "[ssa]")
 {
-    AppConfig cfg = ssaConfig(0);
+    SsaAppConfig cfg = ssaConfig(0);
     cfg.ssa.grouping.method       = "manual";
     cfg.ssa.grouping.manualGroups = {{"trend", {0}}, {"annual", {1, 2}}};
     const auto y = trendPlusSine();

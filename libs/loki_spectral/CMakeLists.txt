@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_spectral STATIC
+    src/spectralConfigLoader.cpp
     src/fftAnalyzer.cpp
     src/lombScargle.cpp
     src/peakDetector.cpp

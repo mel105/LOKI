@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/evt/evtConfig.hpp>
 #include <loki/evt/evtResult.hpp>
 
 #include <string>
@@ -27,7 +27,7 @@ public:
      * @brief Construct with application config.
      * @param cfg Application config. plots and evt sub-configs are used.
      */
-    explicit PlotEvt(const AppConfig& cfg);
+    explicit PlotEvt(const EvtAppConfig& cfg);
 
     /**
      * @brief Produce all configured plots for one EVT result.
@@ -42,7 +42,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const EvtAppConfig& m_cfg;
 
     void _plotMeanExcess  (const EvtResult& r,
                             const std::string& base) const;

@@ -4,7 +4,7 @@
 #include <loki/stationarity/adfTest.hpp>
 #include <loki/stationarity/kpssTest.hpp>
 #include <loki/stationarity/ppTest.hpp>
-#include <loki/core/config.hpp>
+#include <loki/stationarity/stationarityConfig.hpp>
 
 #include <vector>
 
@@ -40,7 +40,7 @@ public:
 
     /**
      * @brief Construct with optional configuration.
-     * @param cfg Full StationarityConfig (from AppConfig or default-constructed).
+     * @param cfg Full StationarityConfig (from StationarityAppConfig or default-constructed).
      */
     explicit StationarityAnalyzer(Config cfg = {});
 

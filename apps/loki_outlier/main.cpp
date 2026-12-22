@@ -1,5 +1,5 @@
 #include "loki/core/logger.hpp"
-#include "loki/core/configLoader.hpp"
+#include "loki/outlier/outlierConfigLoader.hpp"
 #include "loki/core/version.hpp"
 #include "loki/io/dataManager.hpp"
 #include "loki/io/plot.hpp"
@@ -432,8 +432,8 @@ int main(int argc, char* argv[])
     if (args.showHelp)    { printHelp();    return EXIT_SUCCESS; }
     if (args.showVersion) { printVersion(); return EXIT_SUCCESS; }
 
-    loki::AppConfig cfg;
-    try { cfg = loki::ConfigLoader::load(args.configPath); }
+    loki::OutlierAppConfig cfg;
+    try { cfg = loki::OutlierConfigLoader::load(args.configPath); }
     catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n"; return EXIT_FAILURE;
     }
@@ -593,7 +593,7 @@ int main(int argc, char* argv[])
                     // --- Plots ---
 
                     // Leverage plot: h_ii vs time with threshold line
-                    if (cfg.plots.leveragePlot) {
+                    if (cfg.outlierPlots.leveragePlot) {
                         try {
                             plotter.plotLeverages(ts, hmResult.leverages,
                                                   hmResult.threshold, hmResult.arOrder,
@@ -604,7 +604,7 @@ int main(int argc, char* argv[])
                     }
 
                     // Original series with outlier markers
-                    if (cfg.plots.originalSeries) {
+                    if (cfg.outlierPlots.originalSeries) {
                         try { plotter.plotOriginalWithOutliers(ts, asOutlierResult); }
                         catch (const loki::LOKIException& ex) {
                             LOKI_ERROR(std::string("Original+outliers plot failed: ") + ex.what());
@@ -612,7 +612,7 @@ int main(int argc, char* argv[])
                     }
 
                     // Cleaned series
-                    if (cleaningOk && cfg.plots.adjustedSeries) {
+                    if (cleaningOk && cfg.outlierPlots.adjustedSeries) {
                         try { plotter.plotCleaned(cleanedSeries); }
                         catch (const loki::LOKIException& ex) {
                             LOKI_ERROR(std::string("Cleaned plot failed: ") + ex.what());
@@ -620,7 +620,7 @@ int main(int argc, char* argv[])
                     }
 
                     // Original vs cleaned overlay
-                    if (cleaningOk && cfg.plots.homogComparison) {
+                    if (cleaningOk && cfg.outlierPlots.homogComparison) {
                         try { plotter.plotComparison(ts, cleanedSeries); }
                         catch (const loki::LOKIException& ex) {
                             LOKI_ERROR(std::string("Comparison plot failed: ") + ex.what());
@@ -628,7 +628,7 @@ int main(int argc, char* argv[])
                     }
 
                     // Residuals with outlier markers
-                    if (cfg.plots.deseasonalized && hasComponent) {
+                    if (cfg.outlierPlots.deseasonalized && hasComponent) {
                         try { plotter.plotResiduals(ts, residualSeries, asOutlierResult); }
                         catch (const loki::LOKIException& ex) {
                             LOKI_ERROR(std::string("Residuals plot failed: ") + ex.what());
@@ -636,7 +636,7 @@ int main(int argc, char* argv[])
                     }
 
                     // Seasonal overlay on original
-                    if (cfg.plots.seasonalOverlay && hasComponent) {
+                    if (cfg.outlierPlots.seasonalOverlay && hasComponent) {
                         try { plotter.plotSeasonalOverlay(ts, seasonal); }
                         catch (const loki::LOKIException& ex) {
                             LOKI_ERROR(std::string("Seasonal overlay plot failed: ") + ex.what());

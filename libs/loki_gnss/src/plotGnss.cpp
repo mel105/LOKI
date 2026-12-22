@@ -143,7 +143,7 @@ std::string sysColor(char s)
 //  Constructor / helpers
 // =============================================================================
 
-PlotGnss::PlotGnss(const AppConfig& cfg, const std::string& station)
+PlotGnss::PlotGnss(const GnssAppConfig& cfg, const std::string& station)
     : m_cfg(cfg)
     , m_station(station)
     , m_outDir(cfg.imgDir.string())

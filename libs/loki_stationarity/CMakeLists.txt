@@ -4,6 +4,7 @@ add_library(loki_stationarity STATIC)
 
 target_sources(loki_stationarity
     PRIVATE
+        src/stationarityConfigLoader.cpp
         src/adfTest.cpp
         src/kpssTest.cpp
         src/ppTest.cpp

@@ -30,7 +30,7 @@ namespace loki::simulate {
 //  Constructor
 // -----------------------------------------------------------------------------
 
-SimulateAnalyzer::SimulateAnalyzer(const AppConfig& cfg)
+SimulateAnalyzer::SimulateAnalyzer(const SimulateAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

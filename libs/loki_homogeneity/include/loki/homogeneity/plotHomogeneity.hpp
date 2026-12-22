@@ -3,7 +3,7 @@
 #include <loki/homogeneity/changePointResult.hpp>
 #include <loki/homogeneity/homogenizer.hpp>
 #include <loki/timeseries/timeSeries.hpp>
-#include <loki/core/config.hpp>
+#include <loki/homogeneity/homogeneityConfig.hpp>
 #include <loki/io/gnuplot.hpp>
 
 #include <filesystem>
@@ -38,7 +38,7 @@ public:
      * @brief Constructs a PlotHomogeneity instance.
      * @param cfg Application configuration (imgDir, plots flags, output format).
      */
-    explicit PlotHomogeneity(const AppConfig& cfg);
+    explicit PlotHomogeneity(const HomogeneityAppConfig& cfg);
 
     /**
      * @brief Plots the original (gap-filled) input series.
@@ -122,7 +122,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    HomogeneityAppConfig m_cfg;
 
     // -- Internal helpers -----------------------------------------------------
 

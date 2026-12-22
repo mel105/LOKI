@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/regression/regressionResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/regression/regressionConfig.hpp>
 #include <loki/math/lm.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 

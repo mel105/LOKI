@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loki/core/config.hpp>
+#include <loki/spline/splineConfig.hpp>
 #include <loki/spline/splineResult.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
@@ -30,9 +30,9 @@ public:
 
     /**
      * @brief Construct the analyzer with the application configuration.
-     * @param cfg  Fully parsed AppConfig (output paths, SplineConfig, PlotConfig).
+     * @param cfg  Fully parsed SplineAppConfig (output paths, SplineConfig, PlotConfig).
      */
-    explicit SplineAnalyzer(const AppConfig& cfg);
+    explicit SplineAnalyzer(const SplineAppConfig& cfg);
 
     /**
      * @brief Run the full B-spline pipeline on one time series.
@@ -48,7 +48,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const SplineAppConfig& m_cfg;
 
     // -- Pipeline steps -------------------------------------------------------
 

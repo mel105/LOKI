@@ -1,7 +1,7 @@
 #pragma once
 
 #include "loki/multivariate/multivariateSeries.hpp"
-#include "loki/core/config.hpp"
+#include "loki/multivariate/multivariateConfig.hpp"
 #include "loki/io/loader.hpp"
 
 #include <vector>
@@ -49,9 +49,9 @@ public:
 
     /**
      * @brief Constructs an assembler with the given application configuration.
-     * @param cfg Full AppConfig. Uses cfg.multivariate for all parameters.
+     * @param cfg Full MultivariateAppConfig. Uses cfg.multivariate for all parameters.
      */
-    explicit MultivariateAssembler(const AppConfig& cfg);
+    explicit MultivariateAssembler(const MultivariateAppConfig& cfg);
 
     // -------------------------------------------------------------------------
     //  Public interface
@@ -72,7 +72,7 @@ public:
 
 private:
 
-    const AppConfig& m_cfg;
+    const MultivariateAppConfig& m_cfg;
 
     // -------------------------------------------------------------------------
     //  Private helpers

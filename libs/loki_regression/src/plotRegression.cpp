@@ -29,7 +29,7 @@ static std::string fwdSlash(const std::filesystem::path& p)
 //  Construction
 // ----------------------------------------------------------------------------
 
-PlotRegression::PlotRegression(const AppConfig& cfg)
+PlotRegression::PlotRegression(const RegressionAppConfig& cfg)
     : m_cfg{cfg}
 {
     std::filesystem::create_directories(m_cfg.imgDir);
@@ -45,56 +45,57 @@ void PlotRegression::plotAll(const TimeSeries&                  original,
                               const std::vector<PredictionPoint>& prediction) const
 {
     const auto& p = m_cfg.plots;
+    const auto& rp = m_cfg.regressionPlots;
 
-    if (p.regressionOverlay) {
+    if (rp.regressionOverlay) {
         try { plotOverlay(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: overlay failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionResiduals) {
+    if (rp.regressionResiduals) {
         try { plotResiduals(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: residuals failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionQqBands) {
+    if (rp.regressionQqBands) {
         try { plotQqBands(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: qq_bands failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionCdfPlot) {
+    if (rp.regressionCdfPlot) {
         try { plotCdf(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: cdf failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionResidualAcf) {
+    if (rp.regressionResidualAcf) {
         try { plotResidualAcf(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: residual_acf failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionResidualHist) {
+    if (rp.regressionResidualHist) {
         try { plotResidualHist(original, result); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: residual_hist failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionInfluence) {
+    if (rp.regressionInfluence) {
         try { plotInfluence(original, result, influence); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: influence failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionLeverage) {
+    if (rp.regressionLeverage) {
         try { plotLeverage(original, result, influence); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: leverage failed: " + std::string(ex.what()));
         }
     }
-    if (p.regressionOverlay && !prediction.empty()) {
+    if (rp.regressionOverlay && !prediction.empty()) {
         try { plotPrediction(original, result, prediction); }
         catch (const LOKIException& ex) {
             LOKI_WARNING("PlotRegression: prediction failed: " + std::string(ex.what()));

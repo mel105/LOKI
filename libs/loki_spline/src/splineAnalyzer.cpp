@@ -24,7 +24,7 @@ namespace loki::spline {
 //  Constructor
 // =============================================================================
 
-SplineAnalyzer::SplineAnalyzer(const AppConfig& cfg)
+SplineAnalyzer::SplineAnalyzer(const SplineAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

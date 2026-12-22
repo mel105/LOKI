@@ -1,6 +1,7 @@
 #include <loki/math/krigingVariogram.hpp>
 
 #include <loki/core/exceptions.hpp>
+#include <loki/core/logger.hpp>
 #include <loki/math/nelderMead.hpp>
 
 #include <algorithm>

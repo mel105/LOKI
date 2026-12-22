@@ -4,6 +4,7 @@ add_library(loki_regression STATIC)
 
 target_sources(loki_regression
     PRIVATE
+        src/regressionConfigLoader.cpp
         src/calibrationRegressor.cpp
         src/harmonicRegressor.cpp
         src/linearRegressor.cpp

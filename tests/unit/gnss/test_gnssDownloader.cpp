@@ -2,7 +2,7 @@
 
 #include "loki/gnss/gnssDownloader.hpp"
 #include "loki/gnss/gnssProductCatalog.hpp"
-#include "loki/core/config.hpp"
+#include "loki/gnss/gnssConfig.hpp"
 #include "loki/core/exceptions.hpp"
 
 #include <filesystem>

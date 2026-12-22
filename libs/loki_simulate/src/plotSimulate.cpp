@@ -38,7 +38,7 @@ std::string PlotSimulate::_outPath(const SimulationResult& result,
 //  Constructor
 // -----------------------------------------------------------------------------
 
-PlotSimulate::PlotSimulate(const AppConfig& cfg) : m_cfg(cfg) {}
+PlotSimulate::PlotSimulate(const SimulateAppConfig& cfg) : m_cfg(cfg) {}
 
 // -----------------------------------------------------------------------------
 //  Public: plotAll
@@ -46,15 +46,15 @@ PlotSimulate::PlotSimulate(const AppConfig& cfg) : m_cfg(cfg) {}
 
 void PlotSimulate::plotAll(const SimulationResult& result)
 {
-    if (m_cfg.plots.simulateOverlay)   _plotOverlay(result);
-    if (m_cfg.plots.simulateEnvelope)  _plotEnvelope(result);
-    if (m_cfg.plots.simulateBootstrapDist
+    if (m_cfg.simulatePlots.simulateOverlay)   _plotOverlay(result);
+    if (m_cfg.simulatePlots.simulateEnvelope)  _plotEnvelope(result);
+    if (m_cfg.simulatePlots.simulateBootstrapDist
         && result.mode == "bootstrap"
         && !result.parameterCIs.empty())
     {
         _plotBootstrapDist(result);
     }
-    if (m_cfg.plots.simulateAcfComparison
+    if (m_cfg.simulatePlots.simulateAcfComparison
         && result.mode == "bootstrap"
         && !result.original.empty())
     {

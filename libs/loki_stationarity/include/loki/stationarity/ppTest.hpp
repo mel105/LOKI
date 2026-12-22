@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/stationarity/stationarityResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/stationarity/stationarityConfig.hpp>
 
 #include <vector>
 
@@ -38,7 +38,7 @@ public:
 
     /**
      * @brief Construct with optional configuration.
-     * @param cfg PpConfig (from AppConfig or default-constructed).
+     * @param cfg PpConfig (from StationarityAppConfig or default-constructed).
      */
     explicit PpTest(Config cfg = {});
 

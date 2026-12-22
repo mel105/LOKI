@@ -1,6 +1,6 @@
 #pragma once
 
-#include "loki/core/config.hpp"
+#include "loki/filter/filterConfig.hpp"
 #include "loki/filter/filterResult.hpp"
 #include "loki/timeseries/timeSeries.hpp"
 
@@ -13,7 +13,7 @@ namespace loki::filter {
 /**
  * @brief Produces diagnostic plots for the loki_filter pipeline.
  *
- * All plots are written to AppConfig::imgDir. Output filenames follow the
+ * All plots are written to FilterAppConfig::imgDir. Output filenames follow the
  * project naming convention:
  *   filter_[dataset]_[parameter]_[plottype].[format]
  *
@@ -38,9 +38,9 @@ public:
 
     /**
      * @brief Constructs a PlotFilter bound to the given application configuration.
-     * @param cfg Application configuration. AppConfig::imgDir must be set.
+     * @param cfg Application configuration. FilterAppConfig::imgDir must be set.
      */
-    explicit PlotFilter(const AppConfig& cfg);
+    explicit PlotFilter(const FilterAppConfig& cfg);
 
     /**
      * @brief Renders all enabled plots for one series.
@@ -107,7 +107,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;  ///< Full application configuration (copied).
+    FilterAppConfig m_cfg;  ///< Full application configuration (copied).
 
     // -------------------------------------------------------------------------
     //  Helpers

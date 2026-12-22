@@ -39,7 +39,7 @@ static constexpr double PROFILE_LIK_DROP = 1.92073;
 //  Constructor
 // =============================================================================
 
-EvtAnalyzer::EvtAnalyzer(const AppConfig& cfg)
+EvtAnalyzer::EvtAnalyzer(const EvtAppConfig& cfg)
     : m_cfg(cfg)
 {}
 

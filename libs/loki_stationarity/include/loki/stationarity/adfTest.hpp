@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/stationarity/stationarityResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/stationarity/stationarityConfig.hpp>
 
 #include <vector>
 
@@ -35,7 +35,7 @@ public:
 
     /**
      * @brief Construct with optional configuration.
-     * @param cfg AdfConfig (from AppConfig or default-constructed).
+     * @param cfg AdfConfig (from StationarityAppConfig or default-constructed).
      */
     explicit AdfTest(Config cfg = {});
 

@@ -6,7 +6,7 @@
 #include <loki/gnss/phaseWindup.hpp>
 #include <loki/gnss/correctionModel.hpp>
 #include <loki/gnss/obsBiasParser.hpp>
-#include <loki/core/config.hpp>
+#include <loki/gnss/gnssConfig.hpp>
 
 #include <Eigen/Dense>
 

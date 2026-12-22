@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/ssa/ssaResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/ssa/ssaConfig.hpp>
 
 #include <Eigen/Dense>
 
@@ -36,7 +36,7 @@ public:
      * @brief Constructs a reconstructor bound to the given SSA configuration.
      * @param cfg Application configuration (SsaReconstructionConfig used).
      */
-    explicit SsaReconstructor(const AppConfig& cfg);
+    explicit SsaReconstructor(const SsaAppConfig& cfg);
 
     /**
      * @brief Fills result.components and per-group result.groups[*].reconstruction.
@@ -66,7 +66,7 @@ public:
 
 private:
 
-    AppConfig m_cfg;
+    SsaAppConfig m_cfg;
 
     /// Diagonal (anti-diagonal) averaging of a K x L elementary matrix.
     /// Returns a vector of length n = K + L - 1.

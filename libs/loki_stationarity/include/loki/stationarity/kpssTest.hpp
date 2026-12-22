@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loki/stationarity/stationarityResult.hpp>
-#include <loki/core/config.hpp>
+#include <loki/stationarity/stationarityConfig.hpp>
 
 #include <vector>
 
@@ -35,7 +35,7 @@ public:
 
     /**
      * @brief Construct with optional configuration.
-     * @param cfg KpssConfig (from AppConfig or default-constructed).
+     * @param cfg KpssConfig (from StationarityAppConfig or default-constructed).
      */
     explicit KpssTest(Config cfg = {});
 
