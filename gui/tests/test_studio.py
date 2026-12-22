@@ -145,22 +145,30 @@ class RinexTest(unittest.TestCase):
                 f.write(text)
             r = results.preview(p)
             self.assertEqual(r["lines"][0], text.splitlines()[0])
-            return r["obs_date"]
+            return r["obs"]["start"]
 
     def test_day_from_header(self):
-        self.assertEqual(self.date("a.rnx", self.HEAD), "2025-02-28")
-        self.assertEqual(self.date("a.rnx.gz", self.HEAD, gzip.open), "2025-02-28")
+        self.assertEqual(self.date("a.rnx", self.HEAD), "2025-02-28T12:34:56.500000")
+        self.assertEqual(self.date("a.rnx.gz", self.HEAD, gzip.open), "2025-02-28T12:34:56.500000")
         crx = "3.0                 COMPACT RINEX FORMAT                    CRINEX VERS   / TYPE\n"
-        self.assertEqual(self.date("a.crx", crx + self.HEAD), "2025-02-28")
+        self.assertEqual(self.date("a.crx", crx + self.HEAD), "2025-02-28T12:34:56.500000")
 
     def test_listing_marks_observation_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             for name, text in (("a_obs.rin", self.HEAD), ("a_nav.rin", "     3.04           N: GNSS NAV DATA\n")):
                 with open(os.path.join(tmp, name), "w") as f:
                     f.write(text)
-            files = {f["name"]: f["obs_date"] for f in results.list_dir(tmp, rinex=True)["files"]}
-            self.assertEqual(files, {"a_obs.rin": "2025-02-28", "a_nav.rin": None})
-            self.assertNotIn("obs_date", results.list_dir(tmp)["files"][0])
+            files = {f["name"]: f["obs"]["start"] for f in results.list_dir(tmp, rinex=True)["files"]}
+            self.assertEqual(files, {"a_obs.rin": "2025-02-28T12:34:56.500000", "a_nav.rin": None})
+            self.assertNotIn("obs", results.list_dir(tmp)["files"][0])
+
+    def test_last_observation_and_second_60(self):
+        last = "  2025     2    28    12    59   60.0000000     GPS         TIME OF LAST OBS\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "a.rnx")
+            with open(p, "w") as f:
+                f.write(self.HEAD.replace(" " * 60 + "END", last + " " * 60 + "END"))
+            self.assertEqual(results.rinex_obs_span(p)["end"], "2025-02-28T13:00:00")
 
     def test_other_files_have_no_day(self):
         self.assertIsNone(self.date("a.txt", "1990-01-01 00:00:00 0.098\n"))
