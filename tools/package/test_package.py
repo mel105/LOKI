@@ -79,7 +79,7 @@ def check(name: str, snap: dict, plots: bool = True) -> bool:
     return ok
 
 
-def run_all(studio: Studio, gnss: bool) -> bool:
+def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
     state = studio.wait_start()
     print("settings:", json.dumps(state["settings"], indent=2))
     studio.images = Path(state["settings"]["workspace"]) / "OUTPUT" / "IMG"
@@ -97,8 +97,14 @@ def run_all(studio: Studio, gnss: bool) -> bool:
         # These products are on a server without a login.
         config["gnss"]["constellations"] = ["GPS"]
         config["gnss"]["download"]["orbit_products"] = ["IGS0OPSFIN"]
+        store = Path(state["settings"]["workspace"]) / "INPUT" / "GNSS" / "gnss_data"
+        if gnss_data and gnss_data.is_dir():
+            shutil.copytree(gnss_data, store, dirs_exist_ok=True)
         ok = check("gnss download", studio.run("gnss", config, True), plots=False) and ok
-        ok = check("gnss PPP", studio.run("gnss", config)) and ok
+        ppp = check("gnss PPP", studio.run("gnss", config))
+        if ppp and gnss_data:
+            shutil.copytree(store, gnss_data, dirs_exist_ok=True)
+        ok = ppp and ok
     return ok
 
 
@@ -106,6 +112,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("zip", type=Path)
     ap.add_argument("--gnss", action="store_true")
+    ap.add_argument("--gnss-data", type=Path,
+                    help="folder that keeps the GNSS files, so the next test needs no download")
     ap.add_argument("--plots", type=Path, help="keep the plots in this folder")
     args = ap.parse_args()
 
@@ -131,7 +139,7 @@ def main() -> int:
         proc = subprocess.Popen([str(app / "LOKI Studio.exe")], cwd=tmp, env=env)
         studio = Studio(f"http://127.0.0.1:{PORT}", plots)
         try:
-            ok = run_all(studio, args.gnss)
+            ok = run_all(studio, args.gnss, args.gnss_data)
             studio.call("/api/quit", {})
             proc.wait(20)
         finally:

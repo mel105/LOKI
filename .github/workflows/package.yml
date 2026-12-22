@@ -52,8 +52,14 @@ jobs:
           key: package-${{ hashFiles('tools/package/make_package.py') }}
       - name: Build
         run: python tools/package/make_package.py --mingw-bin "${{ steps.msys2.outputs.msys2-location }}/ucrt64/bin"
+      - name: Cache GNSS files of the test
+        # The IGS server at BKG does not always answer GitHub's machines.
+        uses: actions/cache@v4
+        with:
+          path: build/package/gnss_data
+          key: package-gnss-GOPE-2024-075
       - name: Test on a clean environment
-        run: python tools/package/test_package.py (Get-Item build/package/LOKI_Studio_*_win64.zip).FullName --gnss --plots build/package/plots
+        run: python tools/package/test_package.py (Get-Item build/package/LOKI_Studio_*_win64.zip).FullName --gnss --gnss-data build/package/gnss_data --plots build/package/plots
       - name: Keep the plots of the test
         if: always()
         uses: actions/upload-artifact@v4
