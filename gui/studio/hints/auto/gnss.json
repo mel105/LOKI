@@ -32,7 +32,7 @@
         "help": "Day of year 1--366. Used to find and download input products."
     },
     "gnss.crx2rnx_path": {
-        "help": "Path to the CRX2RNX binary (Hatanaka decompressor). Relative to the working directory (project root)."
+        "help": "Path to the CRX2RNX binary (Hatanaka decompressor), relative to the working directory. If it is not there, loki_gnss tries <workspace>/tools/hatanaka/CRX2RNX and then tools/hatanaka/CRX2RNX in the LOKI source tree it was built from. .exe is appended on Windows."
     },
     "gnss.nav_file": {
         "help": "Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17)."
