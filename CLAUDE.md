@@ -497,6 +497,17 @@ conversion errors.
 - Debug deferred to a separate thread. Do NOT enable GLO/BDS in SPP until fixed.
 - When debugging: verify tk = t_obs - toe for a known satellite against RTKLIB output.
 
+### loki_gnss -- product download (`--download`)
+- `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
+  `resolveProductPaths()` fills empty nav/obs/sp3/clk/osb/antex paths from
+  `gnss.download.data_dir`; SP3 and CLK always from the same product family.
+- `gnssDownloader.hpp/.cpp`: libcurl (optional, `LOKI_GNSS_HAVE_CURL`), `.part` + content
+  check, CDDIS via `~/.netrc` / `%USERPROFILE%\_netrc`, Windows uses the native CA store.
+- Verified without login: BKG `igs.bkg.bund.de/root_ftp` (IGS/obs, EUREF/obs, IGS/BRDC,
+  IGS/products/WWWW with IGS0OPSFIN = GPS only) and files.igs.org (igs20.atx).
+  COD0MGXFIN for 2024 is NOT on BKG -- only CODE FTP or CDDIS. GOPE is in BKG IGS/obs.
+- CRX2RNX is not downloaded; main.cpp checks it before parsing and prints where to put it.
+
 ### loki_gnss -- CorrectionModel architecture
 All signal corrections implement `CorrectionModel` interface (correctionModel.hpp).
 `CorrectionInput` contains: lat/lon/h [rad/m], elevation/azimuth [rad], gpsSow,

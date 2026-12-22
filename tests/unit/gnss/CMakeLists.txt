@@ -26,6 +26,12 @@ loki_add_test_exe(
 )
 
 loki_add_test_exe(
+    NAME    test_gnssDownloader
+    SOURCES test_gnssDownloader.cpp
+    LIBS    loki_gnss loki_core
+)
+
+loki_add_test_exe(
     NAME    test_solidTides
     SOURCES test_solidTides.cpp
     LIBS    loki_gnss loki_core

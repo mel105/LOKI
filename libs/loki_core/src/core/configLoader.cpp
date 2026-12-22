@@ -2772,15 +2772,28 @@ GnssConfig ConfigLoader::_parseGnss(const nlohmann::json& j,
         cfg.ppp.vmf3File        = pppPath("vmf3_file");
         cfg.ppp.oceanLoadingBlq = pppPath("ocean_loading_blq");
         cfg.ppp.osbFile         = pppPath("osb_file");   // unified -- removed osb_file duplicate
- 
-        if (cfg.ppp.enabled) {
-            if (cfg.ppp.sp3File.empty())
-                throw ConfigException(
-                    "ConfigLoader: gnss.ppp.sp3_file required when ppp.enabled.");
-            if (cfg.ppp.clkFile.empty())
-                throw ConfigException(
-                    "ConfigLoader: gnss.ppp.clk_file required when ppp.enabled.");
-        }
+        // Empty sp3_file / clk_file are allowed: loki_gnss looks the products
+        // up in gnss.download.data_dir and reports a clear error if absent.
+    }
+
+    // -- download --------------------------------------------------------------
+    {
+        const nlohmann::json d = j.value("download", nlohmann::json::object());
+        const std::string dataDir = d.value("data_dir", std::string("INPUT/GNSS/gnss_data"));
+        cfg.download.dataDir   = toFwd(_resolvePath(dataDir, workspaceDir));
+        cfg.download.stationId = d.value("station_id", std::string{});
+        if (!cfg.download.stationId.empty() && cfg.download.stationId.size() != 9)
+            throw ConfigException(
+                "ConfigLoader: gnss.download.station_id must have 9 characters "
+                "(e.g. 'GOPE00CZE'), got '" + cfg.download.stationId + "'.");
+        if (d.contains("products") && d["products"].is_array())
+            cfg.download.products = d["products"].get<std::vector<std::string>>();
+        if (d.contains("orbit_products") && d["orbit_products"].is_array())
+            cfg.download.orbitProducts = d["orbit_products"].get<std::vector<std::string>>();
+        cfg.download.overwrite     = d.value("overwrite",        false);
+        cfg.download.stallTimeoutS = d.value("stall_timeout_s",  60);
+        if (cfg.download.stallTimeoutS <= 0)
+            throw ConfigException("ConfigLoader: gnss.download.stall_timeout_s must be > 0.");
     }
  
     // -- rtk -------------------------------------------------------------------

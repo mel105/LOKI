@@ -1627,6 +1627,21 @@ struct GnssPppConfig {
 };
  
 /**
+ * @brief GNSS product download configuration (loki_gnss --download).
+ *
+ * The same data directory is used to look up products when a file path
+ * (nav_file, obs_file, ppp.sp3_file, ...) is left empty in the config.
+ */
+struct GnssDownloadConfig {
+    std::string dataDir   {};  ///< Absolute data directory (default <workspace>/INPUT/GNSS/gnss_data).
+    std::string stationId {};  ///< 9-char RINEX 3 station ID (e.g. GOPE00CZE). Empty = auto-detect.
+    std::vector<std::string> products {};  ///< Products to download. Empty = chosen by task.
+    std::vector<std::string> orbitProducts {"COD0MGXFIN", "IGS0OPSFIN"}; ///< SP3+CLK sources in priority order.
+    bool        overwrite {false};  ///< Re-download files that already exist.
+    int         stallTimeoutS {60}; ///< Abort a transfer when no data arrives for this many seconds.
+};
+
+/**
  * @brief Kinematic mode configuration.
  * Used when mode = "kinematic" (vehicle, drone, vessel).
  */
@@ -1749,6 +1764,7 @@ struct GnssConfig {
     GnssQualityConfig           quality         {};
     GnssReferencePositionConfig referencePosition{};
     GnssFiguresConfig           figures         {};
+    GnssDownloadConfig          download        {};
 };
 
 // -----------------------------------------------------------------------------
