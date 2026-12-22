@@ -4,12 +4,16 @@
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 
+#include <Eigen/Dense>
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <numbers>
+#include <sstream>
+#include <vector>
 
 using namespace loki;
 using namespace loki::gnss;
@@ -89,6 +93,10 @@ void GnssCsvExport::exportAll(const GnssResult& result, const ObsFile& obs) cons
     if (result.hasPpp) {
         exportPppEpochs(result);
         exportPppTropo(result.ppp, obs);
+        if (result.pppSummary.kinematic && m_cfg.gnss.kinematic.outputTrajectory)
+            exportPppTrajectory(result.ppp);
+        if (result.pppSummary.kinematic && m_cfg.gnss.kinematic.mapVisualization)
+            exportPppGeoJson(result.ppp);
     }
 }
 
@@ -346,5 +354,109 @@ void GnssCsvExport::exportPppTropo(const std::vector<PppResult>& ppp,
           << r.nSats << ";"
           << (r.converged ? 1 : 0) << "\n";
     }
+    LOKI_INFO("GnssCsvExport: " + path);
+}
+
+// =============================================================================
+//  exportPppTrajectory
+// =============================================================================
+
+void GnssCsvExport::exportPppTrajectory(const std::vector<PppResult>& ppp) const
+{
+    fs::create_directories(m_cfg.csvDir);
+    const std::string path = outPath("ppp_trajectory");
+    std::ofstream f(path);
+    if (!f.is_open())
+        throw IoException("GnssCsvExport: cannot open " + path);
+
+    const auto wgs84 = loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
+
+    f << "mjd;epoch_utc;lat_deg;lon_deg;h_m;x_m;y_m;z_m;e_m;n_m;u_m;"
+         "speed_kmh;vel_e_ms;vel_n_ms;vel_u_ms;"
+         "sigma_e_m;sigma_n_m;sigma_u_m;n_sats;converged;fwd_bwd_diff_m\n";
+
+    bool haveOrigin = false;
+    Eigen::Vector3d origin = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d R0     = Eigen::Matrix3d::Identity();
+    for (const auto& r : ppp) {
+        if (!r.valid) continue;
+        const Eigen::Vector3d p{r.x, r.y, r.z};
+        const auto g = loki::geodesy::ecef2geod({r.x, r.y, r.z}, wgs84);
+        const Eigen::Matrix3d R = loki::geodesy::ecefEnuRotMat(g.lat, g.lon);
+        if (!haveOrigin) { origin = p; R0 = R; haveOrigin = true; }
+        const Eigen::Vector3d enu = R0 * (p - origin);
+        const Eigen::Matrix3d C   = R * r.posCov * R.transpose();
+        const auto sigma = [&C](int i) { return std::sqrt(std::max(0.0, C(i, i))); };
+
+        f << std::fixed << std::setprecision(9) << r.time.toTimeStamp().mjd() << ";"
+          << gpsToUtcStr(r.time) << ";"
+          << std::setprecision(9) << g.lat << ";" << g.lon << ";"
+          << std::setprecision(4) << g.h << ";"
+          << r.x << ";" << r.y << ";" << r.z << ";"
+          << enu(0) << ";" << enu(1) << ";" << enu(2) << ";"
+          << std::setprecision(3) << std::hypot(r.velE, r.velN) * 3.6 << ";"
+          << std::setprecision(4)
+          << r.velE << ";" << r.velN << ";" << r.velU << ";"
+          << sigma(0) << ";" << sigma(1) << ";" << sigma(2) << ";"
+          << r.nSats << ";" << (r.converged ? 1 : 0) << ";";
+        if (r.fwdBwdDiffM >= 0.0) f << r.fwdBwdDiffM;
+        f << "\n";
+    }
+    LOKI_INFO("GnssCsvExport: " + path);
+}
+
+// =============================================================================
+//  exportPppGeoJson
+// =============================================================================
+
+void GnssCsvExport::exportPppGeoJson(const std::vector<PppResult>& ppp) const
+{
+    fs::create_directories(m_cfg.csvDir);
+    std::string path = outPath("ppp_trajectory");
+    path.replace(path.rfind(".csv"), 4, ".geojson");
+    std::ofstream f(path);
+    if (!f.is_open())
+        throw IoException("GnssCsvExport: cannot open " + path);
+
+    const auto wgs84 = loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
+
+    // One line per run of consecutive epochs with the same quality. A line
+    // starts at the last point of the previous one so the track has no holes;
+    // an epoch without a solution does interrupt it.
+    struct Line { bool converged; std::vector<const PppResult*> pts; };
+    std::vector<Line> lines;
+    const PppResult* prev = nullptr;
+    for (const auto& r : ppp) {
+        if (!r.valid) { prev = nullptr; continue; }
+        if (!prev || lines.back().converged != r.converged) {
+            lines.push_back({r.converged, {}});
+            if (prev) lines.back().pts.push_back(prev);
+        }
+        lines.back().pts.push_back(&r);
+        prev = &r;
+    }
+
+    f << "{\"type\":\"FeatureCollection\",\"features\":[";
+    bool firstLine = true;
+    for (const auto& ln : lines) {
+        if (ln.pts.size() < 2) continue;
+        f << (firstLine ? "\n" : ",\n")
+          << "{\"type\":\"Feature\",\"properties\":{\"converged\":"
+          << (ln.converged ? "true" : "false")
+          << ",\"start_utc\":\"" << gpsToUtcStr(ln.pts.front()->time)
+          << "\",\"end_utc\":\""  << gpsToUtcStr(ln.pts.back()->time)
+          << "\",\"stroke\":\"" << (ln.converged ? "#1f77b4" : "#ff7f0e")
+          << "\",\"stroke-width\":3},"
+          << "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[";
+        for (std::size_t i = 0; i < ln.pts.size(); ++i) {
+            const auto g = loki::geodesy::ecef2geod(
+                {ln.pts[i]->x, ln.pts[i]->y, ln.pts[i]->z}, wgs84);
+            f << (i ? "," : "") << "[" << std::fixed << std::setprecision(8)
+              << g.lon << "," << g.lat << "," << std::setprecision(3) << g.h << "]";
+        }
+        f << "]}}";
+        firstLine = false;
+    }
+    f << "\n]}\n";
     LOKI_INFO("GnssCsvExport: " + path);
 }

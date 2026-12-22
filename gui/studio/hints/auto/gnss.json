@@ -38,7 +38,7 @@
         "help": "Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17)."
     },
     "gnss.obs_file": {
-        "help": "Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17)."
+        "help": "Path to the RINEX 3 OBS file (.rnx, .rin, .crx, optionally .gz). Relative to workspace. Empty: looked up in download.data_dir by station and day (Section 24.17). May be a list of files or contain * and ? in the file name; see Section 24.18."
     },
     "gnss.download.data_dir": {
         "help": "GNSS data directory, relative to workspace. Downloads go here and empty input paths are looked up here."
@@ -113,16 +113,31 @@
         "help": "< threshold [m]."
     },
     "gnss.kinematic.process_noise_pos_m2s": {
-        "help": "Position process noise [m\u00b2/s] for the Kalman filter. Higher values allow faster position changes (more agile platform). For a train at 160 km/h use 1.0--10.0. For a pedestrian use 0.1."
+        "help": "Extra position random walk [m\u00b2/s] on top of the velocity model. Normally 0."
+    },
+    "gnss.kinematic.process_noise_vel_m2s3": {
+        "help": "Velocity random walk [m\u00b2/s\u00b3]: how fast the speed may change. 1.0 suits a train or a car; use 10 or more for a drone."
     },
     "gnss.kinematic.process_noise_clk_m2s": {
-        "help": "Clock process noise [m\u00b2/s]. High value models a free-running quartz oscillator. For a TCXO receiver use 1000--10000."
+        "help": "Receiver clock process noise [m\u00b2/s]."
+    },
+    "gnss.kinematic.filter_direction": {
+        "help": "\"combined\": the data are processed forward and backward in time and both solutions are averaged by their covariance. The start of the session is then as accurate as the end. \"forward\": one run, as in real time."
+    },
+    "gnss.kinematic.converged_sigma_m": {
+        "help": "An epoch is marked converged when its formal 3D sigma is below this value [m]."
+    },
+    "gnss.kinematic.max_gap_s": {
+        "help": "After a longer interruption the position and all ambiguities start again [s]."
+    },
+    "gnss.kinematic.antenna_height_m": {
+        "help": "Height of the antenna above the point to be reported, e.g. the rail head [m]. 0 = value from the RINEX header."
     },
     "gnss.kinematic.output_trajectory": {
-        "help": "Export trajectory as CSV with lat/lon/h per epoch."
+        "help": "Write gnss_<sta>_ppp_trajectory.csv: position, local E/N/U, speed, sigmas."
     },
     "gnss.kinematic.map_visualization": {
-        "help": "Export trajectory as GeoJSON for display on OpenStreetMap. Planned."
+        "help": "Write gnss_<sta>_ppp_trajectory.geojson for QGIS or geojson.io."
     },
     "gnss.corrections.ionosphere": {
         "help": "Ionosphere model. See Section 24.6.1."

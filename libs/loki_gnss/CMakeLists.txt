@@ -27,6 +27,7 @@ add_library(loki_gnss STATIC
     src/obsBiasParser.cpp
     # Product download (loki_gnss --download)
     src/gnssProductCatalog.cpp
+    src/sessionMerge.cpp
     src/gnssDownloader.cpp
 )
 

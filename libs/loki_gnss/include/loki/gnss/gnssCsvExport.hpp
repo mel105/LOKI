@@ -25,6 +25,13 @@ namespace loki::gnss {
  *
  *   gnss_<station>_ppp_tropo.csv
  *     Per-epoch Kalman-estimated ZTD wet and total ZTD.
+ *
+ *   gnss_<station>_ppp_trajectory.csv      (kinematic mode)
+ *     One row per valid epoch: position, local E/N/U from the first epoch,
+ *     velocity, formal sigmas and forward - backward difference.
+ *
+ *   gnss_<station>_ppp_trajectory.geojson  (kinematic mode, map_visualization)
+ *     Track lines (WGS-84 lon/lat/h) split by solution quality and outages.
  */
 class GnssCsvExport {
 public:
@@ -44,6 +51,8 @@ public:
     // PPP exports.
     void exportPppEpochs(const GnssResult& result) const;
     void exportPppTropo(const std::vector<PppResult>& ppp, const ObsFile& obs) const;
+    void exportPppTrajectory(const std::vector<PppResult>& ppp) const;
+    void exportPppGeoJson(const std::vector<PppResult>& ppp) const;
 
 private:
     loki::AppConfig m_cfg;

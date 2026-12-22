@@ -52,6 +52,12 @@ struct ProductDate {
      * @brief Parses an ISO date "YYYY-MM-DD". Throws ConfigException on error.
      */
     static ProductDate fromIsoDate(const std::string& iso);
+
+    /// @brief Days since the GPS epoch (1980-01-06) of a GPS time.
+    static long long gpsDayNumber(int gpsWeek, double sow);
+
+    /// @brief Builds the date from the number of days since the GPS epoch.
+    static ProductDate fromGpsDayNumber(long long dayNumber);
 };
 
 /**
@@ -168,13 +174,23 @@ private:
  * ppp.antex_file. Paths that are already set are kept. SP3 and CLK are always
  * taken from the same product family.
  *
- * @param cfg  GNSS configuration (modified in place).
- * @return     Log lines describing each path that was filled.
+ * When the session continues on other days, extraDays lists them and
+ * cfg.extraDays gets the NAV, SP3 and CLK file of each day. The product family
+ * is then one that is available for all days. A file that is not found is
+ * left empty.
+ *
+ * @param cfg        GNSS configuration (modified in place).
+ * @param extraDays  Days after cfg.year / cfg.doy covered by the OBS files.
+ * @return           Log lines describing each path that was filled.
  */
-std::vector<std::string> resolveProductPaths(GnssConfig& cfg);
+std::vector<std::string> resolveProductPaths(GnssConfig& cfg,
+                                             const std::vector<ProductDate>& extraDays = {});
 
 /**
  * @brief Builds a catalog from the GNSS config (station, year, doy, download block).
+ *
+ * With an explicit gnss.obs_file the station is only a label and need not be a
+ * 4-char station code.
  */
 GnssProductCatalog makeCatalog(const GnssConfig& cfg);
 

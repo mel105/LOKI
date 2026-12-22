@@ -140,6 +140,17 @@ public:
      */
     void plotPppAmbiguity(const std::vector<PppResult>& ppp) const;
 
+    /**
+     * @brief Kinematic track: East/North map coloured by the formal 3D sigma.
+     */
+    void plotPppTrajectory(const std::vector<PppResult>& ppp) const;
+
+    /**
+     * @brief Kinematic time series: speed, height and position uncertainty
+     *        (formal 3D sigma and forward - backward difference).
+     */
+    void plotPppMotion(const std::vector<PppResult>& ppp) const;
+
     // Legacy combined PPP plots (kept for backwards compatibility).
     void plotPppPositionError(const std::vector<PppResult>& ppp,
                                const PppSummary& summary) const;

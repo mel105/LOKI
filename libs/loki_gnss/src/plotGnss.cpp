@@ -1064,6 +1064,124 @@ void PlotGnss::plotPppTroposphere(const std::vector<PppResult>& ppp) const
 }
 
 // =============================================================================
+//  plotPppTrajectory
+// =============================================================================
+
+void PlotGnss::plotPppTrajectory(const std::vector<PppResult>& ppp) const
+{
+    const auto first = std::find_if(ppp.begin(), ppp.end(),
+                                    [](const PppResult& r) { return r.valid; });
+    if (first == ppp.end()) return;
+
+    const auto wgs84 = loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
+    const auto g0    = loki::geodesy::ecef2geod({first->x, first->y, first->z}, wgs84);
+    const Eigen::Matrix3d R0 = loki::geodesy::ecefEnuRotMat(g0.lat, g0.lon);
+    const Eigen::Vector3d p0{first->x, first->y, first->z};
+
+    // col: 1=east  2=north  3=sigma3d [cm]
+    std::ostringstream blk;
+    blk << "$TRK << EOD\n";
+    for (const auto& r : ppp) {
+        if (!r.valid) continue;
+        const Eigen::Vector3d enu = R0 * (Eigen::Vector3d{r.x, r.y, r.z} - p0);
+        blk << fmt(enu(0)) << " " << fmt(enu(1)) << " "
+            << fmt(std::sqrt(r.posCov.trace()) * 100.0) << "\n";
+    }
+    blk << "EOD";
+
+    const std::string out = fwdSlash(outPath("ppp", "trajectory"));
+    Gnuplot gp;
+    gp(term(1000, 900));
+    gp("set output '" + out + "'");
+    gp("set title 'PPP trajectory (" + utcDateStr(first->time) + ")'");
+    gp("set xlabel 'East from first epoch [m]'");
+    gp("set ylabel 'North from first epoch [m]'");
+    gp("set cblabel 'Formal 3D sigma [cm]'");
+    gp("set size ratio -1");
+    gp("set grid");
+    gp("unset key");
+    gp("set palette defined (0 '#1f77b4', 0.5 '#ffbb78', 1 '#d62728')");
+    gp("set cbrange [0:*]");
+    gp(blk.str());
+    gp("plot $TRK u 1:2:3 w p pt 7 ps 0.5 lc palette");
+    LOKI_INFO("PlotGnss: " + out);
+}
+
+// =============================================================================
+//  plotPppMotion
+// =============================================================================
+
+void PlotGnss::plotPppMotion(const std::vector<PppResult>& ppp) const
+{
+    const auto first = std::find_if(ppp.begin(), ppp.end(),
+                                    [](const PppResult& r) { return r.valid; });
+    if (first == ppp.end()) return;
+
+    const auto wgs84 = loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
+
+    // col: 1=sod  2=speed [km/h]  3=h [m]  4=sigma3d [cm]
+    // $DIF col: 1=sod  2=forward - backward [cm]
+    std::ostringstream blk, dif;
+    blk << "$MOT << EOD\n";
+    dif << "$DIF << EOD\n";
+    bool hasDiff = false;
+    for (const auto& r : ppp) {
+        if (!r.valid) continue;
+        const auto g = loki::geodesy::ecef2geod({r.x, r.y, r.z}, wgs84);
+        blk << fmt(toSecOfDay(r.time)) << " "
+            << fmt(std::hypot(r.velE, r.velN) * 3.6) << " "
+            << fmt(g.h) << " "
+            << fmt(std::sqrt(r.posCov.trace()) * 100.0) << "\n";
+        if (r.bothConverged) {
+            dif << fmt(toSecOfDay(r.time)) << " " << fmt(r.fwdBwdDiffM * 100.0) << "\n";
+            hasDiff = true;
+        }
+    }
+    blk << "EOD";
+    dif << "EOD";
+
+    double tMin = toSecOfDay(first->time), tMax = tMin;
+    for (const auto& r : ppp) {
+        if (!r.valid) continue;
+        tMin = std::min(tMin, toSecOfDay(r.time));
+        tMax = std::max(tMax, toSecOfDay(r.time));
+    }
+    const std::string xRange = "set xrange ['" + std::to_string(tMin) + "':'"
+                             + std::to_string(std::max(tMax, tMin + 1.0)) + "']";
+
+    const std::string out = fwdSlash(outPath("ppp", "motion"));
+    Gnuplot gp;
+    gp(term(1200, 900));
+    gp("set output '" + out + "'");
+    gp(blk.str());
+    if (hasDiff) gp(dif.str());
+    gp("set multiplot layout 3,1 title 'PPP motion (" + utcDateStr(first->time) + ")'");
+    gp(xAxisUtcSetup(""));
+    // Sessions are often short: tics and range follow the data.
+    gp("set xtics autofreq");
+    gp("unset mxtics");
+    gp(xRange);
+    gp("set grid");
+    gp("unset key");
+    gp("set ylabel 'Speed [km/h]'");
+    gp("plot $MOT u 1:2 w l lc rgb '#1f77b4' lw 1.5");
+    gp("set ylabel 'Ellipsoidal height [m]'");
+    gp("plot $MOT u 1:3 w l lc rgb '#2ca02c' lw 1.5");
+    gp(xAxisUtcSetup());
+    gp("set xtics autofreq");
+    gp("unset mxtics");
+    gp("set key top right");
+    gp("set yrange [0:*]");
+    gp("set ylabel 'Uncertainty [cm]'");
+    std::string cmd = "plot $MOT u 1:4 w l lc rgb '#d62728' lw 1.5 title 'formal 3D sigma'";
+    if (hasDiff)
+        cmd += ", $DIF u 1:2 w p pt 7 ps 0.3 lc rgb '#7f7f7f' title 'forward - backward'";
+    gp(cmd);
+    gp("unset multiplot");
+    LOKI_INFO("PlotGnss: " + out);
+}
+
+// =============================================================================
 //  plotPppClock
 // =============================================================================
 
@@ -1552,6 +1670,11 @@ void PlotGnss::plotAll(const GnssResult& result,
         plotPppResidualsPhase  (result.ppp);
         plotPppResidualsCode   (result.ppp);
         plotPppAmbiguity       (result.ppp);
+
+        if (result.pppSummary.kinematic) {
+            plotPppTrajectory(result.ppp);
+            plotPppMotion    (result.ppp);
+        }
 
         // Legacy plots (flag-controlled).
         plotPppPositionError   (result.ppp, result.pppSummary);

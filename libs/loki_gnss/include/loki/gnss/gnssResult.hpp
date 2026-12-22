@@ -124,6 +124,16 @@ struct PppSummary {
     double rmsErrorM{0.0};
     double convergenceTimeMin{0.0};  ///< Time to first converged epoch [min].
     std::string referenceSource;
+
+    // Kinematic mode (moving antenna); mean position is not meaningful then.
+    bool   kinematic{false};
+    double trackLengthM{0.0};        ///< Travelled distance [m].
+    double maxSpeedMs{0.0};          ///< Maximum horizontal speed [m/s].
+    double medianSigma3dM{0.0};      ///< Median formal 3D sigma [m].
+    double p95Sigma3dM{0.0};         ///< 95th percentile of the formal 3D sigma [m].
+    std::size_t nBothConverged{0};   ///< Epochs converged in both filter runs.
+    double medianFwdBwdM{0.0};       ///< Median forward - backward 3D difference [m].
+    double p95FwdBwdM{0.0};          ///< 95th percentile of that difference [m].
 };
 
 // =============================================================================

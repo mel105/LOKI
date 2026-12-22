@@ -2692,6 +2692,50 @@ MultivariateConfig ConfigLoader::_parseMultivariate(const nlohmann::json& j,
     return cfg;
 }
 
+namespace {
+
+/// Matches a file name against a pattern with * (any text) and ? (one character).
+bool matchesWildcard(const std::string& name, const std::string& pattern)
+{
+    std::size_t n = 0, p = 0;
+    std::size_t star = std::string::npos, mark = 0;
+    while (n < name.size()) {
+        if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            mark = n;
+        } else if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
+            ++p;
+            ++n;
+        } else if (star != std::string::npos) {
+            p = star + 1;
+            n = ++mark;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.size() && pattern[p] == '*') ++p;
+    return p == pattern.size();
+}
+
+/// Expands * and ? in the file name of a path; other paths are returned as is.
+std::vector<std::filesystem::path> expandWildcard(const std::filesystem::path& path)
+{
+    const std::string pattern = path.filename().string();
+    if (pattern.find_first_of("*?") == std::string::npos) return {path};
+    std::vector<std::filesystem::path> out;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(path.parent_path(), ec))
+        if (e.is_regular_file() && matchesWildcard(e.path().filename().string(), pattern))
+            out.push_back(e.path());
+    if (out.empty())
+        throw ConfigException("ConfigLoader: gnss.obs_file: no file matches '"
+                              + path.string() + "'.");
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+} // namespace
+
 GnssConfig ConfigLoader::_parseGnss(const nlohmann::json& j,
                                      const std::filesystem::path& workspaceDir)
 {
@@ -2730,8 +2774,18 @@ GnssConfig ConfigLoader::_parseGnss(const nlohmann::json& j,
     };
     if (j.contains("nav_file") && !j["nav_file"].get<std::string>().empty())
         cfg.navFile = toFwd(_resolvePath(j["nav_file"].get<std::string>(), workspaceDir));
-    if (j.contains("obs_file") && !j["obs_file"].get<std::string>().empty())
-        cfg.obsFile = toFwd(_resolvePath(j["obs_file"].get<std::string>(), workspaceDir));
+    // obs_file: one path, a path with * or ? in the file name, or a list of both.
+    if (j.contains("obs_file")) {
+        const auto raw = j["obs_file"].is_array()
+            ? j["obs_file"].get<std::vector<std::string>>()
+            : std::vector<std::string>{j["obs_file"].get<std::string>()};
+        for (const auto& r : raw) {
+            if (r.empty()) continue;
+            for (const auto& p : expandWildcard(_resolvePath(r, workspaceDir)))
+                cfg.obsFiles.push_back(toFwd(p));
+        }
+        if (!cfg.obsFiles.empty()) cfg.obsFile = cfg.obsFiles.front();
+    }
  
     // -- constellations / elevation mask ---------------------------------------
     if (j.contains("constellations") && j["constellations"].is_array())
@@ -2814,10 +2868,31 @@ GnssConfig ConfigLoader::_parseGnss(const nlohmann::json& j,
     // -- kinematic -------------------------------------------------------------
     if (j.contains("kinematic")) {
         const auto& k = j["kinematic"];
-        cfg.kinematic.processNoisePosM2s = k.value("process_noise_pos_m2s", 1.0);
+        cfg.kinematic.processNoisePosM2s = k.value("process_noise_pos_m2s", 0.0);
+        cfg.kinematic.processNoiseVelM2s3 = k.value("process_noise_vel_m2s3", 1.0);
+        cfg.kinematic.filterDirection    = k.value("filter_direction",      "combined");
+        cfg.kinematic.convergedSigmaM    = k.value("converged_sigma_m",     0.10);
+        cfg.kinematic.maxGapS            = k.value("max_gap_s",             5.0);
+        cfg.kinematic.antennaHeightM     = k.value("antenna_height_m",      0.0);
         cfg.kinematic.processNoiseClkM2s = k.value("process_noise_clk_m2s", 1.0e4);
         cfg.kinematic.outputTrajectory   = k.value("output_trajectory",     true);
         cfg.kinematic.mapVisualization   = k.value("map_visualization",     false);
+        if (cfg.kinematic.filterDirection != "combined" && cfg.kinematic.filterDirection != "forward")
+            throw ConfigException(
+                "ConfigLoader: gnss.kinematic.filter_direction must be 'combined' or 'forward'.");
+        if (cfg.kinematic.processNoisePosM2s < 0.0 || cfg.kinematic.processNoiseVelM2s3 <= 0.0
+            || cfg.kinematic.processNoiseClkM2s <= 0.0)
+            throw ConfigException(
+                "ConfigLoader: gnss.kinematic process noise must be positive "
+                "(process_noise_pos_m2s may be 0).");
+        if (cfg.kinematic.convergedSigmaM <= 0.0 || cfg.kinematic.maxGapS <= 0.0)
+            throw ConfigException(
+                "ConfigLoader: gnss.kinematic.converged_sigma_m and max_gap_s must be > 0.");
+    }
+    // task "kinematic_ppp" is a shortcut for mode "kinematic" with PPP enabled.
+    if (cfg.task == "kinematic_ppp") {
+        cfg.mode        = "kinematic";
+        cfg.ppp.enabled = true;
     }
  
     // -- corrections -----------------------------------------------------------

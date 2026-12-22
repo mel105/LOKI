@@ -65,6 +65,7 @@ private:
     GnssProductCatalog       m_catalog;
     std::vector<GnssProduct> m_products;
     bool                     m_overwrite;
+    bool                     m_ownObs{false};  ///< gnss.obs_file is set: no station lookup.
     int                      m_stallTimeoutS;
     std::string              m_netrcFile;
 

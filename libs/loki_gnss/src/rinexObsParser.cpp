@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,32 @@ ObsFile RinexObsParser::parse(const std::string& filePath) const {
 // =============================================================================
 
 ObsFile RinexObsParser::parseGz(const std::string& filePath) const {
+    // Plain RINEX (gzip-compressed or not) needs no Hatanaka decompression.
+    // gzopen/gzgets read uncompressed files unchanged.
+    {
+        gzFile gz = ::gzopen(filePath.c_str(), "rb");
+        if (!gz) throw FileNotFoundException(
+            "RinexObsParser: cannot open file: " + filePath);
+        char first[256] = {};
+        const char* got = ::gzgets(gz, first, sizeof(first));
+        const bool hatanaka = got
+            && std::string(first).find("COMPACT RINEX") != std::string::npos;
+        if (!hatanaka) {
+            std::string text(first);
+            std::vector<char> buf(1U << 16);
+            int n = 0;
+            while ((n = ::gzread(gz, buf.data(), static_cast<unsigned>(buf.size()))) > 0)
+                text.append(buf.data(), static_cast<std::size_t>(n));
+            ::gzclose(gz);
+            if (n < 0) throw ParseException(
+                "RinexObsParser: cannot decompress: " + filePath);
+            std::erase(text, '\r');  // files written on Windows
+            std::istringstream iss(std::move(text));
+            return parseStream(iss, filePath);
+        }
+        ::gzclose(gz);
+    }
+
     const std::string crx2rnx = resolveCrx2rnx();
 
     const std::string basePath = makeTempPath("");

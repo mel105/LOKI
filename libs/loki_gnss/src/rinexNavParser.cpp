@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include <zlib.h>
+
 using namespace loki;
 using namespace loki::gnss;
 
@@ -34,13 +36,6 @@ std::string trim(const std::string& s) {
     const auto last = s.find_last_not_of(" \t\r\n");
     return s.substr(first, last - first + 1);
 }
-
-/// @brief Deleter for FILE* opened via popen.
-struct PipeCloser {
-    void operator()(FILE* fp) const { if (fp) ::pclose(fp); }
-};
-
-using UniquePipe = std::unique_ptr<FILE, PipeCloser>;
 
 } // namespace
 
@@ -64,27 +59,24 @@ NavFile RinexNavParser::parse(const std::string& filePath) const {
 }
 
 NavFile RinexNavParser::parseGz(const std::string& filePath) const {
-    // Decompress via gzip -d -c (writes to stdout, file unchanged)
-    const std::string cmd = "gzip -d -c \"" + filePath + "\"";
-    UniquePipe pipe(::popen(cmd.c_str(), "r"));
-    if (!pipe) {
+    // zlib reads gzip-compressed and plain files alike; no external gzip needed.
+    gzFile gz = ::gzopen(filePath.c_str(), "rb");
+    if (!gz) {
         throw FileNotFoundException(
-            "RinexNavParser: cannot open gzip pipe for: " + filePath);
+            "RinexNavParser: cannot open file: " + filePath);
     }
-
-    // Buffer the decompressed bytes into a string stream
     std::string buffer;
-    buffer.reserve(1 << 20); // 1 MB initial reserve
-    std::array<char, 4096> chunk{};
-    while (std::fgets(chunk.data(), static_cast<int>(chunk.size()), pipe.get())) {
-        buffer += chunk.data();
-    }
-
-    if (buffer.empty()) {
+    std::vector<char> chunk(1U << 16);
+    int n = 0;
+    while ((n = ::gzread(gz, chunk.data(), static_cast<unsigned>(chunk.size()))) > 0)
+        buffer.append(chunk.data(), static_cast<std::size_t>(n));
+    ::gzclose(gz);
+    if (n < 0 || buffer.empty()) {
         throw ParseException(
-            "RinexNavParser: gzip produced no output for: " + filePath);
+            "RinexNavParser: cannot read: " + filePath);
     }
 
+    std::erase(buffer, '\r');  // files written on Windows
     std::istringstream iss(std::move(buffer));
     return parseStream(iss, filePath);
 }

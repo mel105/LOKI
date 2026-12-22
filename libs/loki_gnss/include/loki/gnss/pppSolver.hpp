@@ -8,6 +8,9 @@
 #include <loki/gnss/obsBiasParser.hpp>
 #include <loki/core/config.hpp>
 
+#include <Eigen/Dense>
+
+#include <array>
 #include <map>
 #include <memory>
 #include <vector>
@@ -42,6 +45,20 @@ struct PppResult {
     bool    valid{false};
     bool    converged{false};
 
+    // Full ECEF position covariance [m^2].
+    Eigen::Matrix3d posCov{Eigen::Matrix3d::Zero()};
+
+    // Kinematic mode: velocity in the local East-North-Up frame [m/s] and
+    // its formal 3D sigma [m/s].
+    bool    hasVelocity{false};
+    double  velE{0.0}, velN{0.0}, velU{0.0};
+    double  sigmaVelMs{0.0};
+
+    // Kinematic forward + backward run: 3D difference of the two positions
+    // [m], negative when only one run solved the epoch.
+    double  fwdBwdDiffM{-1.0};
+    bool    bothConverged{false};
+
     // Per-satellite post-fit residuals for this epoch.
     std::vector<PppSatResidual> satResiduals;
 };
@@ -57,6 +74,10 @@ struct PppSolverConfig {
     bool   pcoPcv{false};
     bool   solidTides{false};  ///< IERS 2010 step-1 solid Earth tide (Moon + Sun).
     bool   applyOsb{true};
+
+    bool   kinematic{false};     ///< Moving antenna: position estimated per epoch.
+    bool   combined{true};       ///< Kinematic: combine forward and backward runs.
+    double maxGapS{5.0};         ///< Kinematic: longer data gap restarts position and ambiguities [s].
 
     PppFilterConfig filter{};
 
@@ -97,6 +118,55 @@ public:
         const GnssConfig& gnssCfg) const;
 
 private:
+    /// Troposphere, antenna and epoch-independent inputs of one session.
+    struct SessionContext {
+        double              zhdZen{0.0};       ///< Zenith hydrostatic delay [m].
+        double              latRad{0.0};
+        double              hM{0.0};
+        int                 doy{1};
+        const AntennaCalib* rcvAnt{nullptr};
+    };
+
+    /// Code-only position fix used to start the kinematic filter.
+    struct CodeFix {
+        bool   valid{false};
+        double x{0.0}, y{0.0}, z{0.0};
+        double clkM{0.0};
+    };
+
+    /**
+     * @brief Builds corrected IF observations of one epoch for receiver
+     *        position rcv.
+     *
+     * @param windup  Phase windup accumulator; nullptr = no windup correction.
+     */
+    std::vector<PppObservation> buildObservations(
+        const ObsEpoch& epoch, const std::array<double, 3>& rcv,
+        const SessionContext& ctx, PhaseWindup* windup) const;
+
+    /**
+     * @brief Iterative code-only least squares with precise orbits and clocks.
+     *
+     * Works from any starting position, including the Earth centre, so the
+     * RINEX header position is not needed. Rows with a residual above 5 sigma
+     * are removed one by one.
+     */
+    CodeFix solveCode(const ObsEpoch& epoch, const std::array<double, 3>& start,
+                      double zwd, const SessionContext& ctx) const;
+
+    /// @brief Updates height-dependent troposphere inputs of ctx for a position.
+    static void updateContext(SessionContext& ctx, const std::array<double, 3>& rcv);
+
+    /// @brief Processes all epochs with a moving antenna.
+    std::vector<PppResult> solveKinematic(const ObsFile& obs) const;
+
+    /// @brief One kinematic filter run over all epochs, forward or backward.
+    std::vector<PppResult> runKinematic(const ObsFile& obs, bool backward) const;
+
+    /// @brief Merges forward and backward results weighted by their covariance.
+    static std::vector<PppResult> combineRuns(const std::vector<PppResult>& fwd,
+                                              const std::vector<PppResult>& bwd);
+
     Config                                        m_cfg;
     std::shared_ptr<Sp3Orbit>                     m_orbit;
     OsbFile                                       m_osb;

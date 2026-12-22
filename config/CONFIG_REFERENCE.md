@@ -7665,7 +7665,7 @@ the position error against a known ITRF2020 reference.
 | `doy` | `0` | Day of year 1--366. Used to find and download input products. |
 | `crx2rnx_path` | `"tools/hatanaka/CRX2RNX"` | Path to the CRX2RNX binary (Hatanaka decompressor), relative to the working directory. If it is not there, `loki_gnss` tries `<workspace>/tools/hatanaka/CRX2RNX` and then `tools/hatanaka/CRX2RNX` in the LOKI source tree it was built from. `.exe` is appended on Windows. |
 | `nav_file` | `""` | Path to the RINEX 3 NAV file (.rnx or .rnx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
-| `obs_file` | `""` | Path to the RINEX 3 OBS file (.rnx, .crx, .crx.gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). |
+| `obs_file` | `""` | Path to the RINEX 3 OBS file (.rnx, .rin, .crx, optionally .gz). Relative to `workspace`. Empty: looked up in `download.data_dir` by station and day (Section 24.17). May be a list of files or contain `*` and `?` in the file name; see Section 24.18. |
 | `constellations` | `["GPS","GLONASS","GALILEO","BEIDOU"]` | Active constellations. See Section 24.4. |
 | `elevation_mask_deg` | `10.0` | Minimum satellite elevation [deg]. Satellites below this angle are rejected. |
 
@@ -7677,11 +7677,11 @@ the position error against a known ITRF2020 reference.
 |--------|-------------|--------|
 | `"parse"` | Parse NAV + OBS files. Produce observation-level plots only (satcount, skyplot, DOP). No positioning. | Available |
 | `"spp"` | Single Point Positioning using broadcast ephemeris and pseudorange observations. | Available |
-| `"ppp"` | Precise Point Positioning using SP3 orbits, CLK clocks, and carrier-phase IF combination. | Planned |
+| `"ppp"` | Precise Point Positioning using SP3 orbits, CLK clocks, and carrier-phase IF combination. | Available |
 | `"ppp_ar"` | PPP with integer Ambiguity Resolution using OSB/FCB products. | Planned |
 | `"rtk"` | Double-difference post-processing against a base station OBS file. | Planned |
 | `"kinematic_spp"` | Kinematic SPP via Kalman filter. Position changes each epoch (vehicle/train). | Planned |
-| `"kinematic_ppp"` | Kinematic PPP via Kalman filter. | Planned |
+| `"kinematic_ppp"` | PPP with a moving antenna. Same as `mode: "kinematic"` with `ppp.enabled: true`. See Section 24.9. | Available |
 
 For the `"parse"` task, only `nav_file`, `obs_file`, `constellations` and
 `elevation_mask_deg` are required. All solver sections (`spp`, `ppp`, `rtk`,
@@ -7908,14 +7908,22 @@ be provided in ECEF (WGS-84) with millimetre accuracy.
 
 ---
 
-## 24.9 Kinematic configuration (planned)
+## 24.9 Kinematic configuration
 
-Used when `mode: "kinematic"` for vehicle, train, or drone applications.
+Used by PPP when `mode` is `"kinematic"` or `task` is `"kinematic_ppp"`: a
+vehicle, train or drone. The position is estimated in every epoch, together
+with the velocity (constant-velocity model). The start position comes from the
+code observations, so the RINEX header position is not needed.
 
 ```json
 "kinematic": {
-    "process_noise_pos_m2s":  1.0,
+    "process_noise_pos_m2s":  0.0,
+    "process_noise_vel_m2s3": 1.0,
     "process_noise_clk_m2s":  10000.0,
+    "filter_direction":       "combined",
+    "converged_sigma_m":      0.1,
+    "max_gap_s":              5.0,
+    "antenna_height_m":       0.0,
     "output_trajectory":      true,
     "map_visualization":      false
 }
@@ -7923,10 +7931,29 @@ Used when `mode: "kinematic"` for vehicle, train, or drone applications.
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `process_noise_pos_m2s` | `1.0` | Position process noise [m²/s] for the Kalman filter. Higher values allow faster position changes (more agile platform). For a train at 160 km/h use 1.0--10.0. For a pedestrian use 0.1. |
-| `process_noise_clk_m2s` | `10000.0` | Clock process noise [m²/s]. High value models a free-running quartz oscillator. For a TCXO receiver use 1000--10000. |
-| `output_trajectory` | `true` | Export trajectory as CSV with lat/lon/h per epoch. |
-| `map_visualization` | `false` | Export trajectory as GeoJSON for display on OpenStreetMap. Planned. |
+| `process_noise_pos_m2s` | `0.0` | Extra position random walk [m²/s] on top of the velocity model. Normally 0. |
+| `process_noise_vel_m2s3` | `1.0` | Velocity random walk [m²/s³]: how fast the speed may change. 1.0 suits a train or a car; use 10 or more for a drone. |
+| `process_noise_clk_m2s` | `10000.0` | Receiver clock process noise [m²/s]. |
+| `filter_direction` | `"combined"` | `"combined"`: the data are processed forward and backward in time and both solutions are averaged by their covariance. The start of the session is then as accurate as the end. `"forward"`: one run, as in real time. |
+| `converged_sigma_m` | `0.1` | An epoch is marked converged when its formal 3D sigma is below this value [m]. |
+| `max_gap_s` | `5.0` | After a longer interruption the position and all ambiguities start again [s]. |
+| `antenna_height_m` | `0.0` | Height of the antenna above the point to be reported, e.g. the rail head [m]. 0 = value from the RINEX header. |
+| `output_trajectory` | `true` | Write `gnss_<sta>_ppp_trajectory.csv`: position, local E/N/U, speed, sigmas. |
+| `map_visualization` | `false` | Write `gnss_<sta>_ppp_trajectory.geojson` for QGIS or geojson.io. |
+
+**Expected accuracy.** GOPE (permanent station) processed as if it moved,
+error against the EPN coordinates, median 3D:
+
+| Data | GPS + Galileo (CODE) | GPS only (IGS) |
+|---|---|---|
+| 24 h, 30 s | 3 cm | 5 cm |
+| 21 min windows, 1 s | 10 cm | 18 cm |
+
+These are results under open sky. Interruptions (bridges, tunnels, trees)
+restart the ambiguities and make the result worse.
+
+`fwd_bwd_diff_m` in the trajectory CSV is the difference between the forward
+and the backward solution, a check that does not depend on the formal sigma.
 
 ---
 
@@ -8403,3 +8430,23 @@ Without it `loki_gnss` builds, but `--download` reports that it is not available
 `crx2rnx_path`, then `<workspace>/tools/hatanaka/`, then `tools/hatanaka/` in the
 LOKI source tree. If it is missing, `loki_gnss` stops and prints the paths where it
 looked for it.
+
+---
+
+## 24.18 Own observations and several OBS files
+
+With `obs_file` set, `year` and `doy` are taken from the observations and
+`station` is only a label for the output files. `--download` then fetches only
+NAV, SP3, CLK, OSB and ANTEX for that day and does not search for a station.
+
+A measurement split into several files is processed as one session:
+
+```json
+"obs_file": "campaign/rinex/TRAIN_A_*_obs.rin"
+"obs_file": ["campaign/part1.rnx", "campaign/part2.rnx"]
+```
+
+Use only files of one antenna. The files are ordered by time and overlapping
+epochs are used once. When the session continues after midnight (GPS time), the
+products of all days are downloaded and joined; SP3 and CLK come from the same
+product on all days.

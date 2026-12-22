@@ -1646,10 +1646,15 @@ struct GnssDownloadConfig {
  * Used when mode = "kinematic" (vehicle, drone, vessel).
  */
 struct GnssKinematicConfig {
-    double processNoisePosM2s  {1.0};    ///< Position process noise [m^2/s] for Kalman
+    double processNoisePosM2s  {0.0};    ///< Extra position random walk on top of the velocity model [m^2/s]
+    double processNoiseVelM2s3 {1.0};    ///< Velocity random walk [m^2/s^3] (acceleration noise)
     double processNoiseClkM2s  {1.0e4}; ///< Clock process noise [m^2/s]
+    std::string filterDirection {"combined"}; ///< "combined" (forward + backward) | "forward"
+    double convergedSigmaM     {0.10};   ///< Epoch is converged when the 3D position sigma is below [m]
+    double maxGapS             {5.0};    ///< Longer data gap restarts position and ambiguities [s]
+    double antennaHeightM      {0.0};    ///< Antenna above the reported point, e.g. rail head [m]; 0 = RINEX header
     bool   outputTrajectory    {true};   ///< Export trajectory CSV
-    bool   mapVisualization    {false};  ///< Export GeoJSON for OSM map display
+    bool   mapVisualization    {false};  ///< Export trajectory as GeoJSON
 };
  
 /**
@@ -1729,6 +1734,19 @@ struct GnssFiguresConfig {
 };
  
 /**
+ * @brief Input files of a day that follows gnss.year / gnss.doy.
+ *
+ * Not read from JSON: filled when the OBS files span more than one day.
+ */
+struct GnssDayInputs {
+    int         year    {0};
+    int         doy     {0};
+    std::string navFile {};
+    std::string sp3File {};
+    std::string clkFile {};
+};
+
+/**
  * @brief Top-level configuration for the loki_gnss pipeline.
  *
  * task:
@@ -1752,7 +1770,9 @@ struct GnssConfig {
     int          doy               {0};
     std::string  crx2rnxPath       {};
     std::string  navFile           {};
-    std::string  obsFile           {};
+    std::string  obsFile           {};   ///< First OBS file (label for protocol and product lookup).
+    std::vector<std::string> obsFiles{}; ///< All OBS files of the session (obs_file list or wildcard).
+    std::vector<GnssDayInputs> extraDays{}; ///< Products of the following days, see GnssDayInputs.
     std::vector<std::string> constellations {"GPS", "GLONASS", "GALILEO", "BEIDOU"};
     double       elevationMaskDeg  {10.0};
  

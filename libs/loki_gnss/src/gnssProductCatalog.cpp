@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <regex>
 #include <system_error>
 
@@ -147,6 +148,23 @@ ProductDate ProductDate::fromYearDoy(int year, int doy)
     d.gpsWeek = sinceGps / DAYS_PER_WEEK;
     d.gpsDow  = sinceGps % DAYS_PER_WEEK;
     return d;
+}
+
+long long ProductDate::gpsDayNumber(int gpsWeek, double sow)
+{
+    constexpr double SECONDS_PER_DAY = 86400.0;
+    return static_cast<long long>(gpsWeek) * DAYS_PER_WEEK
+         + static_cast<long long>(std::floor(sow / SECONDS_PER_DAY));
+}
+
+ProductDate ProductDate::fromGpsDayNumber(long long dayNumber)
+{
+    using namespace std::chrono;
+    const sys_days day = GPS_EPOCH + days{dayNumber};
+    const year_month_day ymd{day};
+    const sys_days jan1{ymd.year() / January / 1};
+    return fromYearDoy(static_cast<int>(ymd.year()),
+                       static_cast<int>((day - jan1).count()) + 1);
 }
 
 ProductDate ProductDate::fromIsoDate(const std::string& iso)
@@ -371,40 +389,83 @@ std::string GnssProductCatalog::findLocalOrbitFamily() const
 
 GnssProductCatalog makeCatalog(const GnssConfig& cfg)
 {
+    const auto date = ProductDate::fromYearDoy(cfg.year, cfg.doy);
+    if (!cfg.obsFile.empty())
+        return GnssProductCatalog(cfg.download.dataDir, "NONE", "", date,
+                                  cfg.download.orbitProducts);
     return GnssProductCatalog(cfg.download.dataDir, cfg.station, cfg.download.stationId,
-                              ProductDate::fromYearDoy(cfg.year, cfg.doy),
-                              cfg.download.orbitProducts);
+                              date, cfg.download.orbitProducts);
 }
 
-std::vector<std::string> resolveProductPaths(GnssConfig& cfg)
+std::vector<std::string> resolveProductPaths(GnssConfig& cfg,
+                                             const std::vector<ProductDate>& extraDays)
 {
     std::vector<std::string> log;
+    cfg.extraDays.clear();
     const bool anyEmpty = cfg.navFile.empty() || cfg.obsFile.empty()
         || (cfg.ppp.enabled && (cfg.ppp.sp3File.empty() || cfg.ppp.clkFile.empty()
                                 || cfg.ppp.osbFile.empty() || cfg.ppp.antexFile.empty()));
     // Configs with all paths set need no station / date (year and doy may be 0).
-    if (!anyEmpty) return log;
+    if (!anyEmpty && extraDays.empty()) return log;
     const GnssProductCatalog cat = makeCatalog(cfg);
 
-    auto fill = [&](std::string& field, const std::filesystem::path& found, const char* key) {
+    auto fill = [&](std::string& field, const std::filesystem::path& found,
+                    const std::string& key) {
         if (!field.empty() || found.empty()) return;
         field = toFwd(found);
-        log.push_back(std::string(key) + " = " + field);
+        log.push_back(key + " = " + field);
     };
 
-    fill(cfg.navFile, cat.findLocal(GnssProduct::NAV), "nav_file");
-    fill(cfg.obsFile, cat.findLocal(GnssProduct::OBS), "obs_file");
+    std::vector<GnssProductCatalog> extraCats;
+    for (const auto& d : extraDays) {
+        GnssConfig c = cfg;
+        c.year = d.year;
+        c.doy  = d.doy;
+        extraCats.push_back(makeCatalog(c));
+    }
 
-    // SP3 and CLK must come from the same analysis centre.
-    if (cfg.ppp.sp3File.empty() && cfg.ppp.clkFile.empty()) {
-        const std::string fam = cat.findLocalOrbitFamily();
-        if (!fam.empty()) {
-            fill(cfg.ppp.sp3File, cat.findLocal(GnssProduct::SP3, fam), "ppp.sp3_file");
-            fill(cfg.ppp.clkFile, cat.findLocal(GnssProduct::CLK, fam), "ppp.clk_file");
+    // SP3 and CLK must come from the same analysis centre, on all days.
+    std::string family;
+    for (const auto& fam : cfg.download.orbitProducts) {
+        const auto has = [&fam](const GnssProductCatalog& c) {
+            return !c.findLocal(GnssProduct::SP3, fam).empty()
+                && !c.findLocal(GnssProduct::CLK, fam).empty();
+        };
+        if (has(cat) && std::all_of(extraCats.begin(), extraCats.end(), has)) {
+            family = fam;
+            break;
         }
+    }
+    // An explicit SP3 path decides the family of the following days.
+    if (!cfg.ppp.sp3File.empty()) {
+        const std::string name = std::filesystem::path(cfg.ppp.sp3File).filename().string();
+        for (const auto& fam : cfg.download.orbitProducts)
+            if (name.rfind(fam, 0) == 0) family = fam;
+    }
+
+    fill(cfg.navFile, cat.findLocal(GnssProduct::NAV), "nav_file");
+    if (cfg.obsFile.empty())
+        fill(cfg.obsFile, cat.findLocal(GnssProduct::OBS), "obs_file");
+    if (cfg.ppp.sp3File.empty() && cfg.ppp.clkFile.empty() && !family.empty()) {
+        fill(cfg.ppp.sp3File, cat.findLocal(GnssProduct::SP3, family), "ppp.sp3_file");
+        fill(cfg.ppp.clkFile, cat.findLocal(GnssProduct::CLK, family), "ppp.clk_file");
     }
     fill(cfg.ppp.osbFile,   cat.findLocal(GnssProduct::OSB),   "ppp.osb_file");
     fill(cfg.ppp.antexFile, cat.findLocal(GnssProduct::ANTEX), "ppp.antex_file");
+
+    for (std::size_t i = 0; i < extraCats.size(); ++i) {
+        const auto& c = extraCats[i];
+        GnssDayInputs in;
+        in.year = extraDays[i].year;
+        in.doy  = extraDays[i].doy;
+        const std::string day = " (" + std::to_string(in.year) + "/" + pad(in.doy, 3) + ")";
+        fill(in.navFile, c.findLocal(GnssProduct::NAV), "nav_file" + day);
+        if (!family.empty()) {
+            fill(in.sp3File, c.findLocal(GnssProduct::SP3, family), "ppp.sp3_file" + day);
+            fill(in.clkFile, c.findLocal(GnssProduct::CLK, family), "ppp.clk_file" + day);
+        }
+        cfg.extraDays.push_back(std::move(in));
+    }
     return log;
 }
 

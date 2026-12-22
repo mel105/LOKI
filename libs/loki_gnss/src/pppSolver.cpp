@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <set>
 
 using namespace loki;
 using namespace loki::gnss;
@@ -84,6 +85,16 @@ void shiftSeconds(GpsTime& t, double dtSec)
     t.sow += dtSec;
     while (t.sow < 0.0)               { t.sow += SECONDS_PER_WEEK; --t.week; }
     while (t.sow >= SECONDS_PER_WEEK) { t.sow -= SECONDS_PER_WEEK; ++t.week; }
+}
+
+int dayOfYear(const GpsTime& t)
+{
+    const auto ts = t.toTimeStamp();
+    static const int mdays[12] = {0,31,59,90,120,151,181,212,243,273,304,334};
+    const int year = ts.year();
+    int doy = mdays[ts.month() - 1] + ts.day();
+    if (ts.month() > 2 && ((year%4==0 && year%100!=0) || year%400==0)) ++doy;
+    return doy;
 }
 
 } // namespace
@@ -423,6 +434,120 @@ PppObservation PppSolver::formIfObs(const SatObs& satObs,
 }
 
 // =============================================================================
+//  buildObservations
+// =============================================================================
+
+std::vector<PppObservation> PppSolver::buildObservations(
+    const ObsEpoch& epoch, const std::array<double, 3>& rcv,
+    const SessionContext& ctx, PhaseWindup* windup) const
+{
+    const auto [rx, ry, rz] = rcv;
+
+    // Solid Earth tide: the antenna is displaced from its conventional
+    // (tide-free) position by up to ~0.3 m with a semi-diurnal period.
+    // The displacement is the same for all satellites of the epoch.
+    std::array<double, 3> tideDisp{0.0, 0.0, 0.0};
+    if (m_cfg.solidTides)
+        tideDisp = SolidTidesModel::displacement({rx, ry, rz},
+                                                 epoch.time.week,
+                                                 epoch.time.sow);
+
+    std::vector<PppObservation> pppObs;
+    pppObs.reserve(epoch.satellites.size());
+
+    for (const auto& satObs : epoch.satellites) {
+        if (!isEnabled(satObs.system)) continue;
+
+        PppObservation o = formIfObs(satObs, satObs.system);
+        if (!o.valid) continue;
+
+        SatState sat;
+        std::array<double, 3> rot{};
+        GpsTime txTime;
+        if (!satAtTransmission(satObs.system, satObs.prn, epoch.time,
+                               o.ifCode, {rx, ry, rz}, sat, rot, txTime))
+            continue;
+        o.satX    = rot[0]; o.satY = rot[1]; o.satZ = rot[2];
+        o.satClkM = sat.clkBias * SPEED_OF_LIGHT;
+
+        if (std::abs(o.satClkM) > 300000.0) continue;
+
+        // Relativistic path range correction: Delta_rel = -2*r.v/c^2 [s]
+        // c*Delta_rel [m] applied to both code and phase (ESA TM-23 eq 5.15).
+        // Note: IGS CLK includes clock eccentricity dtr; this is the
+        // separate geometric path correction (~-1 m, satellite-dependent).
+        {
+            const auto satVelRel = m_orbit->velocity(
+                satObs.system, satObs.prn, txTime);
+            const double r_dot_v = sat.x * satVelRel[0]
+                                 + sat.y * satVelRel[1]
+                                 + sat.z * satVelRel[2];
+            const double deltaRelM = -2.0 * r_dot_v / SPEED_OF_LIGHT;
+            o.ifCode  += deltaRelM;
+            o.ifPhase += deltaRelM;
+        }
+
+        double elDeg = 0.0, azDeg = 0.0;
+        SatVisibility::ecefToElevAzim({o.satX, o.satY, o.satZ},
+                                       {rx, ry, rz}, elDeg, azDeg);
+        if (elDeg < m_cfg.elevMaskDeg) continue;
+        o.elevation = elDeg * (std::numbers::pi / 180.0);
+
+        // Satellite PCO: SP3 CoM -> APC.
+        if (m_cfg.pcoPcv) {
+            const double pco = satPcoCorrection(satObs.system, satObs.prn,
+                                                txTime, rot, {rx, ry, rz});
+            o.ifCode  -= pco;
+            o.ifPhase -= pco;
+        }
+
+        // Troposphere: NMF split.
+        o.tropoZhdM = ctx.zhdZen * NiellMappingFunction::hydrostatic(
+            ctx.latRad, ctx.hM, ctx.doy, o.elevation);
+        o.mfWet = NiellMappingFunction::wet(ctx.latRad, o.elevation);
+
+        // Receiver PCO: ARP -> APC.
+        if (m_cfg.pcoPcv) {
+            const double pco = rcvAntCorrection(ctx.rcvAnt, satObs.system,
+                                                rot, {rx, ry, rz});
+            o.ifCode  -= pco;
+            o.ifPhase -= pco;
+        }
+
+        // Solid tide: range to the displaced antenna is
+        // rho - dot(d, e_los); add dot(d, e_los) to move the observation
+        // back to the conventional position the filter estimates.
+        if (m_cfg.solidTides) {
+            const double lx = o.satX - rx, ly = o.satY - ry, lz = o.satZ - rz;
+            const double ln = std::sqrt(lx*lx + ly*ly + lz*lz);
+            const double proj = (tideDisp[0]*lx + tideDisp[1]*ly
+                               + tideDisp[2]*lz) / ln;
+            o.ifCode  += proj;
+            o.ifPhase += proj;
+        }
+
+        // Phase windup.
+        if (m_cfg.phaseWindup && windup) {
+            const auto satVel = m_orbit->velocity(
+                satObs.system, satObs.prn, txTime);
+            const double cycles = windup->compute(
+                satObs.system, satObs.prn,
+                {o.satX, o.satY, o.satZ}, satVel,
+                {rx, ry, rz},
+                epoch.time.week, epoch.time.sow);
+            const double lambdaNl =
+                (satObs.system == GnssSystem::GALILEO)
+                ? GAL_LAMBDA_NL : GPS_LAMBDA_NL;
+            o.phaseWindupM = cycles * lambdaNl;
+        }
+
+        pppObs.push_back(std::move(o));
+    }
+
+    return pppObs;
+}
+
+// =============================================================================
 //  solveAll
 // =============================================================================
 
@@ -431,6 +556,10 @@ std::vector<PppResult> PppSolver::solveAll(
     const NavFile&    /*nav*/,
     const GnssConfig& /*gnssCfg*/) const
 {
+    if (obs.epochs.empty())
+        throw DataException("PppSolver: the OBS file has no epochs.");
+    if (m_cfg.kinematic) return solveKinematic(obs);
+
     std::vector<PppResult> results;
     results.reserve(obs.epochs.size());
 
@@ -463,14 +592,7 @@ std::vector<PppResult> PppSolver::solveAll(
     const double hM     = geod0.h;
 
     // Day of year from first epoch.
-    int doy = 1;
-    if (!obs.epochs.empty()) {
-        const auto ts = obs.epochs.front().time.toTimeStamp();
-        static const int mdays[12] = {0,31,59,90,120,151,181,212,243,273,304,334};
-        const int month = ts.month(), day = ts.day(), year = ts.year();
-        doy = mdays[month-1] + day;
-        if (month > 2 && ((year%4==0 && year%100!=0) || year%400==0)) ++doy;
-    }
+    const int doy = dayOfYear(obs.epochs.front().time);
 
     const double zhd_zen    = SaastamoinenModel::zhd(latRad, hM);
     const double zwet_prior = SaastamoinenModel::zwd(hM);
@@ -536,6 +658,8 @@ std::vector<PppResult> PppSolver::solveAll(
                   + std::to_string(m_satAntenna.size()));
     }
 
+    const SessionContext ctx{zhd_zen, latRad, hM, doy, rcvAnt};
+
     PppFilter filter(m_cfg.filter);
     filter.init(bsX, bsY, bsZ, zwet_prior);
     filter.initClock(bsClk);
@@ -558,106 +682,8 @@ std::vector<PppResult> PppSolver::solveAll(
         double rx, ry, rz;
         filter.position(rx, ry, rz);
 
-        // Solid Earth tide: the antenna is displaced from its conventional
-        // (tide-free) position by up to ~0.3 m with a semi-diurnal period.
-        // The displacement is the same for all satellites of the epoch.
-        std::array<double, 3> tideDisp{0.0, 0.0, 0.0};
-        if (m_cfg.solidTides)
-            tideDisp = SolidTidesModel::displacement({rx, ry, rz},
-                                                     epoch.time.week,
-                                                     epoch.time.sow);
-
-        std::vector<PppObservation> pppObs;
-        pppObs.reserve(epoch.satellites.size());
-
-        for (const auto& satObs : epoch.satellites) {
-            if (!isEnabled(satObs.system)) continue;
-
-            PppObservation o = formIfObs(satObs, satObs.system);
-            if (!o.valid) continue;
-
-            SatState sat;
-            std::array<double, 3> rot{};
-            GpsTime txTime;
-            if (!satAtTransmission(satObs.system, satObs.prn, epoch.time,
-                                   o.ifCode, {rx, ry, rz}, sat, rot, txTime))
-                continue;
-            o.satX    = rot[0]; o.satY = rot[1]; o.satZ = rot[2];
-            o.satClkM = sat.clkBias * SPEED_OF_LIGHT;
-
-            if (std::abs(o.satClkM) > 300000.0) continue;
-
-            // Relativistic path range correction: Delta_rel = -2*r.v/c^2 [s]
-            // c*Delta_rel [m] applied to both code and phase (ESA TM-23 eq 5.15).
-            // Note: IGS CLK includes clock eccentricity dtr; this is the
-            // separate geometric path correction (~-1 m, satellite-dependent).
-            {
-                const auto satVelRel = m_orbit->velocity(
-                    satObs.system, satObs.prn, txTime);
-                const double r_dot_v = sat.x * satVelRel[0]
-                                     + sat.y * satVelRel[1]
-                                     + sat.z * satVelRel[2];
-                const double deltaRelM = -2.0 * r_dot_v / SPEED_OF_LIGHT;
-                o.ifCode  += deltaRelM;
-                o.ifPhase += deltaRelM;
-            }
-
-            double elDeg = 0.0, azDeg = 0.0;
-            SatVisibility::ecefToElevAzim({o.satX, o.satY, o.satZ},
-                                           {rx, ry, rz}, elDeg, azDeg);
-            if (elDeg < m_cfg.elevMaskDeg) continue;
-            o.elevation = elDeg * (std::numbers::pi / 180.0);
-
-            // Satellite PCO: SP3 CoM -> APC.
-            if (m_cfg.pcoPcv) {
-                const double pco = satPcoCorrection(satObs.system, satObs.prn,
-                                                    txTime, rot, {rx, ry, rz});
-                o.ifCode  -= pco;
-                o.ifPhase -= pco;
-            }
-
-            // Troposphere: NMF split.
-            o.tropoZhdM = zhd_zen * NiellMappingFunction::hydrostatic(
-                latRad, hM, doy, o.elevation);
-            o.mfWet = NiellMappingFunction::wet(latRad, o.elevation);
-
-            // Receiver PCO: ARP -> APC.
-            if (m_cfg.pcoPcv) {
-                const double pco = rcvAntCorrection(rcvAnt, satObs.system,
-                                                    rot, {rx, ry, rz});
-                o.ifCode  -= pco;
-                o.ifPhase -= pco;
-            }
-
-            // Solid tide: range to the displaced antenna is
-            // rho - dot(d, e_los); add dot(d, e_los) to move the observation
-            // back to the conventional position the filter estimates.
-            if (m_cfg.solidTides) {
-                const double lx = o.satX - rx, ly = o.satY - ry, lz = o.satZ - rz;
-                const double ln = std::sqrt(lx*lx + ly*ly + lz*lz);
-                const double proj = (tideDisp[0]*lx + tideDisp[1]*ly
-                                   + tideDisp[2]*lz) / ln;
-                o.ifCode  += proj;
-                o.ifPhase += proj;
-            }
-
-            // Phase windup.
-            if (m_cfg.phaseWindup) {
-                const auto satVel = m_orbit->velocity(
-                    satObs.system, satObs.prn, txTime);
-                const double cycles = phaseWindup.compute(
-                    satObs.system, satObs.prn,
-                    {o.satX, o.satY, o.satZ}, satVel,
-                    {rx, ry, rz},
-                    epoch.time.week, epoch.time.sow);
-                const double lambdaNl =
-                    (satObs.system == GnssSystem::GALILEO)
-                    ? GAL_LAMBDA_NL : GPS_LAMBDA_NL;
-                o.phaseWindupM = cycles * lambdaNl;
-            }
-
-            pppObs.push_back(std::move(o));
-        }
+        const std::vector<PppObservation> pppObs =
+            buildObservations(epoch, {rx, ry, rz}, ctx, &phaseWindup);
 
         if (static_cast<int>(pppObs.size()) < 4) {
             results.push_back(result);
@@ -673,6 +699,7 @@ std::vector<PppResult> PppSolver::solveAll(
         result.y -= arpEcc[1];
         result.z -= arpEcc[2];
         filter.positionSigma(result.sigmaXm, result.sigmaYm, result.sigmaZm);
+        result.posCov = filter.positionCovariance();
 
         result.clkBiasM  = filter.clockBiasM();
         result.sigmaClkM = filter.clkSigmaM();
@@ -695,4 +722,360 @@ std::vector<PppResult> PppSolver::solveAll(
               + std::to_string(results.size()) + " results.");
 
     return results;
+}
+
+// =============================================================================
+//  Kinematic mode
+// =============================================================================
+
+void PppSolver::updateContext(SessionContext& ctx, const std::array<double, 3>& rcv)
+{
+    const auto g = loki::geodesy::ecef2geod(
+        {rcv[0], rcv[1], rcv[2]},
+        loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84));
+    ctx.latRad = g.lat * (std::numbers::pi / 180.0);
+    ctx.hM     = g.h;
+    ctx.zhdZen = SaastamoinenModel::zhd(ctx.latRad, ctx.hM);
+}
+
+PppSolver::CodeFix PppSolver::solveCode(const ObsEpoch&              epoch,
+                                        const std::array<double, 3>& start,
+                                        double                       zwd,
+                                        const SessionContext&        ctx) const
+{
+    constexpr int    MAX_ITER      = 15;
+    constexpr double COARSE_STOP_M = 10.0;
+    constexpr double FINE_STOP_M   = 0.01;
+    constexpr double SIGMA_CODE_M  = 1.0;    // zenith sigma of the IF code
+    constexpr double MAX_RES_SIGMA = 5.0;
+
+    CodeFix fix;
+    std::array<double, 3> pos = start;
+
+    // One Gauss-Newton step; returns false when the geometry is singular.
+    // Unknowns: X, Y, Z, clock and, with two systems, the Galileo offset.
+    struct Row { PppObservation o; double sigma{1.0}; double tropo{0.0}; };
+    Eigen::VectorXd res;
+    double clk = 0.0;
+    const auto step = [&](const std::vector<Row>& rows, double& shift) -> bool {
+        bool gps = false, gal = false;
+        for (const auto& r : rows)
+            (r.o.system == GnssSystem::GALILEO ? gal : gps) = true;
+        const int nx = (gps && gal) ? 5 : 4;
+        const int m  = static_cast<int>(rows.size());
+        if (m < nx) return false;
+        Eigen::MatrixXd A = Eigen::MatrixXd::Zero(m, nx);
+        Eigen::VectorXd y(m);
+        for (int i = 0; i < m; ++i) {
+            const auto& r = rows[static_cast<std::size_t>(i)];
+            const Eigen::Vector3d d{r.o.satX - pos[0], r.o.satY - pos[1],
+                                    r.o.satZ - pos[2]};
+            const double rho = d.norm();
+            A.row(i).head<3>() = -d.transpose() / rho / r.sigma;
+            A(i, 3) = 1.0 / r.sigma;
+            if (nx == 5 && r.o.system == GnssSystem::GALILEO) A(i, 4) = 1.0 / r.sigma;
+            y(i) = (r.o.ifCode - rho + r.o.satClkM - r.tropo) / r.sigma;
+        }
+        const Eigen::ColPivHouseholderQR<Eigen::MatrixXd> qr(A);
+        if (qr.rank() < nx) return false;
+        const Eigen::VectorXd dx = qr.solve(y);
+        if (!dx.allFinite()) return false;
+        res   = y - A * dx;
+        clk   = dx(3);
+        shift = dx.head<3>().norm();
+        for (int i = 0; i < 3; ++i) pos[static_cast<std::size_t>(i)] += dx(i);
+        return true;
+    };
+
+    // Coarse pass: no elevation mask and no troposphere, because both need a
+    // position on the Earth surface.
+    bool coarseOk = false;
+    for (int it = 0; it < MAX_ITER; ++it) {
+        std::vector<Row> rows;
+        for (const auto& so : epoch.satellites) {
+            if (!isEnabled(so.system)) continue;
+            Row r;
+            r.o = formIfObs(so, so.system);
+            if (!r.o.valid) continue;
+            SatState sat;
+            std::array<double, 3> rot{};
+            GpsTime tx;
+            if (!satAtTransmission(so.system, so.prn, epoch.time, r.o.ifCode,
+                                   pos, sat, rot, tx)) continue;
+            r.o.satX = rot[0]; r.o.satY = rot[1]; r.o.satZ = rot[2];
+            r.o.satClkM = sat.clkBias * SPEED_OF_LIGHT;
+            rows.push_back(std::move(r));
+        }
+        double shift = 0.0;
+        if (!step(rows, shift)) return fix;
+        if (shift < COARSE_STOP_M) { coarseOk = true; break; }
+    }
+    if (!coarseOk) return fix;
+
+    std::set<std::pair<GnssSystem, int>> excluded;
+    SessionContext local = ctx;
+    for (int it = 0; it < MAX_ITER; ++it) {
+        updateContext(local, pos);
+        std::vector<Row> rows;
+        for (auto& o : buildObservations(epoch, pos, local, nullptr)) {
+            if (excluded.count({o.system, o.prn}) > 0) continue;
+            Row r;
+            r.sigma = SIGMA_CODE_M / std::sin(o.elevation);
+            r.tropo = o.tropoZhdM + zwd * o.mfWet;
+            r.o     = std::move(o);
+            rows.push_back(std::move(r));
+        }
+        double shift = 0.0;
+        if (!step(rows, shift)) return fix;
+        if (shift > FINE_STOP_M) continue;
+
+        Eigen::Index worst = 0;
+        if (res.cwiseAbs().maxCoeff(&worst) > MAX_RES_SIGMA) {
+            const auto& o = rows[static_cast<std::size_t>(worst)].o;
+            excluded.insert({o.system, o.prn});
+            continue;
+        }
+        fix = {true, pos[0], pos[1], pos[2], clk};
+        break;
+    }
+    return fix;
+}
+
+std::vector<PppResult> PppSolver::runKinematic(const ObsFile& obs, bool backward) const
+{
+    using SatKey = std::pair<GnssSystem, int>;
+    constexpr double CLOCK_JUMP_M = 1.0e3;  // larger offset from the code clock = jump
+    constexpr int    MIN_SATS     = 4;
+
+    const std::size_t nEp = obs.epochs.size();
+    std::vector<PppResult> results(nEp);
+
+    // Nominal interval: header value or the median epoch difference.
+    double nominalDt = obs.interval;
+    if (nominalDt <= 0.0 && nEp > 1) {
+        std::vector<double> d;
+        d.reserve(nEp - 1);
+        for (std::size_t i = 1; i < nEp; ++i)
+            d.push_back(obs.epochs[i].time.totalSeconds()
+                        - obs.epochs[i - 1].time.totalSeconds());
+        std::nth_element(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(d.size() / 2), d.end());
+        nominalDt = d[d.size() / 2];
+    }
+    const double maxGap = std::max(m_cfg.maxGapS, 1.5 * nominalDt);
+
+    SessionContext ctx;
+    ctx.doy    = dayOfYear(obs.epochs.front().time);
+    ctx.rcvAnt = findReceiverAntenna(obs.receiver.antennaType);
+
+    PppFilterConfig fcfg = m_cfg.filter;
+    fcfg.kinematic = true;
+    PppFilter   filter(fcfg);
+    PhaseWindup windup;
+
+    bool   started     = false;
+    bool   needRestart = true;
+    double prevSec = 0.0, lastValidSec = 0.0;
+    int    nRestarts = 0;
+    std::array<double, 3> pos{obs.receiver.approxX, obs.receiver.approxY,
+                              obs.receiver.approxZ};
+    std::set<SatKey> slipCarry;       // backward run: slips flagged at epoch k
+    bool             slipAll = false; // break the arc between k-1 and k
+
+    for (std::size_t n = 0; n < nEp; ++n) {
+        const std::size_t k = backward ? nEp - 1 - n : n;
+        const ObsEpoch& epoch = obs.epochs[k];
+        PppResult& result = results[k];
+        result.time = epoch.time;
+
+        const double tSec = epoch.time.totalSeconds();
+        const double dt   = (n > 0) ? tSec - prevSec : 0.0;
+        prevSec = tSec;
+        if (started) {
+            if (std::abs(dt) > maxGap) {
+                filter.resetAllAmbiguities();
+                needRestart = true;
+            }
+            if (std::abs(tSec - lastValidSec) > maxGap) needRestart = true;
+            filter.timeUpdate(dt);
+        }
+
+        // Loss-of-lock flags refer to the interval before the epoch, so the
+        // backward run applies the flags of epoch k at epoch k-1.
+        std::set<SatKey> slips;
+        bool allSlip = false;
+        if (backward) {
+            slips.swap(slipCarry);
+            std::swap(allSlip, slipAll);
+            slipAll = (epoch.epochFlag == 1);
+        } else {
+            allSlip = (epoch.epochFlag == 1);
+        }
+
+        if (needRestart) {
+            const double zwd = started ? filter.ztdWetM() : SaastamoinenModel::zwd(ctx.hM);
+            const CodeFix fix = solveCode(epoch, pos, zwd, ctx);
+            if (fix.valid) {
+                pos = {fix.x, fix.y, fix.z};
+                updateContext(ctx, pos);
+                if (!started) {
+                    filter.init(fix.x, fix.y, fix.z, SaastamoinenModel::zwd(ctx.hM));
+                    started = true;
+                }
+                filter.restartPosition(fix.x, fix.y, fix.z);
+                filter.restartClock(fix.clkM);
+                needRestart  = false;
+                lastValidSec = tSec;
+                ++nRestarts;
+            }
+        }
+        const bool usable = started && !needRestart;
+        if (usable) {
+            filter.position(pos[0], pos[1], pos[2]);
+            updateContext(ctx, pos);
+        }
+
+        std::vector<PppObservation> pppObs;
+        if (usable) pppObs = buildObservations(epoch, pos, ctx, &windup);
+        bool hasGps = false, hasGal = false;
+        for (auto& o : pppObs) {
+            if (backward) {
+                if (o.lliSlip) slipCarry.insert({o.system, o.prn});
+                o.lliSlip = false;
+            }
+            o.lliSlip = o.lliSlip || allSlip || slips.count({o.system, o.prn}) > 0;
+            (o.system == GnssSystem::GALILEO ? hasGal : hasGps) = true;
+        }
+
+        if (pppObs.empty()) {
+            if (started) filter.pruneAbsentSatellites(pppObs);
+            continue;
+        }
+
+        // Receiver clock jump (e.g. 1 ms steering): the median code clock is
+        // far from the predicted one.
+        {
+            const GnssSystem ref = hasGps ? GnssSystem::GPS : GnssSystem::GALILEO;
+            std::vector<double> c;
+            for (const auto& o : pppObs) {
+                if (o.system != ref) continue;
+                const double rho = std::hypot(o.satX - pos[0], o.satY - pos[1], o.satZ - pos[2]);
+                c.push_back(o.ifCode - rho + o.satClkM - o.tropoZhdM
+                            - filter.ztdWetM() * o.mfWet);
+            }
+            std::nth_element(c.begin(), c.begin() + static_cast<std::ptrdiff_t>(c.size() / 2), c.end());
+            const double med = c[c.size() / 2];
+            if (std::abs(med - filter.clockBiasM()) > CLOCK_JUMP_M) filter.restartClock(med);
+        }
+
+        const int rejectedBefore = filter.rejectedCount();
+        std::vector<PppSatResidual> resVec;
+        const bool converged = filter.measurementUpdate(pppObs, &resVec);
+        const int nSats    = static_cast<int>(pppObs.size());
+        const int rejected = filter.rejectedCount() - rejectedBefore;
+
+        if (nSats < MIN_SATS + (hasGps && hasGal ? 1 : 0)) continue;
+        if (rejected > nSats) {
+            // More than half of the rows rejected: the prediction is wrong.
+            filter.resetAllAmbiguities();
+            needRestart = true;
+            continue;
+        }
+
+        Eigen::Vector3d p;
+        filter.position(p(0), p(1), p(2));
+        const Eigen::Vector3d v = filter.velocity();
+        // The state refers to the true time t_tag - clk / c; move it to the tag.
+        const double clkM = filter.clockBiasM();
+        p += v * (clkM / SPEED_OF_LIGHT);
+
+        const auto g = loki::geodesy::ecef2geod(
+            {p(0), p(1), p(2)},
+            loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84));
+        const Eigen::Matrix3d R = loki::geodesy::ecefEnuRotMat(g.lat, g.lon);
+        p -= R.transpose() * Eigen::Vector3d{obs.receiver.antDeltaE,
+                                             obs.receiver.antDeltaN,
+                                             obs.receiver.antDeltaH};
+        const Eigen::Vector3d vEnu = R * v;
+
+        result.x = p(0); result.y = p(1); result.z = p(2);
+        result.posCov = filter.positionCovariance();
+        filter.positionSigma(result.sigmaXm, result.sigmaYm, result.sigmaZm);
+        result.hasVelocity = true;
+        result.velE = vEnu(0); result.velN = vEnu(1); result.velU = vEnu(2);
+        result.sigmaVelMs = std::sqrt(filter.velocityCovariance().trace());
+        result.clkBiasM   = clkM;
+        result.sigmaClkM  = filter.clkSigmaM();
+        result.ztdWetM    = filter.ztdWetM();
+        result.sigmaZtdM  = filter.ztdSigmaM();
+        result.ztdTotalM  = ctx.zhdZen + result.ztdWetM;
+        result.isbGalM    = filter.isbGalM();
+        result.nSats      = nSats;
+        result.valid      = true;
+        result.converged  = converged;
+        result.satResiduals = std::move(resVec);
+        lastValidSec = tSec;
+    }
+
+    LOKI_INFO(std::string("PppSolver: kinematic ") + (backward ? "backward" : "forward")
+              + " run: " + std::to_string(nRestarts) + " position starts, "
+              + std::to_string(filter.rejectedCount()) + " observation rows rejected");
+    return results;
+}
+
+std::vector<PppResult> PppSolver::combineRuns(const std::vector<PppResult>& fwd,
+                                              const std::vector<PppResult>& bwd)
+{
+    std::vector<PppResult> out = fwd;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const PppResult& f = fwd[i];
+        const PppResult& b = bwd[i];
+        if (!b.valid) continue;
+        if (!f.valid) { out[i] = b; continue; }
+
+        PppResult& r = out[i];
+        const Eigen::Matrix3d wf = f.posCov.inverse();
+        const Eigen::Matrix3d wb = b.posCov.inverse();
+        r.posCov = (wf + wb).inverse();
+        const Eigen::Vector3d p = r.posCov * (wf * Eigen::Vector3d{f.x, f.y, f.z}
+                                              + wb * Eigen::Vector3d{b.x, b.y, b.z});
+        r.x = p(0); r.y = p(1); r.z = p(2);
+        r.sigmaXm = std::sqrt(r.posCov(0, 0));
+        r.sigmaYm = std::sqrt(r.posCov(1, 1));
+        r.sigmaZm = std::sqrt(r.posCov(2, 2));
+
+        const auto merge = [](double a, double sa, double c, double sc, double& s) {
+            const double wa = 1.0 / (sa * sa), wc = 1.0 / (sc * sc);
+            s = std::sqrt(1.0 / (wa + wc));
+            return (a * wa + c * wc) / (wa + wc);
+        };
+        double sv = 0.0;
+        r.velE = merge(f.velE, f.sigmaVelMs, b.velE, b.sigmaVelMs, sv);
+        r.velN = merge(f.velN, f.sigmaVelMs, b.velN, b.sigmaVelMs, sv);
+        r.velU = merge(f.velU, f.sigmaVelMs, b.velU, b.sigmaVelMs, sv);
+        r.sigmaVelMs = sv;
+        const double zhd = f.ztdTotalM - f.ztdWetM;
+        r.clkBiasM  = merge(f.clkBiasM, f.sigmaClkM, b.clkBiasM, b.sigmaClkM, r.sigmaClkM);
+        r.ztdWetM   = merge(f.ztdWetM, f.sigmaZtdM, b.ztdWetM, b.sigmaZtdM, r.sigmaZtdM);
+        r.ztdTotalM = zhd + r.ztdWetM;
+        r.converged = f.converged || b.converged;
+        if (b.posCov.trace() < f.posCov.trace()) r.satResiduals = b.satResiduals;
+        r.fwdBwdDiffM = (Eigen::Vector3d{f.x, f.y, f.z}
+                         - Eigen::Vector3d{b.x, b.y, b.z}).norm();
+        r.bothConverged = f.converged && b.converged;
+    }
+    return out;
+}
+
+std::vector<PppResult> PppSolver::solveKinematic(const ObsFile& obs) const
+{
+    LOKI_INFO("PppSolver: kinematic mode, "
+              + std::string(m_cfg.combined ? "forward + backward" : "forward only")
+              + ", OSB_records=" + std::to_string(m_osb.records.size()));
+    if (m_cfg.pcoPcv && !findReceiverAntenna(obs.receiver.antennaType))
+        LOKI_WARNING("PppSolver: receiver antenna '" + obs.receiver.antennaType
+                     + "' is not in ANTEX -- the solution refers to its phase centre.");
+
+    std::vector<PppResult> fwd = runKinematic(obs, false);
+    if (!m_cfg.combined) return fwd;
+    return combineRuns(fwd, runKinematic(obs, true));
 }
