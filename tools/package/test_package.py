@@ -1,0 +1,129 @@
+"""
+Test of the finished package as on a colleague's PC.
+
+    python tools/package/test_package.py build/package/LOKI_Studio_0.6.0_win64.zip [--gnss]
+
+Extracts the zip into a folder with a space in its name, starts LOKI Studio.exe
+with a new user profile and only the Windows folders in PATH (no Python, MSYS2,
+Git or gnuplot), runs every program on the samples through the HTTP interface
+and checks that it ends well and draws plots. --gnss also downloads one day of
+the station GOPE and computes PPP.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+START_TIMEOUT_S = 60
+RUN_TIMEOUT_S = 600
+PORT = 8791
+
+
+class Studio:
+    def __init__(self, base: str):
+        self.base = base
+
+    def call(self, path: str, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+
+    def wait_start(self) -> dict:
+        end = time.time() + START_TIMEOUT_S
+        while True:
+            try:
+                return self.call("/api/state")
+            except OSError:
+                if time.time() > end:
+                    raise
+                time.sleep(0.5)
+
+    def run(self, module: str, config: dict, download: bool = False) -> dict:
+        snap = self.call("/api/run", {"module": module, "config": config, "download": download})
+        end = time.time() + RUN_TIMEOUT_S
+        while snap["status"] in ("starting", "running") and time.time() < end:
+            time.sleep(0.3)
+            snap = self.call(f"/api/run?id={snap['id']}&from=0")
+        return snap
+
+
+def check(name: str, snap: dict, plots: bool = True) -> bool:
+    images = snap.get("outputs", {}).get("images", [])
+    empty = [i["name"] for i in images if i["size"] == 0]
+    ok = snap["status"] == "done" and not empty and (bool(images) or not plots)
+    print(f"{'ok    ' if ok else 'FAILED'} {name:14s} {snap['status']:8s} {snap['elapsed']:6.1f} s "
+          f"{len(images):3d} plots", flush=True)
+    if not ok:
+        print(f"  error: {snap['error']}  empty plots: {empty}")
+        print("\n".join("  | " + line for line in snap["lines"][-40:]), flush=True)
+    return ok
+
+
+def run_all(studio: Studio, gnss: bool) -> bool:
+    state = studio.wait_start()
+    print("settings:", json.dumps(state["settings"], indent=2))
+    ok = not state["settings"]["problems"]
+    for group in state["groups"]:
+        for m in group["modules"]:
+            if not m["binary_found"]:
+                print("FAILED: missing program", m["binary"])
+                ok = False
+            elif m["id"] != "gnss":
+                config = studio.call(f"/api/module?id={m['id']}")["config"]
+                ok = check(m["id"], studio.run(m["id"], config)) and ok
+    if gnss:
+        config = studio.call("/api/module?id=gnss")["config"]
+        # These products are on a server without a login.
+        config["gnss"]["constellations"] = ["GPS"]
+        config["gnss"]["download"]["orbit_products"] = ["IGS0OPSFIN"]
+        ok = check("gnss download", studio.run("gnss", config, True), plots=False) and ok
+        ok = check("gnss PPP", studio.run("gnss", config)) and ok
+    return ok
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("zip", type=Path)
+    ap.add_argument("--gnss", action="store_true")
+    args = ap.parse_args()
+
+    with tempfile.TemporaryDirectory(prefix="loki package ", ignore_cleanup_errors=True) as tmp:
+        with zipfile.ZipFile(args.zip) as z:
+            z.extractall(tmp)
+        app = Path(tmp) / "LOKI_Studio"
+        profile = Path(tmp) / "Test User"
+        temp = profile / "Temp"
+        temp.mkdir(parents=True)
+        (app / "loki_studio.local.json").write_text(
+            json.dumps({"server": {"port": PORT, "open_browser": False}}), encoding="utf-8")
+        windows = os.environ["SystemRoot"]
+        env = {"SystemRoot": windows, "SystemDrive": os.environ["SystemDrive"],
+               "ComSpec": rf"{windows}\System32\cmd.exe", "PATH": rf"{windows}\System32;{windows}",
+               "PATHEXT": ".COM;.EXE;.BAT;.CMD", "USERPROFILE": str(profile),
+               "LOCALAPPDATA": str(profile), "APPDATA": str(profile),
+               "TEMP": str(temp), "TMP": str(temp)}
+        proc = subprocess.Popen([str(app / "LOKI Studio.exe")], cwd=tmp, env=env)
+        studio = Studio(f"http://127.0.0.1:{PORT}")
+        try:
+            ok = run_all(studio, args.gnss)
+            studio.call("/api/quit", {})
+            proc.wait(20)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    print("PACKAGE OK" if ok else "PACKAGE FAILED")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

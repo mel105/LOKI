@@ -112,12 +112,6 @@ private:
 
     // -- Decompression --------------------------------------------------------
 
-    /// @brief Runs gzip -d -c and writes output to a temp file.
-    std::string decompressGzip(const std::string& gzPath) const;
-
-    /// @brief Runs CRX2RNX on a .crx file and writes output to a temp .rnx file.
-    std::string convertHatanaka(const std::string& crxPath) const;
-
     /// @brief Resolves the CRX2RNX binary path; appends .exe on Windows.
     [[nodiscard]] std::string resolveCrx2rnx() const;
 

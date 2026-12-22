@@ -1,7 +1,7 @@
 #include <loki/gnss/obsBiasParser.hpp>
+#include <loki/gnss/gzipReader.hpp>
 #include <loki/core/exceptions.hpp>
 
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 
@@ -39,29 +39,7 @@ OsbFile ObsBiasParser::parse(const std::string& filePath) const
 
 OsbFile ObsBiasParser::parseGz(const std::string& filePath) const
 {
-    const std::string cmd = "gzip -d -c \"" + filePath + "\"";
-#if defined(_WIN32)
-    FILE* pipe = _popen(cmd.c_str(), "r");
-#else
-    FILE* pipe = popen(cmd.c_str(), "r");
-#endif
-    if (!pipe)
-        throw FileNotFoundException(
-            "ObsBiasParser: cannot open gzip pipe for '" + filePath + "'.");
-
-    std::string content;
-    content.reserve(1 << 21);
-    char buf[4096];
-    while (fgets(buf, sizeof(buf), pipe))
-        content += buf;
-
-#if defined(_WIN32)
-    _pclose(pipe);
-#else
-    pclose(pipe);
-#endif
-
-    std::istringstream ss(content);
+    std::istringstream ss(readGzipText(filePath));
     return parseStream(ss);
 }
 

@@ -511,6 +511,13 @@ conversion errors.
   COD0MGXFIN for 2024 is NOT on BKG -- only CODE FTP or CDDIS. GOPE is in BKG IGS/obs.
 - CRX2RNX is not downloaded; main.cpp checks it before parsing and prints where to put it.
 
+### LOKI Studio package (`tools/package/`)
+- `make_package.py` builds the Windows zip for colleagues, `test_package.py` tests it
+  with only the Windows folders in PATH. Programs must not need gzip, sh or other
+  tools from Git/MSYS2: read .gz files with `readGzipText()` (gzipReader.hpp).
+- In the package `sys.executable` is `LOKI Studio.exe`, not Python.
+- `LOKI_ROOT` (set by Studio) tells loki_gnss where `tools/hatanaka/CRX2RNX` is.
+
 ### loki_gnss -- CorrectionModel architecture
 All signal corrections implement `CorrectionModel` interface (correctionModel.hpp).
 `CorrectionInput` contains: lat/lon/h [rad/m], elevation/azimuth [rad], gpsSow,

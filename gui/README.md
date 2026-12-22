@@ -120,7 +120,8 @@ Create `gui/loki_studio.local.json` with the keys you need:
 | `build_dir` | first of `build/release`, `build/debug`, ... with `apps/` | Where the compiled programs are. Relative to `loki_root`. |
 | `workspace` | `LOKI_WORKSPACE`, else `workspace` of `config/outlier.json` resolved against `loki_root` | Data root with `INPUT/` and `OUTPUT/`. |
 | `projects_dir` | `PROJECTS` | Directory with the projects. Relative to `workspace`. |
-| `extra_path` | `[]` | Directories put in front of `PATH` for the programs (MinGW runtime DLLs, gnuplot). |
+| `extra_path` | `[]` | Directories put in front of `PATH` for the programs (MinGW runtime DLLs, gnuplot). Relative to `loki_root`. |
+| `samples_dir` | `""` | Package only: its `INPUT/` is copied into the workspace when the workspace is first created. |
 | `server.port` | `8780` | First port tried; the next free one is used if it is taken. |
 
 The *Paths* button on the home screen shows the values in use.
@@ -138,3 +139,31 @@ Requires Python 3.8+. No extra packages.
   older instance still running on the same port, so the browser never shows a stale one.
 - Settings and binaries are re-checked each time the home screen loads: after a
   new build press F5, no restart needed.
+
+## Package for colleagues (Windows)
+
+One zip that runs on a PC without Python, MSYS2 and gnuplot:
+
+```
+python tools/package/make_package.py       # Python from python.org, not the MSYS2 one
+python tools/package/test_package.py build/package/LOKI_Studio_<version>_win64.zip --gnss
+```
+
+The first command builds the programs, compiles CRX2RNX, downloads gnuplot, packs
+Studio with PyInstaller and writes `build/package/LOKI_Studio_<version>_win64.zip`.
+The second one runs every program from the zip with only the Windows folders in
+`PATH`. `--mingw-bin` sets another MSYS2 folder, `--no-gnuplot` leaves gnuplot out.
+
+```
+LOKI_Studio/
++-- LOKI Studio.exe, _internal/   Studio with Python inside
++-- loki_studio.json              settings (workspace = ~/LOKI_WS)
++-- programs/                     the LOKI programs, programs/dll = their libraries
++-- gnuplot/, tools/hatanaka/     third-party programs
++-- config/, samples/             configs that work on the sample data
++-- licenses/THIRD_PARTY.txt      what is inside and under which licence
++-- README.txt                    instructions for the colleague
+```
+
+The GitHub workflow *Package* does the same. It keeps the zip only when it is
+started by hand with *upload* ticked.
