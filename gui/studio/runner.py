@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import threading
 import time
@@ -21,6 +22,9 @@ from . import results
 from .settings import Settings, is_windows
 
 MAX_LINES = 20000
+# After the program exits, wait at most this long for the rest of its output.
+# A child it left behind (e.g. gnuplot) can keep the pipe open indefinitely.
+READER_GRACE_S = 3.0
 
 
 class Run:
@@ -31,6 +35,7 @@ class Run:
         self.module = module
         self.settings = settings
         self.lines: List[str] = []
+        self.dropped = 0              # lines removed from the front (MAX_LINES)
         self.status = "starting"      # starting | running | done | failed | stopped
         self.returncode: Optional[int] = None
         self.error = ""
@@ -54,7 +59,9 @@ class Run:
         with self.lock:
             self.lines.append(line.rstrip("\r\n"))
             if len(self.lines) > MAX_LINES:
-                del self.lines[: len(self.lines) - MAX_LINES]
+                n = len(self.lines) - MAX_LINES
+                del self.lines[:n]
+                self.dropped += n
 
     def start(self) -> None:
         exe = mods.binary_path(self.module, self.settings)
@@ -75,20 +82,29 @@ class Run:
                 cmd, cwd=self.settings.workspace, env=self.settings.env(),
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
-                creationflags=flags)
+                creationflags=flags, start_new_session=not is_windows())
         except OSError as exc:
             self.status = "failed"
             self.error = f"Cannot start {exe}: {exc}"
             self.finished = time.time()
             return
         self.status = "running"
-        threading.Thread(target=self._pump, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        threading.Thread(target=self._finish, daemon=True).start()
 
-    def _pump(self) -> None:
+    def _read(self) -> None:
         assert self.proc is not None and self.proc.stdout is not None
-        for line in self.proc.stdout:
-            self._add(line)
+        try:
+            for line in self.proc.stdout:
+                self._add(line)
+        except (OSError, ValueError):
+            pass                      # pipe closed
+
+    def _finish(self) -> None:
+        assert self.proc is not None
         self.returncode = self.proc.wait()
+        self.reader.join(READER_GRACE_S)
         status = "stopped" if self.stopping else self.status
         if status != "stopped":
             status = "done" if self.returncode == 0 else "failed"
@@ -108,12 +124,28 @@ class Run:
         if self.proc is not None and self.proc.poll() is None:
             self.stopping = True
             self.error = "Stopped by user."
-            self.proc.terminate()
+            self._kill_tree()
+
+    def _kill_tree(self) -> None:
+        """Stop the program together with any child it started (gnuplot)."""
+        assert self.proc is not None
+        try:
+            if is_windows():
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               creationflags=subprocess.CREATE_NO_WINDOW, check=False)
+            else:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        if self.proc.poll() is None:
+            self.proc.kill()
 
     def snapshot(self, start: int = 0) -> dict:
+        # start/next count all lines ever written, so trimming keeps the page in step.
         with self.lock:
-            lines = self.lines[start:]
-            nxt = len(self.lines)
+            lines = self.lines[max(0, start - self.dropped):]
+            nxt = self.dropped + len(self.lines)
         out = {
             "id": self.id,
             "module": self.module.id,
