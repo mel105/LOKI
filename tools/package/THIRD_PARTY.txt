@@ -7,6 +7,9 @@ Python 3 (inside "LOKI Studio.exe" and _internal/)
   Licence: PSF, see Python/. Packed with PyInstaller, whose licence allows
   passing on the packed program under any terms.
 
+Python packages (inside _internal/, licences in "Python packages/")
+@PYTHON@
+
 Eigen (compiled into the programs)
   Licence: MPL 2.0 and others, see Eigen/. Source: https://gitlab.com/libeigen/eigen
 

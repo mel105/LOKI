@@ -26,6 +26,7 @@ import sysconfig
 import tarfile
 import urllib.request
 import zipfile
+from importlib import metadata
 from pathlib import Path
 from typing import Dict, Iterable, List
 
@@ -37,6 +38,9 @@ VENV = OUT / "venv"
 APP_NAME = "LOKI Studio"
 
 PYINSTALLER = "pyinstaller==6.22.3"
+
+# matplotlib loads the writer of a file format by name, so PyInstaller cannot see it.
+PLOT_BACKENDS = ("agg", "pdf", "ps", "svg")
 
 # Official gnuplot build. The MSYS2 one is linked with GNU readline (GPL), which
 # the gnuplot licence does not allow to pass on; this one is not.
@@ -190,11 +194,8 @@ def make_venv() -> Path:
     python = VENV / "Scripts" / "python.exe"
     if not python.is_file():
         run([sys.executable, "-m", "venv", VENV])
-    packages = [PYINSTALLER]
-    requirements = ROOT / "gui" / "requirements.txt"
-    if requirements.is_file():
-        packages += ["-r", str(requirements)]
-    run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *packages])
+    run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+         PYINSTALLER, "-r", ROOT / "gui" / "requirements-plots.txt"])
     return python
 
 
@@ -208,6 +209,8 @@ def pack_studio(python: Path) -> Path:
            "--name", APP_NAME, "--icon", gui / "loki_studio.ico", "--paths", gui,
            "--exclude-module", "tkinter",
            "--distpath", work / "dist", "--workpath", work / "build", "--specpath", work]
+    for backend in PLOT_BACKENDS:
+        cmd += ["--hidden-import", f"matplotlib.backends.backend_{backend}"]
     for src, dst in data:
         cmd += ["--add-data", f"{src}{os.pathsep}{dst}"]
     run([*cmd, gui / "loki_studio.pyw"])
@@ -249,6 +252,29 @@ def dll_packages(dlls: List[Path], mingw: Path) -> Dict[str, List[str]]:
     return owners
 
 
+def add_python_licenses(folder: Path) -> List[str]:
+    """Licence files of the Python packages packed into Studio; returns name and version."""
+    # Needed only to build the package, not packed.
+    build_only = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib",
+                  "altgraph", "pefile", "pywin32-ctypes"}
+    lines = []
+    for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
+        name = dist.metadata["Name"]
+        if name.lower() in build_only:
+            continue
+        files = [f for f in dist.files or [] if ".dist-info" in str(f)
+                 and re.search(r"licen[cs]e|copying|notice", str(f), re.IGNORECASE)
+                 and Path(str(dist.locate_file(f))).is_file()]
+        if not files:
+            log(f"WARNING: Python package {name} has no licence file")
+        for f in files:
+            dest = folder / name / "_".join(f.parts[1:])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(dist.locate_file(f)), dest)
+        lines.append(f"  {name} {dist.version}   https://pypi.org/project/{name}/")
+    return lines
+
+
 def add_licenses(package: Path, build: Path, dlls: List[Path], mingw: Path) -> None:
     folder = package / "licenses"
     deps = build / "_deps"
@@ -271,8 +297,9 @@ def add_licenses(package: Path, build: Path, dlls: List[Path], mingw: Path) -> N
         lines.append(f"  {owner}\n    {', '.join(names)}\n"
                      f"    source: https://packages.msys2.org/package/{pkg}")
     template = (HERE / "THIRD_PARTY.txt").read_text(encoding="utf-8")
-    (folder / "THIRD_PARTY.txt").write_text(template.replace("@DLLS@", "\n".join(lines)),
-                                            encoding="utf-8")
+    text = template.replace("@DLLS@", "\n".join(lines))
+    text = text.replace("@PYTHON@", "\n".join(add_python_licenses(folder / "Python packages")))
+    (folder / "THIRD_PARTY.txt").write_text(text, encoding="utf-8")
 
 
 # ---- main -----------------------------------------------------------------------

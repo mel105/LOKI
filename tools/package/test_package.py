@@ -1,7 +1,7 @@
 """
 Test of the finished package as on a colleague's PC.
 
-    python tools/package/test_package.py build/package/LOKI_Studio_0.6.0_win64.zip [--gnss]
+    python tools/package/test_package.py build/package/LOKI_Studio_0.7.0_win64.zip [--gnss]
 
 Extracts the zip into a folder with a space in its name, starts LOKI Studio.exe
 with a new user profile and only the Windows folders in PATH (no Python, MSYS2,
@@ -70,9 +70,11 @@ class Studio:
 def check(name: str, snap: dict, plots: bool = True) -> bool:
     images = snap.get("outputs", {}).get("images", [])
     empty = [i["name"] for i in images if i["size"] < MIN_PLOT_BYTES]
-    ok = snap["status"] == "done" and not empty and (bool(images) or not plots)
+    python = [line for line in snap["lines"] if "[LOKI Studio] Python plots" in line]
+    python_ok = all("drawn:" in line for line in python) and (bool(python) or name != "homogeneity")
+    ok = snap["status"] == "done" and not empty and (bool(images) or not plots) and python_ok
     print(f"{'ok    ' if ok else 'FAILED'} {name:14s} {snap['status']:8s} {snap['elapsed']:6.1f} s "
-          f"{len(images):3d} plots", flush=True)
+          f"{len(images):3d} plots  {' '.join(python)}", flush=True)
     if not ok:
         print(f"  error: {snap['error']}  empty plots: {empty}")
         print("\n".join("  | " + line for line in snap["lines"][-40:]), flush=True)
