@@ -24,7 +24,8 @@ async function api(path, body) {
   };
   const r = await fetch(path, opt);
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-  if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+  // Errors always come with a non-2xx status; a run snapshot may carry an "error" text.
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
 }
 
@@ -56,6 +57,7 @@ function fmtSize(n) {
 }
 
 const q = encodeURIComponent;
+const MAX_LOG_CHUNKS = 400;   // poll chunks kept in the Log tab (older ones are dropped)
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -342,21 +344,23 @@ function handleSnapshot(snap) {
   if (snap.lines.length) {
     const log = $("log");
     const atBottom = log.parentElement.scrollTop + log.parentElement.clientHeight >= log.parentElement.scrollHeight - 20;
-    log.textContent += snap.lines.join("\n") + "\n";
+    log.append(snap.lines.join("\n") + "\n");   // text node: no re-render of the whole log
+    while (log.childNodes.length > MAX_LOG_CHUNKS) log.firstChild.remove();
     if (atBottom) log.parentElement.scrollTop = log.parentElement.scrollHeight;
   }
   const running = snap.status === "running" || snap.status === "starting";
   $("btnRun").hidden = running;
   $("btnStop").hidden = !running;
+  if (!running) $("btnStop").disabled = false;
   if (running) {
-    setStatus("running", `running ${snap.elapsed.toFixed(0)} s`);
+    if (!$("btnStop").disabled) setStatus("running", `running ${snap.elapsed.toFixed(0)} s`);
     S.pollTimer = setTimeout(poll, 500);
     return;
   }
   const label = { done: "finished", failed: "failed", stopped: "stopped" }[snap.status] || snap.status;
   setStatus(snap.status, `${label} in ${snap.elapsed} s`);
   if (snap.error) {
-    $("log").textContent += "\n[LOKI Studio] " + snap.error + "\n";
+    $("log").append("\n[LOKI Studio] " + snap.error + "\n");
     if (snap.status !== "done") toast(snap.error, true);
   }
   S.outputs = snap.outputs || null;
@@ -379,7 +383,10 @@ async function poll() {
 function stopPolling() { clearTimeout(S.pollTimer); S.pollTimer = 0; }
 
 async function stopRun() {
-  if (S.run) await api("/api/stop", { id: S.run.id }).catch((e) => toast(e.message, true));
+  if (!S.run) return;
+  $("btnStop").disabled = true;
+  setStatus("running", "stopping...");
+  try { await api("/api/stop", { id: S.run.id }); } catch (e) { toast(e.message, true); }
 }
 
 // ------------------------------------------------------------------ results

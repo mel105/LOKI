@@ -182,6 +182,34 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual([c["name"] for c in runs[0]["csv"]], ["outlier_x.csv"])
 
 
+    def test_stop_kills_child_holding_the_pipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe_dir = os.path.join(tmp, "build", "apps", "loki_outlier")
+            os.makedirs(exe_dir)
+            exe = os.path.join(exe_dir, "loki_outlier")
+            with open(exe, "w") as f:
+                f.write("#!/bin/sh\necho start\nsleep 30\n")
+            os.chmod(exe, os.stat(exe).st_mode | stat.S_IEXEC)
+            run = Runner(make_settings(tmp)).start("outlier", {})
+            time.sleep(0.3)
+            t0 = time.time()
+            run.stop()
+            while run.status in ("starting", "running") and time.time() - t0 < 10:
+                time.sleep(0.05)
+            self.assertEqual(run.status, "stopped")
+            self.assertLess(time.time() - t0, 5)
+
+    def test_snapshot_offsets_survive_trimming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from studio import runner as rn
+            run = rn.Run(mods.get("outlier"), make_settings(tmp), {})
+            for i in range(rn.MAX_LINES + 10):
+                run._add(str(i))
+            snap = run.snapshot(rn.MAX_LINES + 5)
+            self.assertEqual(snap["lines"], [str(i) for i in range(rn.MAX_LINES + 5, rn.MAX_LINES + 10)])
+            self.assertEqual(snap["next"], rn.MAX_LINES + 10)
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
