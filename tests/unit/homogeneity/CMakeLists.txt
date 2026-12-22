@@ -36,3 +36,9 @@ loki_add_test_exe(
     SOURCES test_seriesAdjuster.cpp
     LIBS    loki_core loki_homogeneity
 )
+
+loki_add_test_exe(
+    NAME    test_homogeneityCsv
+    SOURCES test_homogeneityCsv.cpp
+    LIBS    loki_homogeneity loki_core
+)
