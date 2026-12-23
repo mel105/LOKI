@@ -9,6 +9,7 @@ target_sources(loki_stationarity
         src/kpssTest.cpp
         src/ppTest.cpp
         src/stationarityAnalyzer.cpp
+        src/stationarityPipeline.cpp
 )
 
 target_include_directories(loki_stationarity

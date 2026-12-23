@@ -14,6 +14,7 @@ target_link_libraries(loki_stationarity_app
     PRIVATE
         loki_core
         loki_stationarity
+        loki::app
 )
 
 set_target_properties(loki_stationarity_app PROPERTIES
