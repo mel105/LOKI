@@ -2162,12 +2162,12 @@ Controls the randomized SVD algorithm (Halko et al. 2011).
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `compute_wcorr` | bool | `true` | Compute the w-correlation matrix. Required for `grouping.method=wcorr`. |
+| `compute_wcorr` | bool | `true` | Compute the w-correlation matrix. Always on for `grouping.method=wcorr`. |
 | `wcorr_max_components` | int | `30` | Maximum number of components used in the w-correlation matrix. `0` = all `svd_rank` components. |
 
 > **W-correlation matrix**: an r x r matrix W where W[i][j] in [0,1] measures
-> how separable components i and j are. Values close to 1 mean the components
-> are well-separated (should be in different groups). Values close to 0 mean
+> how similar components i and j are. Values close to 0 mean the components
+> are well-separated (should be in different groups). Values close to 1 mean
 > strong mixing (should be grouped together). The heatmap plot visualises this.
 
 > **Performance**: w-correlation is O(r^2 * n). For r=30, n=36524: ~33M
@@ -2179,8 +2179,9 @@ Controls the randomized SVD algorithm (Halko et al. 2011).
 > `noise` group.
 
 > **Disable for speed**: set `compute_wcorr: false` to skip this step
-> entirely. In that case `grouping.method=wcorr` will fail -- use `variance`
-> or `manual` instead.
+> entirely; the `ssa_wcorr` heatmap is then not drawn. With
+> `grouping.method=wcorr` the matrix is always computed and `false` is ignored
+> with a warning.
 
 ---
 

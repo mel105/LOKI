@@ -10,31 +10,26 @@ namespace loki::stats {
 
 Eigen::MatrixXd computeWCorrelation(
     const std::vector<std::vector<double>>& components,
-    int L)
+    int windowLength)
 {
     if (components.empty()) {
         throw AlgorithmException(
             "computeWCorrelation: components vector is empty.");
     }
-    if (L < 2) {
-        throw AlgorithmException(
-            "computeWCorrelation: window length L=" + std::to_string(L)
-            + " must be >= 2.");
-    }
-    if (static_cast<int>(components.size()) != L) {
-        throw AlgorithmException(
-            "computeWCorrelation: components.size()="
-            + std::to_string(components.size())
-            + " must equal L=" + std::to_string(L) + ".");
-    }
-
     const std::size_t n = components[0].size();
     if (n == 0) {
         throw AlgorithmException(
             "computeWCorrelation: component series are empty.");
     }
+    if (windowLength < 2 || static_cast<std::size_t>(windowLength) > n) {
+        throw AlgorithmException(
+            "computeWCorrelation: window length " + std::to_string(windowLength)
+            + " must be in [2, " + std::to_string(n) + "].");
+    }
 
-    for (int i = 1; i < L; ++i) {
+    const int m = static_cast<int>(components.size());
+
+    for (int i = 1; i < m; ++i) {
         if (components[static_cast<std::size_t>(i)].size() != n) {
             throw AlgorithmException(
                 "computeWCorrelation: component " + std::to_string(i)
@@ -48,6 +43,7 @@ Eigen::MatrixXd computeWCorrelation(
     // For k in [L-1, K-1]: w_k = L          (plateau, only if K > L)
     // For k in [K, n-1]:   w_k = n-k        (ramp down)
     // This is correct for both cases L <= K and L > K (i.e., L > n/2).
+    const int L = windowLength;
     const int K = static_cast<int>(n) - L + 1;
 
     std::vector<double> w(n);
@@ -66,8 +62,8 @@ Eigen::MatrixXd computeWCorrelation(
 
     // Pre-compute weighted norms for each component.
     // ||F_i||_w^2 = <F_i, F_i>_w
-    std::vector<double> norm2(static_cast<std::size_t>(L), 0.0);
-    for (int i = 0; i < L; ++i) {
+    std::vector<double> norm2(static_cast<std::size_t>(m), 0.0);
+    for (int i = 0; i < m; ++i) {
         const auto& fi = components[static_cast<std::size_t>(i)];
         double s = 0.0;
         for (std::size_t k = 0; k < n; ++k) {
@@ -76,16 +72,16 @@ Eigen::MatrixXd computeWCorrelation(
         norm2[static_cast<std::size_t>(i)] = s;
     }
 
-    // Build symmetric L x L w-correlation matrix.
-    Eigen::MatrixXd W(L, L);
+    // Build symmetric m x m w-correlation matrix.
+    Eigen::MatrixXd W(m, m);
 
-    for (int i = 0; i < L; ++i) {
+    for (int i = 0; i < m; ++i) {
         W(i, i) = 1.0;   // diagonal is always 1
 
         const double ni2 = norm2[static_cast<std::size_t>(i)];
         const auto&  fi  = components[static_cast<std::size_t>(i)];
 
-        for (int j = i + 1; j < L; ++j) {
+        for (int j = i + 1; j < m; ++j) {
             const double nj2 = norm2[static_cast<std::size_t>(j)];
             const auto&  fj  = components[static_cast<std::size_t>(j)];
 
