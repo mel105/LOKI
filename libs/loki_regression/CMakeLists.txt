@@ -15,6 +15,7 @@ target_sources(loki_regression
         src/trendEstimator.cpp
         src/plotRegression.cpp
         src/nonlinearRegressor.cpp
+        src/regressionAnalyzer.cpp
 )
 
 target_include_directories(loki_regression

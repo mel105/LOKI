@@ -15,6 +15,7 @@ set_target_properties(loki_regression_app PROPERTIES
 target_link_libraries(loki_regression_app
     PRIVATE loki::core
     PRIVATE loki::regression
+    PRIVATE loki::app
     PRIVATE loki_compiler_options
 )
 
