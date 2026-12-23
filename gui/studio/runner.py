@@ -53,7 +53,9 @@ class Run:
         self.lock = threading.Lock()
         self.python_plots: List[str] = []      # images drawn by studio.plots
         self.config = config
-        self.config_path = self._write_config(config)
+        run_config = plots.without_gnuplot(module.id, config)
+        self.gnuplot_off = run_config is not config
+        self.config_path = self._write_config(run_config)
 
     def _write_config(self, config: dict) -> str:
         d = history.runs_dir(self.settings.workspace)
@@ -87,6 +89,8 @@ class Run:
         cmd = [exe, self.config_path, *(DOWNLOAD_ARGS if self.download else ())]
         self._add("$ " + " ".join(cmd))
         self._add(f"  LOKI_WORKSPACE={self.settings.workspace}")
+        if self.gnuplot_off:
+            self._add("[LOKI Studio] Plots are drawn in Python, gnuplot is off for this program")
         if self.module.id == DOWNLOAD_MODULE:
             try:
                 note = projects.share_antex(self.settings, self.config)
@@ -143,8 +147,8 @@ class Run:
     def _draw_plots(self, csv_files: List[dict]) -> None:
         """Python plots of the CSV files; a failure never affects the run itself."""
         program = self.module.id
-        files = [f for f in csv_files if f["name"].startswith(program + "_")]
-        if not files or not plots.supported(program):
+        files = [f for f in csv_files if plots.is_input(program, f["name"])]
+        if not files:
             return
         problem = plots.missing_packages()
         if problem:

@@ -1,5 +1,6 @@
 """Tests of the Python plots (studio.plots). Skipped when matplotlib is missing."""
 
+import json
 import math
 import os
 import sys
@@ -117,6 +118,109 @@ class HomogeneityPlotsTest(unittest.TestCase):
         self.assertEqual(len(images), 6)
         self.assertEqual(images[0], "homogeneity_TEST_col_3_overview.svg")
         self.assertEqual(images[-1], "core_TEST_acf.svg")
+
+
+def write_outlier_csv(path: str, hat: bool = False, seasonal: bool = True,
+                      flagged=(OUTLIER, 900, 901)) -> None:
+    """Daily series with outliers of +9, replaced by the undisturbed value."""
+    rows = ["mjd;original;residual;cleaned;seasonal;"
+            + ("leverage;threshold;" if hat else "") + "outlier_flag"]
+    for i in range(N_DAYS):
+        s = 5 * math.sin(2 * math.pi * i / 365.25) if seasonal else 0.0
+        base = 0.3 * math.sin(i * 1.7)
+        out = i in flagged
+        resid = base + (9.0 if out else 0.0)
+        lev = f"{'nan' if i < 5 else (0.5 if out else 0.1)};0.2;" if hat else ""
+        rows.append(f"{50000 + i}.0;{s + resid:.10f};{resid:.10f};{s + base:.10f};{s:.10f};"
+                    f"{lev}{int(out)}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(rows) + "\n")
+
+
+@unittest.skipIf(plots.missing_packages(), "matplotlib is not installed")
+class OutlierPlotsTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def types(self, name, **kwargs):
+        path = os.path.join(self.dir, name)
+        write_outlier_csv(path, **kwargs)
+        prefix = "outlier_TEST_col_3_"
+        names = [os.path.basename(p) for p in plots.render("outlier", path, self.dir)]
+        self.assertTrue(all(n.startswith(prefix) for n in names), names)
+        return [n[len(prefix):-len(".png")] for n in names]
+
+    def test_standard_methods(self):
+        self.assertEqual(self.types("TEST_col_3_outlier.csv"),
+                         ["overview", "detail", "counts", "season", "diagnostics"])
+
+    def test_hat_matrix(self):
+        self.assertEqual(self.types("TEST_col_3_hat_matrix.csv", hat=True),
+                         ["overview", "detail", "counts", "hat_matrix", "season", "diagnostics"])
+
+    def test_nothing_found_and_no_seasonal_component(self):
+        self.assertEqual(self.types("TEST_col_3_outlier.csv", seasonal=False, flagged=()),
+                         ["overview", "diagnostics"])
+
+    def test_detail_windows_do_not_overlap(self):
+        from studio.plots import outlier
+        path = os.path.join(self.dir, "TEST_col_3_outlier.csv")
+        write_outlier_csv(path)
+        picked = outlier._largest(outlier.load(path))
+        self.assertEqual(len(picked), 2)
+        self.assertEqual(picked[0], OUTLIER)
+        self.assertIn(picked[1], (900, 901))
+
+
+class CsvNamesTest(unittest.TestCase):
+    def test_which_files_belong_to_a_program(self):
+        for program, name, expected in (
+                ("homogeneity", NAME, True),
+                ("homogeneity", "TEST_col_3_outlier.csv", False),
+                ("outlier", "TEST_col_3_outlier.csv", True),
+                ("outlier", "TEST_col_3_hat_matrix.csv", True),
+                ("outlier", NAME, False),
+                ("filter", "filter_TEST_col_3.csv", False)):
+            self.assertEqual(plots.is_input(program, name), expected, (program, name))
+
+    def test_series_name(self):
+        self.assertEqual(plots.PLOTTERS["outlier"].series_name("A_b_hat_matrix"), "A_b")
+        self.assertEqual(plots.PLOTTERS["homogeneity"].series_name("homogeneity_A_b"), "A_b")
+
+
+class GnuplotOffTest(unittest.TestCase):
+    CONFIG = {"input": {"file": "x"},
+              "plots": {"output_format": "pdf", "enabled": {"acf": True, "my_flag": True}}}
+
+    def test_all_flags_off_and_the_rest_kept(self):
+        out = plots.without_gnuplot("homogeneity", self.CONFIG)
+        self.assertEqual(out["input"], {"file": "x"})
+        self.assertEqual(out["plots"]["output_format"], "pdf")
+        flags = out["plots"]["enabled"]
+        self.assertFalse(any(flags.values()))
+        self.assertTrue({"my_flag", "leverage_plot", "change_points"} <= set(flags))
+        self.assertTrue(self.CONFIG["plots"]["enabled"]["acf"])      # the original stays
+
+    def test_flags_cover_the_program_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = mods.load_default_config(mods.get("homogeneity"), make_settings(tmp))
+        self.assertTrue(set(cfg["plots"]["enabled"])
+                        <= set(plots.GNUPLOT_REPLACED["homogeneity"]))
+
+    def test_other_programs_keep_gnuplot(self):
+        self.assertIs(plots.without_gnuplot("outlier", self.CONFIG), self.CONFIG)
+
+    def test_gnuplot_stays_without_matplotlib(self):
+        with mock.patch.object(plots, "missing_packages", return_value="No module"):
+            self.assertIs(plots.without_gnuplot("homogeneity", self.CONFIG), self.CONFIG)
+
+    def test_run_config_has_the_plots_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Run(mods.get("homogeneity"), make_settings(tmp), self.CONFIG)
+            with open(run.config_path, encoding="utf-8") as f:
+                self.assertFalse(json.load(f)["plots"]["enabled"]["acf"])
 
 
 class WithoutMatplotlibTest(unittest.TestCase):
