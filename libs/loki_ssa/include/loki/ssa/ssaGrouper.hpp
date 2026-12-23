@@ -26,6 +26,8 @@ namespace loki::ssa {
  *                 Groups are named "group_0", "group_1", ... in order of
  *                 decreasing total eigenvalue. The largest group is renamed
  *                 "trend" if it contains eigentriple 0.
+ *                 Eigentriples outside the w-correlation matrix
+ *                 (index >= wcorrMaxComponents) form the "noise" group.
  *
  *   "kmeans"   -- k-means clustering on the 2D feature vector
  *                 [varianceFraction, zeroCrossingRate] per eigentriple.

@@ -145,20 +145,27 @@ void SsaGrouper::_groupManual(SsaResult& result) const
 void SsaGrouper::_groupWCorr(SsaResult& result) const
 {
     const int r = static_cast<int>(result.eigenvalues.size());
+    // The matrix may cover only the first m eigentriples (wcorr_max_components).
+    const int m = static_cast<int>(result.wCorrMatrix.size());
 
     if (result.wCorrMatrix.empty()) {
         throw AlgorithmException(
             "SsaGrouper: method='wcorr' but wCorrMatrix is empty. "
             "Set compute_wcorr=true in config.");
     }
+    if (m > r) {
+        throw AlgorithmException(
+            "SsaGrouper: wCorrMatrix size " + std::to_string(m)
+            + " exceeds the number of eigentriples " + std::to_string(r) + ".");
+    }
 
     // Build distance matrix D[i][j] = 1 - |w_ij|
     // Using a flat representation for the Ward linkage algorithm.
     // D is symmetric, diagonal = 0.
-    std::vector<std::vector<double>> D(static_cast<std::size_t>(r),
-                                       std::vector<double>(static_cast<std::size_t>(r), 0.0));
-    for (int i = 0; i < r; ++i) {
-        for (int j = 0; j < r; ++j) {
+    std::vector<std::vector<double>> D(static_cast<std::size_t>(m),
+                                       std::vector<double>(static_cast<std::size_t>(m), 0.0));
+    for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < m; ++j) {
             D[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] =
                 1.0 - result.wCorrMatrix[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)];
         }
@@ -166,12 +173,9 @@ void SsaGrouper::_groupWCorr(SsaResult& result) const
 
     // Ward linkage agglomerative clustering.
     // Cluster labels: initially each eigentriple is its own cluster.
-    std::vector<int> clusterOf(static_cast<std::size_t>(r));
-    std::iota(clusterOf.begin(), clusterOf.end(), 0);
-
     // Maintain active clusters as sets of eigentriple indices.
-    std::vector<std::set<int>> clusters(static_cast<std::size_t>(r));
-    for (int i = 0; i < r; ++i) {
+    std::vector<std::set<int>> clusters(static_cast<std::size_t>(m));
+    for (int i = 0; i < m; ++i) {
         clusters[static_cast<std::size_t>(i)].insert(i);
     }
 
@@ -194,7 +198,7 @@ void SsaGrouper::_groupWCorr(SsaResult& result) const
 
     // Greedily merge the closest pair of clusters until all remaining pairs
     // are farther than cutThreshold.
-    std::vector<bool> active(static_cast<std::size_t>(r), true);
+    std::vector<bool> active(static_cast<std::size_t>(m), true);
 
     bool merged = true;
     while (merged) {
@@ -203,9 +207,9 @@ void SsaGrouper::_groupWCorr(SsaResult& result) const
         int    bestI = -1;
         int    bestJ = -1;
 
-        for (int i = 0; i < r; ++i) {
+        for (int i = 0; i < m; ++i) {
             if (!active[static_cast<std::size_t>(i)]) continue;
-            for (int j = i + 1; j < r; ++j) {
+            for (int j = i + 1; j < m; ++j) {
                 if (!active[static_cast<std::size_t>(j)]) continue;
                 const double d = clusterDist(clusters[static_cast<std::size_t>(i)],
                                              clusters[static_cast<std::size_t>(j)]);
@@ -229,9 +233,9 @@ void SsaGrouper::_groupWCorr(SsaResult& result) const
     }
 
     // Collect active clusters and assign labels
-    std::vector<int> labels(static_cast<std::size_t>(r), 0);
+    std::vector<int> labels(static_cast<std::size_t>(m), 0);
     std::vector<std::set<int>> finalClusters;
-    for (int i = 0; i < r; ++i) {
+    for (int i = 0; i < m; ++i) {
         if (active[static_cast<std::size_t>(i)]) {
             const int label = static_cast<int>(finalClusters.size());
             finalClusters.push_back(clusters[static_cast<std::size_t>(i)]);
@@ -241,7 +245,31 @@ void SsaGrouper::_groupWCorr(SsaResult& result) const
         }
     }
 
-    result.groups = _labelsToGroups(labels, result.varianceFractions, r);
+    result.groups = _labelsToGroups(labels, result.varianceFractions, m);
+
+    if (m == r) return;
+
+    // Eigentriples beyond the matrix have no w-correlation: they form the
+    // "noise" group, and the clusters found above all keep a group_N name.
+    LOKI_INFO("SsaGrouper [wcorr]: eigentriples " + std::to_string(m) + ".."
+              + std::to_string(r - 1) + " are outside the w-correlation matrix ("
+              + "wcorr_max_components) -- assigned to 'noise'.");
+
+    int nNumbered = 0;
+    for (const auto& g : result.groups) {
+        if (g.name != "trend" && g.name != "noise") ++nNumbered;
+    }
+    for (auto& g : result.groups) {
+        if (g.name == "noise") g.name = "group_" + std::to_string(nNumbered + 1);
+    }
+
+    SsaGroup noise;
+    noise.name = "noise";
+    for (int i = m; i < r; ++i) {
+        noise.indices.push_back(i);
+        noise.varianceFraction += result.varianceFractions[static_cast<std::size_t>(i)];
+    }
+    result.groups.push_back(std::move(noise));
 }
 
 // ----------------------------------------------------------------------------
