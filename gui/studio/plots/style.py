@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+import re
+from typing import List, Optional, Sequence
 
 import matplotlib
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
 from matplotlib.figure import Figure
 
@@ -17,9 +19,15 @@ BLUE = "#257de0"
 BLUE_DARK = "#0f4a96"
 ORANGE = "#f47230"
 BAND = "#dce9f8"
+# Identity colours, used in this order (checked for colour-blind readers).
+CATEGORICAL = (BLUE, ORANGE, "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
 
 WIDTH_IN = 11.0
 DPI = 160
+SEQUENTIAL = LinearSegmentedColormap.from_list(
+    "loki_sequential", ["#eef5fe", "#9dc8f7", "#519ced", BLUE, "#1757ac", "#0e3d7e"])
+DIVERGING = LinearSegmentedColormap.from_list(
+    "loki_diverging", ["#0f4a96", "#519ced", "#cce3fd", "#efefef", "#fbd3c0", ORANGE, "#9c3f0f"])
 MAX_SERIES_POINTS = 6000   # line points per series; see envelope()
 
 _RC = {
@@ -53,7 +61,7 @@ def figure(title: str, subtitle: str, height_in: float) -> Figure:
     top = 0.62 / height_in
     fig.get_layout_engine().set(rect=(0.005, 0.005, 0.99, 0.985 - top), h_pad=0.08, w_pad=0.08)
     fig.text(0.012, 1 - 0.13 / height_in, title, fontsize=14, fontweight="bold", va="top")
-    fig.text(0.012, 1 - 0.41 / height_in, subtitle, fontsize=10, color=INK_SOFT, va="top")
+    fig.text(0.012, 1 - 0.41 / height_in, minus(subtitle), fontsize=10, color=INK_SOFT, va="top")
     return fig
 
 
@@ -68,6 +76,35 @@ def legend_above(ax, ncols: int) -> None:
     """Legend in the title row, right side: it never covers the data."""
     ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), ncols=ncols,
               borderaxespad=0.2, handlelength=1.8, columnspacing=1.4)
+
+
+def heatmap(ax, values: np.ndarray, columns: Sequence[str], rows: Sequence[str],
+            cmap, vmin: float, vmax: float, fmt: str = ""):
+    """Matrix as coloured cells, first row on top; fmt writes the numbers into them."""
+    image = ax.imshow(values, cmap=cmap, vmin=vmin, vmax=vmax, aspect="auto",
+                      interpolation="nearest")
+    ax.set_xticks(np.arange(len(columns)), columns)
+    ax.set_yticks(np.arange(len(rows)), rows)
+    ax.tick_params(length=0, labelcolor=INK)
+    ax.grid(visible=False)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    if fmt:
+        for (i, j), v in np.ndenumerate(values):
+            if np.isfinite(v):
+                r, g, b, _ = cmap((v - vmin) / (vmax - vmin) if vmax > vmin else 0.5)
+                dark = 0.299 * r + 0.587 * g + 0.114 * b < 0.55
+                text = format(v + 0.0, fmt)
+                text = text[1:] if text.strip("-0.") == "" and text[0] == "-" else text
+                ax.text(j, i, minus(text), ha="center",
+                        va="center", fontsize=9, color="white" if dark else INK)
+    return image
+
+
+def colorbar(fig: Figure, image, ax, label: str) -> None:
+    bar = fig.colorbar(image, ax=ax, pad=0.015, aspect=28)
+    bar.set_label(label)
+    bar.outline.set_visible(False)
 
 
 def mjd_to_date(mjd: np.ndarray) -> np.ndarray:
@@ -112,6 +149,11 @@ def running_mean(t: np.ndarray, y: np.ndarray, window: float) -> np.ndarray:
     np.divide(csum[hi] - csum[lo], n, out=out, where=n > 0)
     out[(t < t[0] + window / 2) | (t > t[-1] - window / 2)] = np.nan
     return out
+
+
+def minus(text: str) -> str:
+    """Text with true minus signs in its numbers; dates and names stay as they are."""
+    return re.sub(r"(?<!\w)-(?=\d)|(?<=\de)-(?=\d)", "\N{MINUS SIGN}", text)
 
 
 def signed(v: float, digits: Optional[int] = 3) -> str:

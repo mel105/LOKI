@@ -5,7 +5,8 @@ One module per LOKI program, its CSV files are described in PLOTTERS. A plotter 
 
     figures(csv_path) -> iterator of (plot type, matplotlib Figure)
 
-and reuses style.py (look) and series.py (CSV reading, common figures).
+and reuses style.py (look), series.py (CSV reading, common figures), table.py
+(tables with columns of different length) and names.py (file names).
 
 File names follow the LOKI convention [program]_[dataset]_[parameter]_[plottype].
 matplotlib is optional: it is imported only when something is drawn, so LOKI
@@ -17,47 +18,65 @@ from __future__ import annotations
 
 import os
 import threading
-from dataclasses import dataclass
 from typing import Dict, List, Tuple
+
+from .names import PLOTTERS, CsvNames  # noqa: F401
 
 FORMATS = ("png", "pdf", "svg", "eps")
 DEFAULT_FORMAT = "png"
 REQUIREMENTS = "requirements-plots.txt"     # in gui/
 
 
-@dataclass(frozen=True)
-class CsvNames:
-    """How a program names the CSV files its plots are drawn from."""
-
-    prefix: str = ""
-    suffixes: Tuple[str, ...] = ("",)
-
-    def match(self, name: str) -> bool:
-        stem, ext = os.path.splitext(name)
-        return (ext.lower() == ".csv" and stem.startswith(self.prefix)
-                and stem.endswith(self.suffixes))
-
-    def series_name(self, stem: str) -> str:
-        """[dataset]_[parameter] part of a file name without extension."""
-        suffix = next((x for x in self.suffixes if x and stem.endswith(x)), "")
-        stem = stem[:len(stem) - len(suffix)]
-        return stem[len(self.prefix):] if stem.startswith(self.prefix) else stem
-
-
-# Programs with Python plots.
-PLOTTERS: Dict[str, CsvNames] = {
-    "homogeneity": CsvNames(prefix="homogeneity_"),
-    "outlier": CsvNames(suffixes=("_outlier", "_hat_matrix")),
-}
-
 # Programs whose gnuplot plots were replaced by the Python ones, with all their plot
 # flags. A flag missing in the config counts as switched on, so every one is listed.
+_CORE_FLAGS = ("time_series", "comparison", "histogram", "acf", "pacf_plot", "qq_plot", "boxplot")
+_OUTLIER_FLAGS = ("original_series", "adjusted_series", "homog_comparison", "deseasonalized",
+                  "seasonal_overlay", "residuals_with_bounds", "outlier_overlay",
+                  "leverage_plot")
 GNUPLOT_REPLACED: Dict[str, Tuple[str, ...]] = {
-    "homogeneity": (
-        "time_series", "comparison", "histogram", "acf", "pacf_plot", "qq_plot", "boxplot",
-        "original_series", "adjusted_series", "homog_comparison", "deseasonalized",
-        "seasonal_overlay", "residuals_with_bounds", "outlier_overlay", "leverage_plot",
-        "change_points", "shift_magnitudes", "correction_curve"),
+    "homogeneity": (*_OUTLIER_FLAGS, "change_points", "shift_magnitudes", "correction_curve"),
+    "outlier": _OUTLIER_FLAGS,
+    "filter": ("filter_overlay", "filter_overlay_residuals", "filter_residuals",
+               "filter_residuals_acf", "residuals_histogram", "residuals_qq"),
+    "regression": ("regression_overlay", "regression_residuals", "regression_cdf_plot",
+                   "regression_qq_bands", "regression_residual_acf", "regression_residual_hist",
+                   "regression_influence", "regression_leverage"),
+    "stationarity": (),
+    "arima": ("arima_overlay", "arima_forecast", "arima_diagnostics"),
+    "ssa": ("ssa_scree", "ssa_wcorr", "ssa_components", "ssa_reconstruction"),
+    "decomposition": ("decomp_overlay", "decomp_panels", "decomp_diagnostics"),
+    "spectral": ("spectral_psd", "spectral_peaks", "spectral_amplitude", "spectral_phase",
+                 "spectral_spectrogram"),
+    "kalman": ("kalman_overlay", "kalman_innovations", "kalman_gain", "kalman_uncertainty",
+               "kalman_forecast", "kalman_diagnostics"),
+    "qc": ("qc_coverage", "qc_histogram", "qc_acf"),
+    "clustering": ("clustering_labels", "clustering_scatter", "clustering_silhouette"),
+    "simulate": ("simulate_overlay", "simulate_envelope", "simulate_bootstrap_dist",
+                 "simulate_acf_comparison"),
+    "evt": ("evt_mean_excess", "evt_stability", "evt_return_levels", "evt_exceedances",
+            "evt_gpd_fit"),
+    "kriging": ("kriging_variogram", "kriging_predictions", "kriging_crossval"),
+    "spline": ("spline_overlay", "spline_residuals", "spline_basis", "spline_knots", "spline_cv",
+               "spline_diagnostics"),
+    "spatial": ("spatial_heatmap", "spatial_scatter", "spatial_variogram", "spatial_crossval",
+                "spatial_variance"),
+    "multivariate": ("correlation_matrix", "ccf_heatmap", "pca_scree", "pca_biplot",
+                     "pca_scores", "mssa_eigenvalues", "mssa_components", "var_coefficients",
+                     "var_residuals", "granger_heatmap", "factor_loadings", "factor_heatmap",
+                     "factor_scores", "cca_scores", "cca_correlations", "cca_scatter_pairs",
+                     "lda_boundaries", "lda_projection", "lda_confusion", "mahalanobis_dist",
+                     "mahalanobis_qq", "manova_eigenvalues", "manova_summary"),
+    "geodesy": ("geod_covariance_panel", "geod_distance_bar"),
+}
+# loki_gnss has its own list of plots, gnss.figures, grouped by method.
+_GNSS_FIGURES = {
+    "satcount": False, "elevation": False, "skyplot_constellation": False,
+    "skyplot_prn": False, "dop": False,
+    "spp": dict.fromkeys(("clockbias", "residuals", "isb", "position_ecef", "position_error",
+                          "position_scatter"), False),
+    "ppp": dict.fromkeys(("position_error", "troposphere", "ambiguity", "clock_bias",
+                          "diagnostics"), False),
+    "rtk": dict.fromkeys(("position_error", "baseline_length"), False),
 }
 
 # matplotlib settings are global, so only one thread draws at a time.
@@ -75,14 +94,20 @@ def without_gnuplot(program: str, config: dict) -> dict:
     The config is returned unchanged when the program still needs gnuplot or when
     the Python plots cannot be drawn: the user must not end up without any plot.
     """
-    if program not in GNUPLOT_REPLACED or missing_packages():
+    if program not in (*GNUPLOT_REPLACED, "gnss") or missing_packages():
         return config
-    section = config.get("plots")
-    section = section if isinstance(section, dict) else {}
-    enabled = section.get("enabled")
-    flags = dict.fromkeys([*(enabled if isinstance(enabled, dict) else ()),
-                           *GNUPLOT_REPLACED[program]], False)
-    return {**config, "plots": {**section, "enabled": flags}}
+    if program == "gnss":
+        return {**config, "gnss": {**_section(config, "gnss"), "figures": _GNSS_FIGURES}}
+    section = _section(config, "plots")
+    own = dict.fromkeys(GNUPLOT_REPLACED[program], False)
+    enabled = dict.fromkeys((*_section(section, "enabled"), *_CORE_FLAGS), False)
+    # Some programs read their own flags from "enabled", others directly from "plots".
+    return {**config, "plots": {**section, **own, "enabled": {**enabled, **own}}}
+
+
+def _section(config: dict, key: str) -> dict:
+    value = config.get(key)
+    return value if isinstance(value, dict) else {}
 
 
 def missing_packages() -> str:
@@ -96,13 +121,16 @@ def missing_packages() -> str:
 
 
 def _plotter(program: str):
-    # Plain imports, so that PyInstaller finds the modules.
-    if program == "homogeneity":
-        from . import homogeneity
-        return homogeneity
-    if program == "outlier":
-        from . import outlier
-        return outlier
+    # A plain import, so that PyInstaller finds the modules.
+    from . import (arima, clustering, decomposition, evt, filter, geodesy, gnss, homogeneity,
+                   kalman, kriging, multivariate, outlier, qc, regression, simulate, spatial,
+                   spectral, spline, ssa, stationarity)
+    modules = (arima, clustering, decomposition, evt, filter, geodesy, gnss, homogeneity, kalman,
+               kriging, multivariate, outlier, qc, regression, simulate, spatial, spectral,
+               spline, ssa, stationarity)
+    for module in modules:
+        if module.__name__.rpartition(".")[2] == program:
+            return module
     raise ValueError(f"No Python plots for program '{program}'.")
 
 

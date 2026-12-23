@@ -6,7 +6,7 @@ import csv
 import math
 import os
 from statistics import NormalDist
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from matplotlib.figure import Figure
@@ -76,6 +76,47 @@ def raw_line(ax, date: np.ndarray, y: np.ndarray, label: str) -> None:
     ax.plot(date[i], y[i], color=style.RAW, lw=0.6, label=label)
 
 
+def line(ax, date: np.ndarray, y: np.ndarray, label: str, color: str = style.BLUE_DARK,
+         lw: float = 1.8, **kwargs) -> None:
+    i = style.envelope(y)
+    ax.plot(date[i], y[i], color=color, lw=lw, label=label, **kwargs)
+
+
+def span(date: np.ndarray) -> str:
+    """First and last epoch, with the time of day for short series."""
+    a, b = date[0], date[-1]
+    if b - a >= np.timedelta64(3, "D"):
+        return f"{a.astype('datetime64[D]')} to {b.astype('datetime64[D]')}"
+    first, last = (str(t.astype("datetime64[s]")).replace("T", " ") for t in (a, b))
+    return f"{first} to {last[11:] if first[:10] == last[:10] else last}"
+
+
+def lag_unit(days: float) -> Tuple[str, float]:
+    """Unit that gives readable numbers up to this length, and its size in days."""
+    return next(((u, s) for u, s in (("days", 1.0), ("hours", 1 / 24), ("minutes", 1 / 1440))
+                 if days >= 2 * s), ("seconds", 1 / 86400))
+
+
+def stack(title: str, subtitle: str, n: int, height: float,
+          ratios: Optional[Sequence[float]] = None) -> Tuple[Figure, List]:
+    """Figure with n panels below each other and a common time axis."""
+    fig = style.figure(title, subtitle, height)
+    axes = fig.subplots(n, 1, sharex=True, squeeze=False, height_ratios=ratios)[:, 0]
+    return fig, list(axes)
+
+
+def finish_time(axes: Sequence, date: np.ndarray) -> None:
+    """Limits and labels of the common time axis of stacked panels."""
+    axes[-1].set_xlim(date[0], date[-1])
+    style.date_axis(axes[-1])
+    for ax in axes[:-1]:
+        ax.grid(axis="x", visible=False)
+
+
+def zero_line(ax) -> None:
+    ax.axhline(0, color=style.INK_SOFT, lw=0.9)
+
+
 def plural(n: int, word: str) -> str:
     return f"{n:,} {word}" + ("" if n == 1 else "s")
 
@@ -118,6 +159,48 @@ def _acf(v: np.ndarray, lags: int) -> np.ndarray:
     return c / c[0]
 
 
+def _pacf(acf: np.ndarray) -> np.ndarray:
+    """Partial autocorrelation from the autocorrelation (Durbin-Levinson)."""
+    n = len(acf) - 1
+    out = np.ones(n + 1)
+    phi = np.zeros(n + 1)
+    var = 1.0
+    for k in range(1, n + 1):
+        a = (acf[k] - np.dot(phi[1:k], acf[k - 1:0:-1])) / var
+        phi[1:k] = phi[1:k] - a * phi[k - 1:0:-1]
+        phi[k] = a
+        var *= 1 - a * a
+        out[k] = a
+        if var <= 1e-12:
+            out[k + 1:] = np.nan
+            break
+    return out
+
+
+def correlogram(title: str, subtitle: str, variants: Sequence[Tuple[str, np.ndarray]],
+                lags: int = 50) -> Figure:
+    """ACF and PACF by lag in samples, one row for each variant of the series."""
+    fig = style.figure(title, subtitle, 1.0 + 2.5 * len(variants))
+    axes = fig.subplots(len(variants), 2, sharex=True, sharey=True, squeeze=False)
+    for row, (what, v) in zip(axes, variants):
+        n = int(np.isfinite(v).sum())
+        k_max = min(lags, max(1, n // 4))
+        acf = _acf(v, k_max)
+        k = np.arange(1, k_max + 1)
+        bound = 1.96 / math.sqrt(n)
+        for ax, y, name in ((row[0], acf, "Autocorrelation"),
+                            (row[1], _pacf(acf), "Partial autocorrelation")):
+            ax.axhspan(-bound, bound, color=style.GRID, lw=0)
+            zero_line(ax)
+            ax.vlines(k, 0, y[1:], color=style.BLUE, lw=2)
+            ax.plot(k, y[1:], ls="none", marker="o", ms=3.5, color=style.BLUE)
+            ax.set_title(f"{name}: {what}")
+            ax.grid(axis="x", visible=False)
+    for ax in axes[-1]:
+        ax.set_xlabel("Lag [samples]")
+    return fig
+
+
 def diagnostics(name: str, mjd: np.ndarray, residual: np.ndarray, what: str) -> Figure:
     v = residual[np.isfinite(residual)]
     mean, std = float(np.mean(v)), float(np.std(v, ddof=1))
@@ -149,8 +232,7 @@ def diagnostics(name: str, mjd: np.ndarray, residual: np.ndarray, what: str) -> 
 
     step = float(np.median(np.diff(mjd)))
     lags = max(1, min(len(mjd) // 4, int(ACF_MAX_DAYS / step), MAX_ACF_LAGS))
-    unit, size = next(((u, s) for u, s in (("days", 1.0), ("hours", 1 / 24), ("minutes", 1 / 1440))
-                       if lags * step >= 2 * s), ("seconds", 1 / 86400))
+    unit, size = lag_unit(lags * step)
     c.axhspan(-1.96 / math.sqrt(len(v)), 1.96 / math.sqrt(len(v)), color=style.GRID, lw=0)
     c.axhline(0, color=style.INK_SOFT, lw=0.9)
     c.plot(np.arange(lags + 1) * step / size, _acf(residual, lags), color=style.BLUE, lw=2)

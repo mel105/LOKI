@@ -1,5 +1,8 @@
 #include <loki/gnss/gnssCsvExport.hpp>
+#include <loki/gnss/keplerOrbit.hpp>
+#include <loki/gnss/satVisibility.hpp>
 #include <loki/geodesy/coordTransform.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/math/ellipsoid.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
@@ -7,11 +10,15 @@
 #include <Eigen/Dense>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
+#include <map>
 #include <numbers>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -63,6 +70,74 @@ int dayOfYear(const GpsTime& t)
     return doy;
 }
 
+/// Time step of the satellite positions in the sky table [s].
+constexpr double SKY_STEP_S      = 120.0;
+constexpr double SECONDS_PER_DAY = 86400.0;
+
+double toMjd(const GpsTime& t)
+{
+    return t.toTimeStamp().mjd();
+}
+
+/// RINEX satellite name, e.g. "G05".
+std::string satName(GnssSystem system, int prn)
+{
+    char c = '?';
+    switch (system) {
+        case GnssSystem::GPS:     c = 'G'; break;
+        case GnssSystem::GLONASS: c = 'R'; break;
+        case GnssSystem::GALILEO: c = 'E'; break;
+        case GnssSystem::BEIDOU:  c = 'C'; break;
+        case GnssSystem::SBAS:    c = 'S'; break;
+        case GnssSystem::QZSS:    c = 'J'; break;
+        default: break;
+    }
+    std::ostringstream oss;
+    oss << c << std::setw(2) << std::setfill('0') << prn;
+    return oss.str();
+}
+
+/// Position the errors are measured from, with the rotation to E/N/U.
+struct ErrorOrigin {
+    Eigen::Vector3d position{Eigen::Vector3d::Zero()};
+    Eigen::Matrix3d toEnu{Eigen::Matrix3d::Identity()};
+    std::string     name;
+};
+
+/// The reference position, or the mean of the converged (else all valid) epochs.
+template <typename Summary, typename Epoch>
+ErrorOrigin errorOrigin(const Summary& summary, const std::vector<Epoch>& epochs)
+{
+    ErrorOrigin o;
+    if (summary.hasReference) {
+        o.position = {summary.refX, summary.refY, summary.refZ};
+        o.name     = summary.referenceSource.empty() ? "reference position"
+                                                     : summary.referenceSource;
+    } else {
+        const bool anyConverged = std::any_of(epochs.begin(), epochs.end(),
+            [](const Epoch& e) { return e.valid && e.converged; });
+        std::size_t n = 0;
+        for (const Epoch& e : epochs) {
+            if (!e.valid || (anyConverged && !e.converged)) continue;
+            o.position += Eigen::Vector3d{e.x, e.y, e.z};
+            ++n;
+        }
+        if (n > 0) o.position /= static_cast<double>(n);
+        o.name = "mean position";
+    }
+    const auto wgs84 = loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
+    const auto g = loki::geodesy::ecef2geod(
+        {o.position.x(), o.position.y(), o.position.z()}, wgs84);
+    o.toEnu = loki::geodesy::ecefEnuRotMat(g.lat, g.lon);
+    return o;
+}
+
+template <typename Epoch>
+bool anyValid(const std::vector<Epoch>& epochs)
+{
+    return std::any_of(epochs.begin(), epochs.end(), [](const Epoch& e) { return e.valid; });
+}
+
 } // namespace
 
 // =============================================================================
@@ -83,16 +158,25 @@ std::string GnssCsvExport::outPath(const std::string& tag) const
 //  exportAll
 // =============================================================================
 
-void GnssCsvExport::exportAll(const GnssResult& result, const ObsFile& obs) const
+void GnssCsvExport::exportAll(const GnssResult& result, const NavFile& nav,
+                              const ObsFile& obs) const
 {
+    fs::create_directories(m_cfg.csvDir);
+    exportSatCount(obs);
+    exportSky(nav, obs);
     if (result.hasSpp) {
         exportSppEpochs(result);
         exportClk(result.spp);
         exportTropo(result.spp, obs);
+        exportSppErrors(result);
+        exportSppSatellites(result.spp);
+        exportSppIsb(result.spp);
     }
     if (result.hasPpp) {
         exportPppEpochs(result);
         exportPppTropo(result.ppp, obs);
+        exportPppErrors(result);
+        exportPppSatellites(result.ppp);
         if (result.pppSummary.kinematic && m_cfg.gnss.kinematic.outputTrajectory)
             exportPppTrajectory(result.ppp);
         if (result.pppSummary.kinematic && m_cfg.gnss.kinematic.mapVisualization)
@@ -459,4 +543,196 @@ void GnssCsvExport::exportPppGeoJson(const std::vector<PppResult>& ppp) const
     }
     f << "\n]}\n";
     LOKI_INFO("GnssCsvExport: " + path);
+}
+
+// =============================================================================
+//  Tables for the plots
+// =============================================================================
+
+void GnssCsvExport::exportSatCount(const ObsFile& obs) const
+{
+    if (obs.epochs.empty()) return;
+    const std::vector<std::pair<std::string, GnssSystem>> systems = {
+        {"gps", GnssSystem::GPS}, {"glonass", GnssSystem::GLONASS},
+        {"galileo", GnssSystem::GALILEO}, {"beidou", GnssSystem::BEIDOU}};
+
+    std::vector<double> mjd;
+    for (const auto& ep : obs.epochs) mjd.push_back(toMjd(ep.time));
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    for (const auto& [name, system] : systems) {
+        std::vector<double> count;
+        for (const auto& ep : obs.epochs) {
+            count.push_back(static_cast<double>(std::count_if(
+                ep.satellites.begin(), ep.satellites.end(),
+                [sys = system](const auto& sat) { return sat.system == sys; })));
+        }
+        table.add(name, count);
+    }
+    table.write(outPath("satcount"));
+}
+
+void GnssCsvExport::exportSky(const NavFile& nav, const ObsFile& obs) const
+{
+    const std::array<double, 3> station{
+        obs.receiver.approxX, obs.receiver.approxY, obs.receiver.approxZ};
+    std::vector<double> mjd, elevation, azimuth;
+    std::vector<std::string> name;
+    double last = -std::numeric_limits<double>::infinity();
+    for (const auto& ep : obs.epochs) {
+        const double t = toMjd(ep.time);
+        // Half a second of tolerance: receiver epochs are not exact multiples.
+        if ((t - last) * SECONDS_PER_DAY < SKY_STEP_S - 0.5) continue;
+        last = t;
+        for (const auto& sat : ep.satellites) {
+            const SatState st = KeplerOrbit::compute(nav, sat.system, sat.prn, ep.time);
+            if (!st.valid) continue;
+            double el = 0.0, az = 0.0;
+            SatVisibility::ecefToElevAzim({st.x, st.y, st.z}, station, el, az);
+            if (el < 0.0) continue;
+            mjd.push_back(t);
+            name.push_back(satName(sat.system, sat.prn));
+            elevation.push_back(el);
+            azimuth.push_back(az);
+        }
+    }
+    if (mjd.empty()) return;
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.addText("satellite", name);
+    table.add("elevation_deg", elevation);
+    table.add("azimuth_deg", azimuth);
+    table.write(outPath("sky"));
+}
+
+void GnssCsvExport::exportSppErrors(const GnssResult& result) const
+{
+    if (!anyValid(result.spp)) return;
+    const ErrorOrigin origin = errorOrigin(result.sppSummary, result.spp);
+    std::vector<double> mjd, e, n, u;
+    for (const auto& r : result.spp) {
+        if (!r.valid) continue;
+        const Eigen::Vector3d d = origin.toEnu
+            * (Eigen::Vector3d{r.x, r.y, r.z} - origin.position);
+        mjd.push_back(toMjd(r.time));
+        e.push_back(d.x());
+        n.push_back(d.y());
+        u.push_back(d.z());
+    }
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.add("e_m", e);
+    table.add("n_m", n);
+    table.add("u_m", u);
+    table.addText("relative_to", {origin.name});
+    table.write(outPath("spp_errors"));
+}
+
+void GnssCsvExport::exportSppSatellites(const std::vector<SppResult>& spp) const
+{
+    std::vector<double> mjd, elevation, residual;
+    std::vector<std::string> name;
+    for (const auto& r : spp) {
+        if (!r.valid) continue;
+        for (std::size_t i = 0; i < std::min(r.usedSats.size(), r.residuals.size()); ++i) {
+            mjd.push_back(toMjd(r.time));
+            name.push_back(satName(r.usedSats[i].system, r.usedSats[i].prn));
+            elevation.push_back(r.usedSats[i].elevation);
+            residual.push_back(r.residuals[i]);
+        }
+    }
+    if (mjd.empty()) return;
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.addText("satellite", name);
+    table.add("elevation_deg", elevation);
+    table.add("code_m", residual);
+    table.write(outPath("spp_satellites"));
+}
+
+void GnssCsvExport::exportSppIsb(const std::vector<SppResult>& spp) const
+{
+    std::set<std::string> systems;
+    for (const auto& r : spp) {
+        if (!r.valid) continue;
+        for (const auto& [name, value] : r.isbM) systems.insert(name);
+    }
+    if (systems.empty()) return;
+
+    std::vector<double> mjd;
+    std::map<std::string, std::vector<double>> isb;
+    for (const auto& r : spp) {
+        if (!r.valid) continue;
+        mjd.push_back(toMjd(r.time));
+        for (const auto& name : systems) {
+            const auto it = r.isbM.find(name);
+            isb[name].push_back(it != r.isbM.end() ? it->second
+                                                   : std::numeric_limits<double>::quiet_NaN());
+        }
+    }
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    for (const auto& [name, values] : isb) table.add(name, values);
+    table.write(outPath("spp_isb"));
+}
+
+void GnssCsvExport::exportPppErrors(const GnssResult& result) const
+{
+    // Distances of a moving antenna from its own mean are not errors.
+    if (result.pppSummary.kinematic && !result.pppSummary.hasReference) return;
+    if (!anyValid(result.ppp)) return;
+    const ErrorOrigin origin = errorOrigin(result.pppSummary, result.ppp);
+    std::vector<double> mjd, e, n, u, sE, sN, sU, converged;
+    for (const auto& r : result.ppp) {
+        if (!r.valid) continue;
+        const Eigen::Vector3d d = origin.toEnu
+            * (Eigen::Vector3d{r.x, r.y, r.z} - origin.position);
+        const Eigen::Vector3d sigma =
+            (origin.toEnu * r.posCov * origin.toEnu.transpose()).diagonal().cwiseMax(0.0)
+                .cwiseSqrt();
+        mjd.push_back(toMjd(r.time));
+        e.push_back(d.x());
+        n.push_back(d.y());
+        u.push_back(d.z());
+        sE.push_back(sigma.x());
+        sN.push_back(sigma.y());
+        sU.push_back(sigma.z());
+        converged.push_back(r.converged ? 1.0 : 0.0);
+    }
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.add("e_m", e);
+    table.add("n_m", n);
+    table.add("u_m", u);
+    table.add("sigma_e_m", sE);
+    table.add("sigma_n_m", sN);
+    table.add("sigma_u_m", sU);
+    table.add("converged", converged);
+    table.addText("relative_to", {origin.name});
+    table.write(outPath("ppp_errors"));
+}
+
+void GnssCsvExport::exportPppSatellites(const std::vector<PppResult>& ppp) const
+{
+    std::vector<double> mjd, code, phase, converged;
+    std::vector<std::string> name;
+    for (const auto& r : ppp) {
+        if (!r.valid) continue;
+        for (const auto& s : r.satResiduals) {
+            mjd.push_back(toMjd(r.time));
+            name.push_back(satName(s.system, s.prn));
+            code.push_back(s.codeResM);
+            phase.push_back(s.hasPhase ? s.phaseResM
+                                       : std::numeric_limits<double>::quiet_NaN());
+            converged.push_back(r.converged ? 1.0 : 0.0);
+        }
+    }
+    if (mjd.empty()) return;
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.addText("satellite", name);
+    table.add("code_m", code);
+    table.add("phase_m", phase);
+    table.add("converged", converged);
+    table.write(outPath("ppp_satellites"));
 }

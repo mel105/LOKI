@@ -1718,21 +1718,21 @@ void PlotGnss::plotAll(const GnssResult& result,
         plotPositionScatter(result.spp, result.sppSummary);
     }
 
-    // PPP: diagnostic plots always produced (for debugging).
     if (result.hasPpp) {
-        // New diagnostic suite.
-        plotPppSky             (obs, nav);
-        plotPppCoordDiff       (result.ppp, result.pppSummary);
-        plotPppTroposphere     (result.ppp);
-        plotPppClock           (result.ppp);
-        plotPppSatCount        (result.ppp);
-        plotPppResidualsPhase  (result.ppp);
-        plotPppResidualsCode   (result.ppp);
-        plotPppAmbiguity       (result.ppp);
+        if (m_cfg.gnss.figures.ppp.diagnostics) {
+            plotPppSky             (obs, nav);
+            plotPppCoordDiff       (result.ppp, result.pppSummary);
+            plotPppTroposphere     (result.ppp);
+            plotPppClock           (result.ppp);
+            plotPppSatCount        (result.ppp);
+            plotPppResidualsPhase  (result.ppp);
+            plotPppResidualsCode   (result.ppp);
+            plotPppAmbiguity       (result.ppp);
 
-        if (result.pppSummary.kinematic) {
-            plotPppTrajectory(result.ppp);
-            plotPppMotion    (result.ppp);
+            if (result.pppSummary.kinematic) {
+                plotPppTrajectory(result.ppp);
+                plotPppMotion    (result.ppp);
+            }
         }
 
         // Legacy plots (flag-controlled).

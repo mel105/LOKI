@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
 #include <vector>
 
 using namespace loki;
@@ -168,10 +169,18 @@ CsvTable ccaTable(const CcaResult& r, const std::vector<double>& mjd)
 
 CsvTable ldaTable(const LdaResult& r)
 {
+    // Predicted classes are positions in the sorted list of labels.
+    const std::set<int>    unique(r.trueLabels.begin(), r.trueLabels.end());
+    const std::vector<int> labels(unique.begin(), unique.end());
+    std::vector<double> predicted;
+    for (const int k : r.predictedLabels) {
+        predicted.push_back(static_cast<double>(labels.at(static_cast<std::size_t>(k))));
+    }
+
     CsvTable table;
     addMatrix(table, "ld_", r.scores);
     table.add("true_label", toDoubles(r.trueLabels));
-    table.add("predicted_label", toDoubles(r.predictedLabels));
+    table.add("predicted_label", predicted);
     table.add("accuracy", r.accuracy);
     table.addText("method", {r.isQda ? "QDA" : "LDA"});
     return table;

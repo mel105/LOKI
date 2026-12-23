@@ -18,6 +18,8 @@ import sys
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from . import plots
+
 GUI_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # True in the package for colleagues (tools/package): Python and the page files
 # are inside, the settings and the LOKI programs lie next to LOKI Studio.exe.
@@ -202,9 +204,10 @@ def load(path: str = SETTINGS_FILE, local: str = LOCAL_SETTINGS_FILE) -> Setting
     s.extra_path = [norm(os.path.join(s.loki_root, p)) for p in raw.get("extra_path", []) if p]
     if raw["samples_dir"]:
         s.samples_dir = norm(os.path.join(s.loki_root, raw["samples_dir"]))
-    # LOKI draws every plot through a gnuplot pipe; without it runs end with no PNG.
-    if shutil.which("gnuplot", path=s.env()["PATH"]) is None:
-        s.problems.append("gnuplot not found in PATH - plots will not be created. Install it "
+    # Studio draws in Python; gnuplot is needed only when matplotlib is missing.
+    if plots.missing_packages() and shutil.which("gnuplot", path=s.env()["PATH"]) is None:
+        s.problems.append("No matplotlib and no gnuplot - plots will not be created. Install the "
+                          f"packages listed in gui/{plots.REQUIREMENTS}, or gnuplot "
                           "(MSYS2: pacman -S mingw-w64-ucrt-x86_64-gnuplot) and add its folder "
                           "to 'extra_path' in gui/loki_studio.local.json "
                           "(e.g. C:/msys64/ucrt64/bin).")

@@ -265,6 +265,14 @@ loki_seismology       (depends on loki_core + loki_gnss +
                         loki_spectral + loki_kalman)               <- PLANNED
 ```
 
+### Tables for the Python plots
+LOKI Studio draws its plots in Python (`gui/studio/plots/<program>.py`) from the CSV
+files a run writes; gnuplot plots remain for the command line.
+- Data a plot needs is written with `loki::io::CsvTable` (`csvTable.hpp`): columns may
+  have different lengths, a parameter is a column with one value.
+- A new gnuplot flag must be added to `GNUPLOT_REPLACED` in `gui/studio/plots/__init__.py`
+  (a test in `gui/tests/test_plots.py` compares it with the config loaders).
+
 ### loki_app -- shared program layer
 `libs/loki_app` (`loki::app`, depends on loki_core only) holds the code every
 program in `apps/` shares: `AppSpec` (name, description, default config, extra help),

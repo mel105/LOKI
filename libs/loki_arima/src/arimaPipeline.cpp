@@ -32,6 +32,7 @@ namespace {
 
 void writeCsv(const std::filesystem::path&         csvDir,
                      const loki::TimeSeries&               ts,
+                     const loki::TimeSeries&               filled,
                      const std::vector<double>&            residuals,
                      const std::vector<double>&            fitted,
                      const std::vector<double>&            forecastVals,
@@ -57,13 +58,21 @@ void writeCsv(const std::filesystem::path&         csvDir,
         << std::fixed << std::setprecision(10);
 
     constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
-    const std::size_t n = ts.size();
+    // Gap filling can insert epochs, so original values are matched by time.
+    // Differencing and lags shorten the model output at its beginning.
+    const std::size_t n       = filled.size();
+    const std::size_t nModel  = std::min(n, std::min(residuals.size(), fitted.size()));
+    const std::size_t offset  = n - nModel;
+    std::size_t next = 0;
 
     for (std::size_t i = 0; i < n; ++i) {
-        const double orig  = ts[i].value;
-        const double resid = (i < residuals.size())  ? residuals[i]  : NaN;
-        const double fit   = (i < fitted.size())     ? fitted[i]     : NaN;
-        csv << ts[i].time.mjd() << ";" << orig << ";"
+        const double mjd = filled[i].time.mjd();
+        while (next < ts.size() && ts[next].time.mjd() < mjd) ++next;
+        const bool   seen  = next < ts.size() && ts[next].time.mjd() == mjd;
+        const double orig  = seen          ? ts[next].value        : NaN;
+        const double resid = (i >= offset) ? residuals[i - offset] : NaN;
+        const double fit   = (i >= offset) ? fitted[i - offset]    : NaN;
+        csv << mjd << ";" << orig << ";"
             << resid << ";" << fit << ";nan;nan;nan\n";
     }
 
@@ -278,7 +287,7 @@ void ArimaPipeline::run(const TimeSeries& ts) const
 
     // Step 5: CSV
     try {
-        writeCsv(cfg.csvDir, ts,
+        writeCsv(cfg.csvDir, ts, filled,
                  arimaResult.residuals,
                  arimaResult.fitted,
                  fcResult.forecast,
