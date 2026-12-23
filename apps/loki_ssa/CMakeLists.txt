@@ -14,6 +14,7 @@ target_link_libraries(loki_ssa_app
     PRIVATE
         loki_core
         loki_ssa
+        loki::app
 )
 
 set_target_properties(loki_ssa_app PROPERTIES
