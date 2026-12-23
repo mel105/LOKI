@@ -20,7 +20,7 @@ import os
 import threading
 from typing import Dict, List, Tuple
 
-from .names import PLOTTERS, CsvNames  # noqa: F401
+from .names import PLOTTERS
 
 FORMATS = ("png", "pdf", "svg", "eps")
 DEFAULT_FORMAT = "png"
