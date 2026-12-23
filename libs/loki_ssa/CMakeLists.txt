@@ -8,6 +8,7 @@ target_sources(loki_ssa
         src/ssaGrouper.cpp
         src/ssaReconstructor.cpp
         src/ssaAnalyzer.cpp
+        src/ssaPipeline.cpp
         src/plotSsa.cpp
 )
 
