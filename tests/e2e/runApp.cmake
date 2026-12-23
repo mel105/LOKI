@@ -10,7 +10,7 @@
 #   1. Fresh workspace WORK with a copy of samples/INPUT.
 #   2. Copy of the config with workspace = WORK and all plot flags off
 #      (gnuplot may be missing on the test machine).
-#   3. Run the program in WORK; it must exit with 0 and write at least one
+#   3. Run the program in WORK (with CMD first when set, e.g. "loki outlier"); it must exit with 0 and write at least one
 #      file into one of OUTPUT_DIRS (default: PROTOCOLS;CSV).
 # =============================================================================
 
@@ -64,7 +64,7 @@ file(WRITE "${WORK}/config.json" "${cfg}")
 set(ENV{LOKI_WORKSPACE} "${WORK}")
 
 execute_process(
-    COMMAND "${EXE}" config.json
+    COMMAND "${EXE}" ${CMD} config.json
     WORKING_DIRECTORY "${WORK}"
     RESULT_VARIABLE rc
     OUTPUT_VARIABLE out
