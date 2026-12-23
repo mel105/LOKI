@@ -89,7 +89,7 @@
         "help": "Reconstruction method."
     },
     "ssa.compute_wcorr": {
-        "help": "Compute the w-correlation matrix. Required for grouping.method=wcorr."
+        "help": "Compute the w-correlation matrix. Always on for grouping.method=wcorr."
     },
     "ssa.significance_level": {
         "help": "Reserved for future hypothesis tests on SSA components."

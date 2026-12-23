@@ -48,7 +48,7 @@
       "method": "diagonal_averaging"
     },
 
-    "compute_wcorr": false,
+    "compute_wcorr": true,
     "significance_level": 0.05,
     "forecast_tail": 1461,
     "svd_rank": 40,

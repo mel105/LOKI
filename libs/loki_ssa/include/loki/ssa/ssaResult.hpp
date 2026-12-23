@@ -61,7 +61,7 @@ struct SsaResult {
 
     // -------------------------------------------------------------------------
     //  W-correlation matrix
-    //  wCorrMatrix is r x r. Empty if SsaConfig::computeWCorr == false.
+    //  wCorrMatrix is m x m, m = min(r, wcorrMaxComponents). Empty if SsaConfig::computeWCorr == false.
     // -------------------------------------------------------------------------
 
     std::vector<std::vector<double>> wCorrMatrix;

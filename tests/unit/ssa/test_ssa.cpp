@@ -4,6 +4,8 @@
 #include <loki/ssa/ssaAnalyzer.hpp>
 #include <loki/ssa/ssaResult.hpp>
 #include <loki/ssa/ssaConfig.hpp>
+#include <loki/ssa/ssaConfigLoader.hpp>
+#include <loki/stats/wCorrelation.hpp>
 #include <loki/core/exceptions.hpp>
 
 #include <loki_test/synthetic.hpp>
@@ -180,6 +182,52 @@ TEST_CASE("SsaAnalyzer: wcorr grouping with a full matrix", "[ssa]")
         count += g.indices.size();
     }
     REQUIRE(count == 10);
+}
+
+TEST_CASE("computeWCorrelation: weights come from the window length", "[ssa]")
+{
+    // n = 5, L = 2, K = 4 -> weights 1 2 2 2 1.
+    const std::vector<std::vector<double>> comps = {
+        {1.0, 1.0, 1.0, 1.0, 1.0},
+        {1.0, 1.0, 0.0, 0.0, 0.0},
+        {0.0, 0.0, 0.0, 0.0, 1.0}};
+    const auto w = loki::stats::computeWCorrelation(comps, 2);
+    REQUIRE(w.rows() == 3);
+    REQUIRE_THAT(w(0, 1), WithinAbs(3.0 / std::sqrt(8.0 * 3.0), 1.0e-12));
+    REQUIRE_THAT(w(0, 2), WithinAbs(1.0 / std::sqrt(8.0), 1.0e-12));
+    REQUIRE_THAT(w(1, 2), WithinAbs(0.0, 1.0e-12));
+
+    REQUIRE_THROWS_AS(loki::stats::computeWCorrelation(comps, 1), AlgorithmException);
+    REQUIRE_THROWS_AS(loki::stats::computeWCorrelation(comps, 6), AlgorithmException);
+}
+
+TEST_CASE("SsaAnalyzer: w-correlations do not depend on the matrix size", "[ssa]")
+{
+    SsaAppConfig cfg = ssaConfig(20);
+    cfg.ssa.wcorrMaxComponents = 0;
+    const auto full = SsaAnalyzer(cfg).analyze(trendPlusSine());
+    cfg.ssa.wcorrMaxComponents = 5;
+    const auto part = SsaAnalyzer(cfg).analyze(trendPlusSine());
+    REQUIRE(part.wCorrMatrix.size() == 5);
+    for (std::size_t i = 0; i < 5; ++i) {
+        for (std::size_t j = 0; j < 5; ++j) {
+            REQUIRE_THAT(part.wCorrMatrix[i][j], WithinAbs(full.wCorrMatrix[i][j], 1.0e-12));
+        }
+    }
+}
+
+TEST_CASE("SsaConfigLoader: compute_wcorr", "[ssa]")
+{
+    using nlohmann::json;
+    const json variance = {{"method", "variance"}};
+    REQUIRE(SsaConfigLoader::parse(json{{"grouping", variance}}).computeWCorr);
+    REQUIRE_FALSE(SsaConfigLoader::parse(
+        json{{"grouping", variance}, {"compute_wcorr", false}}).computeWCorr);
+    // Key read by older versions.
+    REQUIRE_FALSE(SsaConfigLoader::parse(
+        json{{"grouping", variance}, {"corr", false}}).computeWCorr);
+    // wcorr grouping needs the matrix.
+    REQUIRE(SsaConfigLoader::parse(json{{"compute_wcorr", false}}).computeWCorr);
 }
 
 TEST_CASE("SsaAnalyzer: too short series throws", "[ssa]")

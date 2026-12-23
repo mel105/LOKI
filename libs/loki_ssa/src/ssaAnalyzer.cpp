@@ -302,7 +302,7 @@ SsaResult SsaAnalyzer::analyze(const std::vector<double>& y) const
                 result.components.begin() + rWCorr);
 
             const Eigen::MatrixXd W =
-                loki::stats::computeWCorrelation(compsSlice, rWCorr);
+                loki::stats::computeWCorrelation(compsSlice, L);
 
             result.wCorrMatrix.resize(
                 static_cast<std::size_t>(rWCorr),
