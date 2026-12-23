@@ -303,3 +303,28 @@ TEST_CASE("OutlierCleaner: residuals series name contains _residuals suffix", "[
     const std::string& name = result.residuals.metadata().componentName;
     REQUIRE(name.find("_residuals") != std::string::npos);
 }
+
+// ---------------------------------------------------------------------------
+// Config helpers
+// ---------------------------------------------------------------------------
+
+TEST_CASE("OutlierCleaner::fillStrategyFromString maps config names", "[OutlierCleaner][config]")
+{
+    CHECK(OutlierCleaner::fillStrategyFromString("forward_fill") == GapFiller::Strategy::FORWARD_FILL);
+    CHECK(OutlierCleaner::fillStrategyFromString("mean")         == GapFiller::Strategy::MEAN);
+    CHECK(OutlierCleaner::fillStrategyFromString("spline")       == GapFiller::Strategy::SPLINE);
+    CHECK(OutlierCleaner::fillStrategyFromString("linear")       == GapFiller::Strategy::LINEAR);
+    // Strategies the cleaner cannot use fall back to LINEAR.
+    CHECK(OutlierCleaner::fillStrategyFromString("median_year")  == GapFiller::Strategy::LINEAR);
+    CHECK(OutlierCleaner::fillStrategyFromString("none")         == GapFiller::Strategy::LINEAR);
+}
+
+TEST_CASE("OutlierCleaner::makeConfig clamps a negative max fill length", "[OutlierCleaner][config]")
+{
+    const OutlierCleaner::Config a = OutlierCleaner::makeConfig("mean", 12);
+    CHECK(a.fillStrategy == GapFiller::Strategy::MEAN);
+    CHECK(a.maxFillLength == 12);
+
+    const OutlierCleaner::Config b = OutlierCleaner::makeConfig("linear", -3);
+    CHECK(b.maxFillLength == 0);
+}

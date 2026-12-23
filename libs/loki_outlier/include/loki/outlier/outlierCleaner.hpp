@@ -5,6 +5,7 @@
 #include <loki/timeseries/gapFiller.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 
+#include <string>
 #include <vector>
 
 namespace loki::outlier {
@@ -89,6 +90,20 @@ public:
      *                            SPLINE is supported for outlier replacement.
      */
     OutlierCleaner(Config cfg, const OutlierDetector& detector);
+
+    /**
+     * @brief Converts a replacement strategy name from the config.
+     * @param name "forward_fill", "mean" or "spline"; any other name gives LINEAR.
+     */
+    [[nodiscard]]
+    static GapFiller::Strategy fillStrategyFromString(const std::string& name);
+
+    /**
+     * @brief Builds a Config from the replacement strategy name and the
+     *        maximum fill length of the config (negative values mean 0 = no limit).
+     */
+    [[nodiscard]]
+    static Config makeConfig(const std::string& strategy, int maxFillLength);
 
     // -------------------------------------------------------------------------
     // Interface

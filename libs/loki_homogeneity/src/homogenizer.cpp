@@ -35,21 +35,6 @@ buildDetector(const OutlierConfig& cfg)
     return std::make_unique<loki::outlier::MadDetector>(cfg.madMultiplier);
 }
 
-loki::outlier::OutlierCleaner::Config
-buildCleanerConfig(const OutlierConfig& cfg)
-{
-    loki::outlier::OutlierCleaner::Config c;
-    const std::string& rs = cfg.replacementStrategy;
-    if      (rs == "forward_fill") { c.fillStrategy = GapFiller::Strategy::FORWARD_FILL; }
-    else if (rs == "mean")         { c.fillStrategy = GapFiller::Strategy::MEAN;         }
-    else if (rs == "spline")       { c.fillStrategy = GapFiller::Strategy::SPLINE;       }
-    else                           { c.fillStrategy = GapFiller::Strategy::LINEAR;       }
-
-    c.maxFillLength = static_cast<std::size_t>(std::max(0, cfg.maxFillLength));
-    
-    return c;
-}
-
 } // anonymous namespace
 
 // ----------------------------------------------------------------------------
@@ -110,7 +95,8 @@ Homogenizer::Result Homogenizer::process(const TimeSeries& input) const
                   + ", multiplier=" + std::to_string(m_cfg.preOutlier.madMultiplier) + ")");
 
         auto detector   = buildDetector(m_cfg.preOutlier);
-        auto cleanerCfg = buildCleanerConfig(m_cfg.preOutlier);
+        auto cleanerCfg = loki::outlier::OutlierCleaner::makeConfig(
+            m_cfg.preOutlier.replacementStrategy, m_cfg.preOutlier.maxFillLength);
         loki::outlier::OutlierCleaner cleaner(cleanerCfg, *detector);
 
         // No seasonal argument -- detection on raw values only.
@@ -186,7 +172,8 @@ Homogenizer::Result Homogenizer::process(const TimeSeries& input) const
                   + ", multiplier=" + std::to_string(m_cfg.postOutlier.madMultiplier) + ")");
 
         auto detector   = buildDetector(m_cfg.postOutlier);
-        auto cleanerCfg = buildCleanerConfig(m_cfg.postOutlier);
+        auto cleanerCfg = loki::outlier::OutlierCleaner::makeConfig(
+            m_cfg.postOutlier.replacementStrategy, m_cfg.postOutlier.maxFillLength);
         loki::outlier::OutlierCleaner cleaner(cleanerCfg, *detector);
 
         // deseasResult.series = residuals. Pass WITHOUT seasonal --

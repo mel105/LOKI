@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loki/core/config.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/timeseries/timeSeries.hpp>
 #include <loki/timeseries/timeStamp.hpp>
@@ -105,6 +106,25 @@ public:
     Result deseasonalize(
         const TimeSeries& series,
         std::function<double(const ::TimeStamp&)> profileLookup = nullptr) const;
+
+    /**
+     * @brief Converts a config name to a Strategy.
+     * @param name "median_year" or "moving_average"; any other name gives NONE.
+     */
+    [[nodiscard]]
+    static Strategy strategyFromString(const std::string& name);
+
+    /**
+     * @brief Deseasonalizes a series as set in a DeseasonalizationConfig.
+     *
+     * MEDIAN_YEAR builds the MedianYearSeries profile with cfg.medianYearMinYears;
+     * MOVING_AVERAGE uses cfg.maWindowSize. NONE returns the input unchanged
+     * (zero seasonal component, residuals equal to the values; NaN allowed).
+     *
+     * @throws ConfigException, DataException as deseasonalize().
+     */
+    [[nodiscard]]
+    static Result run(const TimeSeries& series, const DeseasonalizationConfig& cfg);
 
 private:
 

@@ -5,7 +5,6 @@
 #include "loki/stats/descriptive.hpp"
 #include "loki/timeseries/deseasonalizer.hpp"
 #include "loki/timeseries/gapFiller.hpp"
-#include "loki/timeseries/medianYearSeries.hpp"
 #include "loki/ssa/ssaAnalyzer.hpp"
 #include "loki/ssa/plotSsa.hpp"
 
@@ -61,48 +60,6 @@ static CliArgs parseArgs(int argc, char* argv[])
         }
     }
     return args;
-}
-
-// ----------------------------------------------------------------------------
-//  Deseasonalize (same pattern as loki_arima)
-// ----------------------------------------------------------------------------
-
-static loki::Deseasonalizer::Result
-runDeseasonalize(const loki::TimeSeries&              ts,
-                 const loki::DeseasonalizationConfig& dsCfg)
-{
-    loki::Deseasonalizer::Config cfg;
-    cfg.maWindowSize = dsCfg.maWindowSize;
-
-    if      (dsCfg.strategy == "median_year")    { cfg.strategy = loki::Deseasonalizer::Strategy::MEDIAN_YEAR;    }
-    else if (dsCfg.strategy == "moving_average") { cfg.strategy = loki::Deseasonalizer::Strategy::MOVING_AVERAGE; }
-    else                                          { cfg.strategy = loki::Deseasonalizer::Strategy::NONE;           }
-
-    loki::Deseasonalizer::Result result;
-
-    if (cfg.strategy == loki::Deseasonalizer::Strategy::NONE) {
-        result.series    = ts;
-        result.seasonal  = std::vector<double>(ts.size(), 0.0);
-        result.residuals = std::vector<double>(ts.size());
-        for (std::size_t i = 0; i < ts.size(); ++i) {
-            result.residuals[i] = ts[i].value;
-        }
-        return result;
-    }
-
-    loki::Deseasonalizer ds(cfg);
-
-    if (cfg.strategy == loki::Deseasonalizer::Strategy::MEDIAN_YEAR) {
-        loki::MedianYearSeries::Config myCfg;
-        myCfg.minYears = dsCfg.medianYearMinYears;
-        const loki::MedianYearSeries profile(ts, myCfg);
-        auto lookup = [&profile](const ::TimeStamp& t) { return profile.valueAt(t); };
-        result = ds.deseasonalize(ts, lookup);
-    } else {
-        result = ds.deseasonalize(ts);
-    }
-
-    return result;
 }
 
 // ----------------------------------------------------------------------------
@@ -362,7 +319,7 @@ int main(int argc, char* argv[])
 
                 // Step 2: Deseasonalize (usually "none" for SSA)
                 const loki::Deseasonalizer::Result dsResult =
-                    runDeseasonalize(filled, ssaCfg.deseasonalization);
+                    loki::Deseasonalizer::run(filled, ssaCfg.deseasonalization);
                 const std::vector<double>& values = dsResult.residuals;
 
                 LOKI_INFO("Deseasonalization: strategy="

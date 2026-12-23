@@ -276,6 +276,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   starts the binaries directly.
 - Not yet on loki_app: outlier, regression, stationarity, arima, ssa (pipeline still
   in main.cpp) and gnss (own options --download, --station, --date).
+- Shared config-string helpers (do not copy them into main.cpp again):
+  `Deseasonalizer::strategyFromString()` and `Deseasonalizer::run(series, DeseasonalizationConfig)`
+  (loki_core), `OutlierCleaner::fillStrategyFromString()` and `OutlierCleaner::makeConfig()`
+  (loki_outlier).
 
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
