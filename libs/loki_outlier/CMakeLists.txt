@@ -20,6 +20,7 @@ target_sources(loki_outlier
         src/outlierCleaner.cpp
         src/plotOutlier.cpp
         src/hatMatrixDetector.cpp
+        src/outlierAnalyzer.cpp
 )
 
 target_include_directories(loki_outlier
