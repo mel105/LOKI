@@ -9,8 +9,10 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/timeseries/gapFiller.hpp>
 #include <loki/stats/bootstrap.hpp>
+#include <loki/stats/descriptive.hpp>
 #include <loki/stats/sampling.hpp>
 
 #include <algorithm>
@@ -61,6 +63,7 @@ void SimulateAnalyzer::runSynthetic(const std::string& datasetName)
     _computeSummaryStats(result);
     _writeProtocol(result);
     _writeCsv(result);
+    _writeSummaryCsv(result);
 
     PlotSimulate plotter(m_cfg);
     plotter.plotAll(result);
@@ -92,6 +95,7 @@ void SimulateAnalyzer::run(const TimeSeries& series, const std::string& datasetN
     _computeSummaryStats(result);
     _writeProtocol(result);
     _writeCsv(result);
+    _writeSummaryCsv(result);
 
     PlotSimulate plotter(m_cfg);
     plotter.plotAll(result);
@@ -720,6 +724,56 @@ void SimulateAnalyzer::_writeCsv(const SimulationResult& result) const
                       + outPath2.string() + "'.");
         }
     }
+}
+
+// -----------------------------------------------------------------------------
+//  Private: _writeSummaryCsv (data of the plots)
+// -----------------------------------------------------------------------------
+
+void SimulateAnalyzer::_writeSummaryCsv(const SimulationResult& result) const
+{
+    constexpr std::size_t MAX_REPLICAS = 20;    // drawn over each other in the plot
+    constexpr int         MAX_LAG      = 40;
+
+    std::vector<double> simMean, simStd, acfSum;
+    std::size_t nAcf = 0;
+    for (const std::vector<double>& sim : result.simulations) {
+        if (static_cast<int>(sim.size()) <= MAX_LAG) continue;
+        simMean.push_back(loki::stats::mean(sim));
+        simStd.push_back(loki::stats::stddev(sim));
+        const std::vector<double> a = loki::stats::acf(sim, MAX_LAG);
+        acfSum.resize(a.size(), 0.0);
+        for (std::size_t k = 0; k < a.size(); ++k) acfSum[k] += a[k];
+        ++nAcf;
+    }
+    for (double& v : acfSum) v /= static_cast<double>(nAcf);
+
+    std::vector<std::string> name;
+    std::vector<double> estimate, lower, upper;
+    for (const ParameterCI& p : result.parameterCIs) {
+        name.push_back(p.name);
+        estimate.push_back(p.estimate);
+        lower.push_back(p.lower);
+        upper.push_back(p.upper);
+    }
+
+    loki::io::CsvTable table;
+    for (std::size_t s = 0; s < std::min(MAX_REPLICAS, result.simulations.size()); ++s) {
+        table.add("sim_" + std::to_string(s + 1), result.simulations[s]);
+    }
+    table.add("sim_mean", simMean);
+    table.add("sim_std", simStd);
+    table.add("acf_sim", acfSum);
+    if (static_cast<int>(result.original.size()) > MAX_LAG) {
+        table.add("acf_original", loki::stats::acf(result.original, MAX_LAG));
+    }
+    table.addText("parameter", name);
+    table.add("estimate", estimate);
+    table.add("lower_ci", lower);
+    table.add("upper_ci", upper);
+    table.addText("model", {result.model});
+    table.write(m_cfg.csvDir / ("simulate_" + result.datasetName + "_"
+                                + result.componentName + "_summary.csv"));
 }
 
 // -----------------------------------------------------------------------------

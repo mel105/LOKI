@@ -265,4 +265,40 @@ VariogramFitResult fitVariogram(const std::vector<VariogramPoint>& empirical,
     return result;
 }
 
+// =============================================================================
+//  Table for plots
+// =============================================================================
+
+io::CsvTable variogramTable(const std::vector<VariogramPoint>& empirical,
+                            const VariogramFitResult&          fit)
+{
+    constexpr int N_CURVE = 200;
+
+    std::vector<double> lag, gamma, pairs, modelLag, modelGamma;
+    double maxLag = 0.0;
+    for (const VariogramPoint& pt : empirical) {
+        lag.push_back(pt.lag);
+        gamma.push_back(pt.gamma);
+        pairs.push_back(static_cast<double>(pt.count));
+        maxLag = std::max(maxLag, pt.lag);
+    }
+    for (int k = 0; k <= N_CURVE; ++k) {
+        const double h = maxLag * static_cast<double>(k) / static_cast<double>(N_CURVE);
+        modelLag.push_back(h);
+        modelGamma.push_back(variogramEval(h, fit));
+    }
+
+    io::CsvTable table;
+    table.add("lag", lag);
+    table.add("gamma", gamma);
+    table.add("pairs", pairs);
+    table.add("model_lag", modelLag);
+    table.add("model_gamma", modelGamma);
+    table.addText("model", {fit.model});
+    table.add("nugget", fit.nugget);
+    table.add("sill", fit.sill);
+    table.add("range", fit.range);
+    return table;
+}
+
 } // namespace loki::math

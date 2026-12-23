@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loki/io/csvTable.hpp>
 #include <loki/math/krigingConfig.hpp>
 #include <loki/math/krigingTypes.hpp>
 #include <loki/timeseries/timeSeries.hpp>
@@ -98,6 +99,17 @@ double variogramNugget(double h, double nugget);
  * @throws AlgorithmException if fit.model is not recognised.
  */
 double variogramEval(double h, const VariogramFitResult& fit);
+
+/**
+ * @brief Table with the empirical variogram, the fitted curve and its parameters.
+ *
+ * Columns: lag, gamma, pairs, model_lag, model_gamma, model, nugget, sill, range.
+ *
+ * @param empirical Empirical bins, ordered by lag.
+ * @param fit       Fitted model.
+ */
+io::CsvTable variogramTable(const std::vector<VariogramPoint>& empirical,
+                            const VariogramFitResult&          fit);
 
 // -----------------------------------------------------------------------------
 //  Variogram fitting

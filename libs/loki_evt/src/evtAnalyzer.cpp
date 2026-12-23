@@ -5,6 +5,7 @@
 #include "loki/evt/plotEvt.hpp"
 #include "loki/core/exceptions.hpp"
 #include "loki/core/logger.hpp"
+#include "loki/io/csvTable.hpp"
 #include "loki/timeseries/gapFiller.hpp"
 #include "loki/timeseries/deseasonalizer.hpp"
 #include "loki/timeseries/medianYearSeries.hpp"
@@ -164,6 +165,7 @@ void EvtAnalyzer::run(const TimeSeries& series, const std::string& datasetName)
     for (const EvtResult& r : results) {
         _writeProtocol(r, filled, datasetName);
         _writeCsv(r, datasetName, comp);
+        _writeFitCsv(r, datasetName, comp);
         plotter.plot(r, datasetName, comp);
     }
 
@@ -942,6 +944,49 @@ double EvtAnalyzer::_brentRoot(std::function<double(double)> f,
         if (std::abs(fa) < std::abs(fb)) { std::swap(a, b); std::swap(fa, fb); }
     }
     return b;
+}
+
+// =============================================================================
+//  Fit CSV output (data of the plots)
+// =============================================================================
+
+void EvtAnalyzer::_writeFitCsv(const EvtResult& r,
+                                const std::string& datasetName,
+                                const std::string& component) const
+{
+    const bool pot = (r.method == "pot");
+
+    std::vector<double> values = pot ? r.exceedances : r.blockMaxima;
+    std::sort(values.begin(), values.end());
+
+    std::vector<double> period, estimate, lower, upper;
+    for (const ReturnLevelCI& rl : r.returnLevels) {
+        period.push_back(rl.period);
+        estimate.push_back(rl.estimate);
+        lower.push_back(rl.lower);
+        upper.push_back(rl.upper);
+    }
+
+    loki::io::CsvTable table;
+    table.add("value", values);
+    table.add("xi", pot ? r.gpd.xi : r.gev.xi);
+    table.add("sigma", pot ? r.gpd.sigma : r.gev.sigma);
+    if (pot) {
+        table.add("threshold", r.gpd.threshold);
+        table.add("candidate", r.thresholdCandidates);
+        table.add("mean_excess", r.meanExcessValues);
+        table.add("candidate_sigma", r.sigmaStability);
+        table.add("candidate_xi", r.xiStability);
+    } else {
+        table.add("mu", r.gev.mu);
+    }
+    table.add("return_period", period);
+    table.add("estimate", estimate);
+    table.add("lower_ci", lower);
+    table.add("upper_ci", upper);
+    table.addText("time_unit", {m_cfg.evt.timeUnit});
+    table.write(m_cfg.csvDir / ("evt_" + datasetName + "_" + component + "_"
+                                + r.method + ".csv"));
 }
 
 } // namespace loki::evt

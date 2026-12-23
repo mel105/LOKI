@@ -141,6 +141,15 @@ private:
                          const ClusteringResult& result,
                          const std::vector<std::size_t>& validIdx) const; // validIdx unused -- kept for API consistency
 
+    /**
+     * @brief Writes the normalised features and labels of the clustered epochs.
+     *
+     * @param series Series that was clustered (after gap filling).
+     * @param result Clustering result.
+     */
+    void _writeFeaturesCsv(const TimeSeries&       series,
+                           const ClusteringResult& result) const;
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------

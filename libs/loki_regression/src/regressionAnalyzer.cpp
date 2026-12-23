@@ -2,6 +2,7 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/regression/calibrationRegressor.hpp>
 #include <loki/regression/harmonicRegressor.hpp>
 #include <loki/regression/linearRegressor.hpp>
@@ -144,6 +145,41 @@ void writeCsv(const std::filesystem::path& csvDir,
     }
 
     LOKI_INFO("CSV written: " + outPath.string());
+}
+
+// ----------------------------------------------------------------------------
+//  CSV export -- influence of the single observations, for the plots
+// ----------------------------------------------------------------------------
+
+void writeInfluenceCsv(const std::filesystem::path& csvDir,
+                       const TimeSeries&            original,
+                       const RegressionResult&      result,
+                       const InfluenceMeasures&     influence)
+{
+    const auto& m    = original.metadata();
+    std::string base = m.stationId;
+    if (!m.componentName.empty()) {
+        if (!base.empty()) base += "_";
+        base += m.componentName;
+    }
+    if (base.empty()) base = "series";
+
+    const auto toVector = [](const Eigen::VectorXd& v) {
+        return std::vector<double>(v.data(), v.data() + v.size());
+    };
+    std::vector<double> mjd;
+    for (std::size_t i = 0; i < result.fitted.size(); ++i) {
+        mjd.push_back(result.fitted[i].time.mjd());
+    }
+
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.add("leverage", toVector(influence.leverages));
+    table.add("std_residual", toVector(influence.standardizedResiduals));
+    table.add("cooks_distance", toVector(influence.cooksDistance));
+    table.add("leverage_threshold", influence.leverageThreshold);
+    table.add("cooks_threshold", influence.cooksThreshold);
+    table.write(csvDir / (base + "_regression_influence.csv"));
 }
 
 // ----------------------------------------------------------------------------
@@ -554,6 +590,9 @@ void RegressionAnalyzer::run(const TimeSeries& ts) const
     try {
         const bool isTrend = (cfg.regression.method == RegressionMethodEnum::TREND);
         writeCsv(cfg.csvDir, ts, result, isTrend);
+        if (influence.leverages.size() > 0) {
+            writeInfluenceCsv(cfg.csvDir, ts, result, influence);
+        }
     } catch (const loki::LOKIException& ex) {
         LOKI_ERROR(std::string("CSV export failed: ") + ex.what());
     }

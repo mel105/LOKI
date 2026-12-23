@@ -177,6 +177,16 @@ private:
     void writeProtocol(const KalmanResult& result,
                        const std::string&  datasetName,
                        const std::string&  componentName) const;
+
+    /**
+     * @brief Writes the filter, smoother and forecast series.
+     * @param result Kalman result.
+     * @param series Original series, before gap filling.
+     */
+    void writeCsv(const KalmanResult& result,
+                  const TimeSeries&   series,
+                  const std::string&  datasetName,
+                  const std::string&  componentName) const;
 };
 
 } // namespace loki::kalman

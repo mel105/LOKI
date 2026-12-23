@@ -165,6 +165,11 @@ private:
                     const std::string& datasetName,
                     const std::string& component) const;
 
+    /// Writes the fitted distribution, threshold diagnostics and return levels.
+    void _writeFitCsv(const EvtResult& result,
+                       const std::string& datasetName,
+                       const std::string& component) const;
+
     // -- Helpers --------------------------------------------------------------
 
     /**

@@ -5,6 +5,7 @@
 #include <loki/clustering/plotClustering.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/timeseries/gapFiller.hpp>
 
 #include <algorithm>
@@ -232,6 +233,7 @@ ClusteringResult ClusteringAnalyzer::run(const TimeSeries& series,
     // -- Output ---------------------------------------------------------------
     _writeProtocol(result);
     _writeLabelsCsv(workSeries, result, validIdx);
+    _writeFeaturesCsv(workSeries, result);
 
     PlotClustering plotter(m_cfg);
     plotter.plotAll(workSeries, result);
@@ -593,6 +595,44 @@ void ClusteringAnalyzer::_writeLabelsCsv(
 
     ofs.close();
     LOKI_INFO("ClusteringAnalyzer: labels CSV -> " + path.string());
+}
+
+// =============================================================================
+//  Private: _writeFeaturesCsv (data of the plots)
+// =============================================================================
+
+void ClusteringAnalyzer::_writeFeaturesCsv(const TimeSeries&       series,
+                                            const ClusteringResult& result) const
+{
+    std::vector<double> mjd, value, label;
+    std::vector<std::vector<double>> features(result.featureNames.size());
+    for (const ClusterPoint& pt : result.points) {
+        mjd.push_back(series[pt.index].time.mjd());
+        value.push_back(series[pt.index].value);
+        label.push_back(static_cast<double>(pt.label));
+        for (std::size_t f = 0; f < features.size(); ++f) {
+            features[f].push_back(pt.features[f]);
+        }
+    }
+    std::vector<double>      cluster;
+    std::vector<std::string> name;
+    for (const ClusterInfo& ci : result.clusters) {
+        cluster.push_back(static_cast<double>(ci.label));
+        name.push_back(ci.name);
+    }
+
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.add("value", value);
+    table.add("label", label);
+    for (std::size_t f = 0; f < features.size(); ++f) {
+        table.add("z_" + result.featureNames[f], features[f]);
+    }
+    table.add("cluster", cluster);
+    table.addText("name", name);
+    table.addText("method", {result.method});
+    table.write(m_cfg.csvDir / ("clustering_" + result.datasetName + "_"
+                                + result.componentName + "_features.csv"));
 }
 
 // =============================================================================

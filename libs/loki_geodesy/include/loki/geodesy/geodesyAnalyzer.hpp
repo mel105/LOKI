@@ -121,6 +121,9 @@ private:
         const loki::io::GeodesyLoadResult& ds) const;
 
     void _writeProtocol(const GeodesyResult& result) const;
+
+    /// Writes the points, the distances and the Monte Carlo samples.
+    void _writeCsv(const GeodesyResult& result, const std::string& datasetName) const;
 };
 
 } // namespace loki::geodesy
