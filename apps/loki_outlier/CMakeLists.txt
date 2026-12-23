@@ -16,6 +16,7 @@ target_link_libraries(loki_outlier_app
         loki_core
         loki_homogeneity
         loki_outlier
+        loki::app
 )
 
 set_target_properties(loki_outlier_app PROPERTIES
