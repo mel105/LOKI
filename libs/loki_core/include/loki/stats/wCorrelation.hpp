@@ -9,8 +9,8 @@ namespace loki::stats {
 /**
  * @brief Computes the w-correlation matrix for SSA component grouping.
  *
- * Given L elementary reconstructed series F_0, F_1, ..., F_{L-1}, each of
- * length n, the w-correlation matrix W is an L x L matrix with entries:
+ * Given m elementary reconstructed series F_0, F_1, ..., F_{m-1}, each of
+ * length n, the w-correlation matrix W is an m x m matrix with entries:
  *
  *   W[i][j] = |<F_i, F_j>_w| / (||F_i||_w * ||F_j||_w)
  *
@@ -26,19 +26,20 @@ namespace loki::stats {
  * These weights give more importance to the central observations that
  * contribute to the most trajectory matrix rows.
  *
- * W[i][j] in [0, 1]. Values close to 1 indicate that components i and j
- * are separable (no mixing). Values close to 0 indicate strong mixing and
- * suggest grouping i and j together.
+ * W[i][j] in [0, 1]. Values close to 0 indicate that components i and j
+ * are well separated. Values close to 1 indicate that they belong to the same
+ * part of the signal and suggest grouping i and j together.
  *
- * @param components L elementary reconstructed series, each of length n.
+ * @param components m elementary reconstructed series, each of length n.
  *                   Produced by diagonal averaging of rank-1 elementary matrices.
- * @param L          Window length used in SSA embedding. Must equal components.size().
- * @return           L x L w-correlation matrix.
- * @throws AlgorithmException if components is empty, L does not match
- *                            components.size(), or series lengths are inconsistent.
+ *                   May be only the leading part of all components.
+ * @param windowLength Window length L used in the SSA embedding, in [2, n].
+ * @return           m x m w-correlation matrix.
+ * @throws AlgorithmException if components is empty, windowLength is outside
+ *                            [2, n], or series lengths are inconsistent.
  */
 Eigen::MatrixXd computeWCorrelation(
     const std::vector<std::vector<double>>& components,
-    int L);
+    int windowLength);
 
 } // namespace loki::stats

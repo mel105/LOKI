@@ -133,7 +133,14 @@ SsaConfig SsaConfigLoader::parse(const nlohmann::json& j)
         }
     }
 
-    cfg.computeWCorr       = getOrDefault<bool>  (j, "corr",              true,  false);
+    // "corr" is the key older versions read; it is used when compute_wcorr is absent.
+    cfg.computeWCorr       = getOrDefault<bool>  (j, "compute_wcorr",
+                             getOrDefault<bool>  (j, "corr", true, false), false);
+    if (!cfg.computeWCorr && cfg.grouping.method == "wcorr") {
+        LOKI_WARNING("ConfigLoader: ssa.compute_wcorr=false is ignored, because "
+                     "ssa.grouping.method='wcorr' needs the w-correlation matrix.");
+        cfg.computeWCorr = true;
+    }
     cfg.svdRank            = getOrDefault<int>   (j, "svd_rank",             40, false);
     cfg.svdOversampling    = getOrDefault<int>   (j, "svd_oversampling",     10, false);
     cfg.svdPowerIter       = getOrDefault<int>   (j, "svd_power_iter",        2, false);
