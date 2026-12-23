@@ -274,8 +274,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 - A new program: fill `AppSpec`, call `loki::app::run`, put only its own work in the body.
 - Binary names, arguments and output files must stay the same: LOKI Studio (gui/)
   starts the binaries directly.
-- Not yet on loki_app: regression, stationarity, arima, ssa (pipeline still
-  in main.cpp) and gnss (own options --download, --station, --date).
+- Not yet on loki_app: gnss (own options --download, --station, --date).
+- Per-series program pipelines live in the libraries: `OutlierAnalyzer`,
+  `RegressionAnalyzer`, `StationarityPipeline`, `ArimaPipeline`, `SsaPipeline`
+  (`*Pipeline` where the module's `*Analyzer` name was already the algorithm).
 - Shared config-string helpers (do not copy them into main.cpp again):
   `Deseasonalizer::strategyFromString()` and `Deseasonalizer::run(series, DeseasonalizationConfig)`
   (loki_core), `OutlierCleaner::fillStrategyFromString()` and `OutlierCleaner::makeConfig()`
