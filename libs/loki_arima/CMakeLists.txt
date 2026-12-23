@@ -6,6 +6,7 @@ add_library(loki_arima STATIC
     src/arimaOrderSelector.cpp
     src/arimaForecaster.cpp
     src/arimaAnalyzer.cpp
+    src/arimaPipeline.cpp
     src/plotArima.cpp
 )
 
