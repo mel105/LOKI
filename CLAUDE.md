@@ -275,6 +275,11 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 - Binary names, arguments and output files must stay the same: LOKI Studio (gui/)
   starts the binaries directly.
 - Not yet on loki_app: gnss (own options --download, --station, --date).
+- `loki <command> ...` runs any program: the body of each program is
+  `loki::cmd::<command>(argc, argv)` in `apps/<dir>/command.cpp` (declared in
+  `apps/commands.hpp`), compiled into the static library `<target>_cmd`. The
+  program's `main.cpp` only calls it; `apps/loki/main.cpp` holds the command table.
+  A new program: add its function to `commands.hpp` and a row to `COMMANDS`.
 - Per-series program pipelines live in the libraries: `OutlierAnalyzer`,
   `RegressionAnalyzer`, `StationarityPipeline`, `ArimaPipeline`, `SsaPipeline`
   (`*Pipeline` where the module's `*Analyzer` name was already the algorithm).
