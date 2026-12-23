@@ -495,6 +495,10 @@ Functions end up in global namespace. Wrap all definitions in explicit namespace
 - Font: `'Sans,12'` (not `'Helvetica,12'`)
 - Terminal: `noenhanced`
 - `-persist` flag REMOVED from gnuplot.cpp -- do not add it back
+- Missing gnuplot: `Gnuplot::isAvailable()` runs `gnuplot --version` once per process;
+  if it fails, one warning is logged, every `Gnuplot` object is inactive (`send()` does
+  nothing) and the program still writes CSV and protocols. `LOKI_GNUPLOT` = full path
+  to gnuplot when it is not in PATH. e2e tests "loki <cmd> without gnuplot" cover it.
 - Use `plot '-'` (inline data) instead of tmp files wherever possible
 - `plot '-'` inside `set multiplot` NOT supported -- use datablocks (`$name << EOD`)
 - Do NOT use gnuplot user-defined functions via pipe -- compute curves in C++ as datablocks
