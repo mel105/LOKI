@@ -16,6 +16,7 @@ target_link_libraries(loki_arima_app
         loki_core
         loki_stationarity
         loki_arima
+        loki::app
 )
 
 set_target_properties(loki_arima_app PROPERTIES
