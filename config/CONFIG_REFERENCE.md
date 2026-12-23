@@ -2175,6 +2175,8 @@ Controls the randomized SVD algorithm (Halko et al. 2011).
 > O(100^2 * 36524) = 365M ops which takes several seconds. Keep
 > `wcorr_max_components` at 30-50 in practice; the high-index eigentriples
 > are noise and their w-correlations are not informative for grouping.
+> With `grouping.method=wcorr`, eigentriples beyond this limit go to the
+> `noise` group.
 
 > **Disable for speed**: set `compute_wcorr: false` to skip this step
 > entirely. In that case `grouping.method=wcorr` will fail -- use `variance`

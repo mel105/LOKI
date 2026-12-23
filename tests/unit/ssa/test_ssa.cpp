@@ -8,8 +8,11 @@
 
 #include <loki_test/synthetic.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <set>
+#include <string>
 #include <vector>
 
 using namespace loki;
@@ -131,6 +134,52 @@ TEST_CASE("SsaAnalyzer: manual grouping reconstructs named groups", "[ssa]")
         }
     }
     REQUIRE(found);
+}
+
+TEST_CASE("SsaAnalyzer: wcorr grouping with a matrix smaller than the rank", "[ssa]")
+{
+    constexpr int RANK       = 20;
+    constexpr int MATRIX_DIM = 10;
+
+    SsaAppConfig cfg = ssaConfig(RANK);
+    cfg.ssa.grouping.method    = "wcorr";
+    cfg.ssa.wcorrMaxComponents = MATRIX_DIM;
+    const auto r = SsaAnalyzer(cfg).analyze(trendPlusSine());
+    REQUIRE(r.wCorrMatrix.size() == static_cast<std::size_t>(MATRIX_DIM));
+
+    // Every eigentriple belongs to exactly one group.
+    std::vector<int> all;
+    std::set<std::string> names;
+    for (const auto& g : r.groups) {
+        all.insert(all.end(), g.indices.begin(), g.indices.end());
+        REQUIRE(names.insert(g.name).second);
+    }
+    std::sort(all.begin(), all.end());
+    std::vector<int> expected(static_cast<std::size_t>(RANK));
+    std::iota(expected.begin(), expected.end(), 0);
+    REQUIRE(all == expected);
+
+    // Eigentriples without a w-correlation are the noise group.
+    std::vector<int> tail(static_cast<std::size_t>(RANK - MATRIX_DIM));
+    std::iota(tail.begin(), tail.end(), MATRIX_DIM);
+    REQUIRE(r.groups.back().name == "noise");
+    REQUIRE(r.groups.back().indices == tail);
+    REQUIRE(r.noise.size() == N);
+}
+
+TEST_CASE("SsaAnalyzer: wcorr grouping with a full matrix", "[ssa]")
+{
+    SsaAppConfig cfg = ssaConfig(10);
+    cfg.ssa.grouping.method    = "wcorr";
+    cfg.ssa.wcorrMaxComponents = 0;
+    const auto r = SsaAnalyzer(cfg).analyze(trendPlusSine());
+    REQUIRE(r.wCorrMatrix.size() == 10);
+
+    std::size_t count = 0;
+    for (const auto& g : r.groups) {
+        count += g.indices.size();
+    }
+    REQUIRE(count == 10);
 }
 
 TEST_CASE("SsaAnalyzer: too short series throws", "[ssa]")
