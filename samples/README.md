@@ -32,7 +32,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `sensor_1hz.txt` | 900 s of 1 Hz train speed (GPST seconds): stop, accelerate, cruise, brake, stop; wheel-slip spike at 400-404 s | filter, decomposition, qc, clustering, simulate, evt, kriging, spline |
 | `train_xyz.txt`, `train_speed.txt` | Same train: ECEF track (GPST) and three speed sensors (UTC) | multivariate |
 | `spatial_points.dat` | 81 scattered points in a 10 x 10 km field, two variables, one no-data value | spatial |
-| `ecef_points.csv` | 8 ECEF points with covariance matrices | geodesy |
+| `ecef_points.csv` | 8 ECEF points with covariance matrices [mm^2] | geodesy, transform |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products
 (see `tools/gnss_download/`).

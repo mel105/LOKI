@@ -50,6 +50,35 @@ Eigen::MatrixXd GeodesyLoader::_upperTriangleToMatrix(
     return C;
 }
 
+Eigen::MatrixXd GeodesyLoader::_sigmaCorrelationToMatrix(
+    const std::vector<double>& vals, int N, std::size_t offset, int lineNo)
+{
+    const auto n = static_cast<std::size_t>(N);
+    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(N, N);
+    std::size_t idx = offset + n;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double si = vals[offset + i];
+        if (!(si >= 0.0))
+            throw loki::ParseException(
+                "GeodesyLoader: line " + std::to_string(lineNo)
+                + ": standard deviation must not be negative");
+        const auto r = static_cast<Eigen::Index>(i);
+        C(r, r) = si * si;
+        for (std::size_t j = i + 1; j < n; ++j) {
+            const double rho = vals[idx++];
+            if (!(rho >= -1.0 && rho <= 1.0))
+                throw loki::ParseException(
+                    "GeodesyLoader: line " + std::to_string(lineNo)
+                    + ": correlation " + std::to_string(rho)
+                    + " is not between -1 and 1. Does the file hold a covariance matrix?");
+            const auto c = static_cast<Eigen::Index>(j);
+            C(r, c) = rho * si * vals[offset + j];
+            C(c, r) = C(r, c);
+        }
+    }
+    return C;
+}
+
 // ---------------------------------------------------------------------------
 // _resolvePath
 // ---------------------------------------------------------------------------
@@ -74,6 +103,11 @@ GeodesyLoader::GeodesyLoader(const AppConfig& cfg, const GeodesyInputConfig& inp
         throw loki::ConfigException(
             "GeodesyLoader: stateSize must be 3 or 6, got "
             + std::to_string(ss));
+    if (m_input.accuracyFormat != "covariance"
+        && m_input.accuracyFormat != "sigma_correlation")
+        throw loki::ConfigException(
+            "GeodesyLoader: accuracy_format '" + m_input.accuracyFormat
+            + "' not recognised. Valid: covariance, sigma_correlation.");
 }
 
 // ---------------------------------------------------------------------------
@@ -150,8 +184,9 @@ GeodesyLoadResult GeodesyLoader::load() const
         // Parse covariance (upper triangle)
         if (hasCov)
             res.covariances.push_back(
-                _upperTriangleToMatrix(vals, N,
-                                       static_cast<std::size_t>(N)));
+                m_input.accuracyFormat == "sigma_correlation"
+                ? _sigmaCorrelationToMatrix(vals, N, static_cast<std::size_t>(N), lineNo)
+                : _upperTriangleToMatrix(vals, N, static_cast<std::size_t>(N)));
 
         ++res.linesRead;
     }

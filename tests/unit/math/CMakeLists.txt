@@ -6,3 +6,9 @@ loki_add_test_exe(
     SOURCES test_math.cpp
     LIBS    loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_errorEllipse
+    SOURCES test_errorEllipse.cpp
+    LIBS    loki_core
+)

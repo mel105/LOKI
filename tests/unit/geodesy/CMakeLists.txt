@@ -12,3 +12,9 @@ loki_add_test_exe(
     SOURCES test_geodesicLine.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_transform
+    SOURCES test_transform.cpp
+    LIBS    loki_geodesy loki_core
+)

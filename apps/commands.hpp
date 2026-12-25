@@ -71,4 +71,7 @@ int ssa(int argc, char* argv[]);
 /// @brief Program loki_stationarity: same arguments and outputs as the separate binary.
 int stationarity(int argc, char* argv[]);
 
+/// @brief Program loki_transform: same arguments and outputs as the separate binary.
+int transform(int argc, char* argv[]);
+
 } // namespace loki::cmd

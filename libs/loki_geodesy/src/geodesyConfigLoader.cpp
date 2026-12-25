@@ -1,5 +1,7 @@
 #include "loki/geodesy/geodesyConfigLoader.hpp"
 
+#include "geodesyJson.hpp"
+
 #include "loki/core/configLoader.hpp"
 #include "loki/core/configUtils.hpp"
 #include "loki/core/exceptions.hpp"
@@ -9,7 +11,6 @@
 
 #include <filesystem>
 #include <string>
-#include <vector>
 
 using namespace loki;
 
@@ -43,81 +44,23 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
 
     if (j.empty()) return cfg;
 
-    cfg.task = j.value("task", "transform");
-    if (cfg.task != "transform" && cfg.task != "distance" && cfg.task != "monte_carlo") {
+    const std::string task = j.value("task", "distance");
+    if (task == "transform" || task == "monte_carlo") {
         throw ConfigException(
-            "ConfigLoader: geodesy.task '" + cfg.task
-            + "' not recognised. Valid: transform, distance, monte_carlo.");
+            "ConfigLoader: geodesy.task '" + task + "' has moved to the program loki_transform "
+            "(config/transform.json, tile Transform in LOKI Studio).");
     }
-
-    cfg.outputSystem = j.value("output_system", "geod");
-    {
-        static const std::vector<std::string> validSys{
-            "ecef", "geod", "geodetic", "sphere", "enu"};
-        if (std::find(validSys.begin(), validSys.end(), cfg.outputSystem) == validSys.end()) {
-            throw ConfigException(
-                "ConfigLoader: geodesy.output_system '" + cfg.outputSystem + "' not recognised.");
-        }
-    }
+    geodesyjson::requireOneOf("geodesy.task", task, {"distance"});
 
     cfg.ellipsoid = j.value("ellipsoid", "WGS84");
-    {
-        static const std::vector<std::string> validEll{
-            "WGS84", "WGS-84", "GRS80", "GRS-80",
-            "Bessel", "Krasovsky", "Clarke1866", "Clarke-1866"};
-        if (std::find(validEll.begin(), validEll.end(), cfg.ellipsoid) == validEll.end()) {
-            throw ConfigException(
-                "ConfigLoader: geodesy.ellipsoid '" + cfg.ellipsoid + "' not recognised.");
-        }
-    }
-
-    cfg.refBody = j.value("ref_body", "ellipsoid");
-    if (cfg.refBody != "ellipsoid" && cfg.refBody != "sphere") {
-        throw ConfigException(
-            "ConfigLoader: geodesy.ref_body '" + cfg.refBody
-            + "' not recognised. Valid: ellipsoid, sphere.");
-    }
+    geodesyjson::requireEllipsoid("geodesy.ellipsoid", cfg.ellipsoid);
 
     cfg.distanceMethod = j.value("distance_method", "vincenty");
-    if (cfg.distanceMethod != "vincenty" && cfg.distanceMethod != "haversine") {
-        throw ConfigException(
-            "ConfigLoader: geodesy.distance_method '" + cfg.distanceMethod
-            + "' not recognised. Valid: vincenty, haversine.");
-    }
+    geodesyjson::requireOneOf("geodesy.distance_method", cfg.distanceMethod,
+                              {"vincenty", "haversine"});
 
-    cfg.mcSamples = j.value("mc_samples", 1000);
-    if (cfg.mcSamples < 10) {
-        throw ConfigException(
-            "ConfigLoader: geodesy.mc_samples must be >= 10, got "
-            + std::to_string(cfg.mcSamples) + ".");
-    }
-
-    cfg.mcTolerance = j.value("mc_tolerance", 0.05);
-    if (cfg.mcTolerance <= 0.0 || cfg.mcTolerance >= 1.0) {
-        throw ConfigException(
-            "ConfigLoader: geodesy.mc_tolerance must be in (0, 1).");
-    }
-
-    cfg.confidenceLevel = j.value("confidence_level", 0.95);
-    if (cfg.confidenceLevel <= 0.0 || cfg.confidenceLevel >= 1.0) {
-        throw ConfigException(
-            "ConfigLoader: geodesy.confidence_level must be in (0, 1).");
-    }
-
-    // ENU origin
     if (j.contains("enu_origin")) {
-        const auto& o = j["enu_origin"];
-        cfg.enuOrigin.lat = o.value("lat", 0.0);
-        cfg.enuOrigin.lon = o.value("lon", 0.0);
-        cfg.enuOrigin.h   = o.value("h",   0.0);
-        if (cfg.enuOrigin.lat < -90.0 || cfg.enuOrigin.lat > 90.0) {
-            throw ConfigException(
-                "ConfigLoader: geodesy.enu_origin.lat must be in [-90, 90].");
-        }
-        if (cfg.enuOrigin.lon < -180.0 || cfg.enuOrigin.lon > 180.0) {
-            throw ConfigException(
-                "ConfigLoader: geodesy.enu_origin.lon must be in [-180, 180].");
-        }
+        cfg.enuOrigin = geodesyjson::parseEnuOrigin("geodesy.enu_origin", j["enu_origin"]);
     }
 
     // Input section
@@ -137,16 +80,7 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
                 "ConfigLoader: geodesy.input.state_size must be 3 or 6, got "
                 + std::to_string(cfg.input.stateSize) + ".");
         }
-        {
-            static const std::vector<std::string> validSys{
-                "ecef", "geod", "geodetic", "sphere", "enu"};
-            if (std::find(validSys.begin(), validSys.end(), cfg.input.coordSystem)
-                == validSys.end()) {
-                throw ConfigException(
-                    "ConfigLoader: geodesy.input.coord_system '"
-                    + cfg.input.coordSystem + "' not recognised.");
-            }
-        }
+        geodesyjson::requireSystem("geodesy.input.coord_system", cfg.input.coordSystem);
     } else {
         throw ConfigException(
             "ConfigLoader: geodesy.input section is required for loki_geodesy.");
@@ -163,7 +97,6 @@ GeodesyPlotConfig GeodesyConfigLoader::parsePlots(const nlohmann::json& j)
 {
     GeodesyPlotConfig cfg;
 
-    if (j.contains("geod_covariance_panel")) cfg.geodCovariancePanel = j["geod_covariance_panel"].get<bool>();
     if (j.contains("geod_distance_bar"))     cfg.geodDistanceBar     = j["geod_distance_bar"].get<bool>();
 
     return cfg;
