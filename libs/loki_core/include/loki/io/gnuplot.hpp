@@ -10,9 +10,17 @@ namespace loki {
 /**
  * @brief RAII wrapper around a gnuplot pipe.
  *
- * Opens a persistent gnuplot process via popen() on construction and closes
- * it cleanly on destruction. All gnuplot commands are sent through send() or
- * the equivalent operator().
+ * Opens a gnuplot process via popen() on construction and closes it cleanly
+ * on destruction. All gnuplot commands are sent through send() or the
+ * equivalent operator().
+ *
+ * When gnuplot cannot be started (not installed, not in PATH), the object is
+ * created without a pipe and every command is ignored: the program logs one
+ * warning, skips its plots and still writes its CSV files and protocols.
+ *
+ * The command that starts gnuplot is "gnuplot", or the value of the
+ * environment variable LOKI_GNUPLOT when it is set (full path to the
+ * executable, e.g. C:/msys64/ucrt64/bin/gnuplot.exe).
  *
  * Usage example:
  * @code
@@ -22,21 +30,15 @@ namespace loki {
  *   gp("plot 'data.dat' u 1:2 w l");
  * @endcode
  *
- * @throws loki::IoException if gnuplot cannot be opened on construction.
- * @throws loki::IoException if a command cannot be sent (pipe closed).
+ * @throws loki::IoException if a command cannot be written to an open pipe.
  */
 class Gnuplot {
 public:
 
-    // ── Construction / destruction ────────────────────────────────────────────
-
     /**
-     * @brief Opens a gnuplot pipe.
-     *
-     * Launches gnuplot with the -persist flag so the window stays open after
-     * the pipe is closed.
-     *
-     * @throws IoException if popen() fails (gnuplot not found or not in PATH).
+     * @brief Opens a gnuplot pipe, or creates an inactive object when gnuplot
+     *        is not available (see isAvailable()). Does not throw for a
+     *        missing gnuplot.
      */
     Gnuplot();
 
@@ -53,33 +55,36 @@ public:
     Gnuplot(Gnuplot&&)                 noexcept;
     Gnuplot& operator=(Gnuplot&&)      noexcept;
 
-    // ── Command interface ─────────────────────────────────────────────────────
-
     /**
      * @brief Sends a single gnuplot command followed by a newline.
      *
+     * Does nothing when the object has no pipe (gnuplot not available).
+     *
      * @param cmd Gnuplot command string (without trailing newline).
-     * @throws IoException if the pipe has been closed or writing fails.
+     * @throws IoException if writing to the open pipe fails.
      */
     void send(const std::string& cmd);
 
     /**
      * @brief Syntactic sugar for send().
      *
-     * Allows the object to be called like a function, preserving the usage
-     * pattern of the original t_gnuplot implementation.
-     *
      * @param cmd Gnuplot command string.
-     * @throws IoException if the pipe has been closed or writing fails.
+     * @throws IoException if writing to the open pipe fails.
      */
     void operator()(const std::string& cmd);
-
-    // ── State ─────────────────────────────────────────────────────────────────
 
     /**
      * @brief Returns true if the gnuplot pipe is open and ready.
      */
     [[nodiscard]] bool isOpen() const noexcept;
+
+    /**
+     * @brief Returns true if gnuplot can be started.
+     *
+     * Runs "gnuplot --version" once per process and caches the result. The
+     * first call that finds gnuplot missing logs a warning.
+     */
+    [[nodiscard]] static bool isAvailable();
 
 private:
 

@@ -48,6 +48,25 @@ function(loki_add_e2e_cmd cfgName cmd)
     set_tests_properties("e2e: loki ${cmd}" PROPERTIES LABELS "e2e" TIMEOUT 600)
 endfunction()
 
+# loki_add_e2e_nognuplot(<config stem> <command>)
+# Runs "loki <command> config.json" with the plots of the sample config on and
+# gnuplot missing: the program must skip the plots and still write its output.
+function(loki_add_e2e_nognuplot cfgName cmd)
+    add_test(
+        NAME    "e2e: loki ${cmd} without gnuplot"
+        COMMAND ${CMAKE_COMMAND}
+                -DEXE=$<TARGET_FILE:loki>
+                -DCMD=${cmd}
+                -DNO_GNUPLOT=ON
+                -DCONFIG=${LOKI_SAMPLES_DIR}/config/${cfgName}.json
+                -DSAMPLES=${LOKI_SAMPLES_DIR}
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work/nognuplot_${cmd}
+                "-DOUTPUT_DIRS=PROTOCOLS;CSV"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/runApp.cmake)
+    set_tests_properties("e2e: loki ${cmd} without gnuplot"
+                         PROPERTIES LABELS "e2e" TIMEOUT 600)
+endfunction()
+
 # loki (overview program) writes only the log when plots are off.
 loki_add_e2e(loki_homogeneity loki LOG)
 loki_add_e2e(homogenization   homogenization)
@@ -90,3 +109,24 @@ loki_add_e2e_cmd(spline           spline)
 loki_add_e2e_cmd(spatial          spatial)
 loki_add_e2e_cmd(geodesy          geodesy)
 loki_add_e2e_cmd(multivariate     multivariate)
+
+# The same samples with plots on and gnuplot missing.
+loki_add_e2e_nognuplot(homogenization   homogeneity)
+loki_add_e2e_nognuplot(outlier          outlier)
+loki_add_e2e_nognuplot(filter           filter)
+loki_add_e2e_nognuplot(regression       regression)
+loki_add_e2e_nognuplot(stationarity     stationarity)
+loki_add_e2e_nognuplot(arima            arima)
+loki_add_e2e_nognuplot(ssa              ssa)
+loki_add_e2e_nognuplot(decomposition    decomposition)
+loki_add_e2e_nognuplot(spectral         spectral)
+loki_add_e2e_nognuplot(kalman           kalman)
+loki_add_e2e_nognuplot(qc               qc)
+loki_add_e2e_nognuplot(clustering       clustering)
+loki_add_e2e_nognuplot(simulate         simulate)
+loki_add_e2e_nognuplot(evt              evt)
+loki_add_e2e_nognuplot(kriging          kriging)
+loki_add_e2e_nognuplot(spline           spline)
+loki_add_e2e_nognuplot(spatial          spatial)
+loki_add_e2e_nognuplot(geodesy          geodesy)
+loki_add_e2e_nognuplot(multivariate     multivariate)

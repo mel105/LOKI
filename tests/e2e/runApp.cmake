@@ -10,6 +10,9 @@
 #   1. Fresh workspace WORK with a copy of samples/INPUT.
 #   2. Copy of the config with workspace = WORK and all plot flags off
 #      (gnuplot may be missing on the test machine).
+#      With -DNO_GNUPLOT=ON the plot flags stay on and LOKI_GNUPLOT points to
+#      a missing executable: the run must still succeed and log that plots
+#      are skipped.
 #   3. Run the program in WORK (with CMD first when set, e.g. "loki outlier"); it must exit with 0 and write at least one
 #      file into one of OUTPUT_DIRS (default: PROTOCOLS;CSV).
 # =============================================================================
@@ -30,7 +33,9 @@ file(READ "${CONFIG}" cfg)
 
 # Turn off every boolean in "plots" (top level and one nested level).
 string(JSON plotsType ERROR_VARIABLE err TYPE "${cfg}" plots)
-if(plotsType STREQUAL "OBJECT")
+if(NO_GNUPLOT)
+    set(ENV{LOKI_GNUPLOT} "${WORK}/no_such_gnuplot")
+elseif(plotsType STREQUAL "OBJECT")
     string(JSON nPlots LENGTH "${cfg}" plots)
     if(nPlots GREATER 0)
         math(EXPR last "${nPlots} - 1")
@@ -87,5 +92,9 @@ list(LENGTH produced nProduced)
 if(nProduced EQUAL 0)
     message("${out}")
     message(FATAL_ERROR "${EXE} wrote no file into OUTPUT/{${OUTPUT_DIRS}}")
+endif()
+if(NO_GNUPLOT AND NOT out MATCHES "plots are skipped")
+    message("${out}")
+    message(FATAL_ERROR "${EXE} did not report the missing gnuplot")
 endif()
 message(STATUS "${EXE}: ${nProduced} output file(s)")
