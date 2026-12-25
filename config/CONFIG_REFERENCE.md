@@ -35,6 +35,7 @@ Program-specific sections (`outlier`, `homogeneity`) are ignored by programs tha
 22. [loki_geodesy](#22-loki_geodesy)
 23. [loki_multivariate](#23-loki_multivariate)
 24. [loki_gnss](#24-loki_gnss)
+25. [loki_transform](#25-loki_transform)
 
 ---
 
@@ -6302,11 +6303,11 @@ hull fall back to the nearest observed value with a logged warning.
 
 # 22. loki_geodesy
 
-`loki_geodesy` performs geodetic coordinate transformations between the
-coordinate systems ECEF, GEOD, ENU and SPHERE, propagates covariance matrices
-between systems using the analytical Jacobian, validates the propagation by
-Monte Carlo simulation, and computes geodesic distances and azimuths between
-point pairs using Vincenty or Haversine formulae.
+`loki_geodesy` computes the length and the azimuths of the geodesic between
+consecutive points of a file (second geodetic problem), on the ellipsoid or on
+a sphere. Conversion between coordinate systems, with or without accuracy, is
+the job of `loki_transform` (Section 25); the old tasks `"transform"` and
+`"monte_carlo"` have moved there.
 
 ---
 
@@ -6317,54 +6318,29 @@ point pairs using Vincenty or Haversine formulae.
     "workspace": "C:/data/project",
 
     "geodesy": {
-        "task": "transform",
-        "output_system": "geod",
         "ellipsoid": "WGS84",
-
+        "distance_method": "vincenty",
         "input": {
             "file": "stations.csv",
             "delimiter": ";",
-            "coord_system": "ecef",
-            "state_size": 3
+            "coord_system": "geod"
         }
     }
 }
 ```
 
-This reads ECEF coordinates from `INPUT/stations.csv`, transforms them to
-geodetic (lat, lon, h) on the WGS84 ellipsoid, writes a protocol to
-`OUTPUT/PROTOCOLS/geodesy_protocol.txt`, and exits.
-
 ---
 
-## 22.2 Tasks
-
-The `geodesy.task` key controls the pipeline:
-
-| Task | Description |
-|------|-------------|
-| `"transform"` | Transform coordinates. The covariance is propagated too when the input file has it. No gnuplot plots. |
-| `"monte_carlo"` | Transform + propagate covariance (Jacobian) + validate by Monte Carlo. Generates covariance panel plots per point. |
-| `"distance"` | Compute geodesic distance and azimuths between consecutive point pairs. |
-
----
-
-## 22.3 Top-level geodesy keys
+## 22.2 Top-level geodesy keys
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"transform"` | Pipeline task. See Section 22.2. |
-| `output_system` | string | `"geod"` | Target coordinate system. See Section 22.5. |
-| `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.4. |
-| `ref_body` | string | `"ellipsoid"` | Meaning of `enu_origin`: `"ellipsoid"` = geodetic latitude, longitude and height, `"sphere"` = spherical latitude, longitude and `h` is the radius from the Earth centre. Conversions between GEOD and ENU always use the ellipsoid. |
-| `distance_method` | string | `"vincenty"` | Distance formula. `"vincenty"` (accurate, iterative) or `"haversine"` (fast, spherical approximation). |
-| `mc_samples` | int | `1000` | Number of Monte Carlo samples for covariance validation. Used only for `task = "monte_carlo"`. |
-| `mc_tolerance` | double | `0.05` | Maximum acceptable relative difference between analytical and empirical variance diagonal. |
-| `confidence_level` | double | `0.95` | Confidence level for error ellipse computation. Used in covariance panel plots. |
+| `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.3. |
+| `distance_method` | string | `"vincenty"` | Distance formula. `"vincenty"` (geodesic on the ellipsoid) or `"haversine"` (great circle on a sphere, error up to about 0.5 %). |
 
 ---
 
-## 22.4 Reference ellipsoids
+## 22.3 Reference ellipsoids
 
 | Name | a [m] | 1/f | Use |
 |------|-------|-----|-----|
@@ -6380,249 +6356,42 @@ use `"Bessel"`.
 
 ---
 
-## 22.5 Coordinate systems
+## 22.4 ENU origin
 
-| `coord_system` / `output_system` | Columns | Units |
-|-----------------------------------|---------|-------|
-| `"ecef"` | X, Y, Z | metres |
-| `"geod"` | lat, lon, h | degrees, degrees, metres |
-| `"enu"` | E, N, U | metres (relative to `enu_origin`) |
-| `"sphere"` | lat, lon, R | degrees, degrees, metres |
-
-Any combination of input → output is supported, except identity (same system
-in and out) which is a no-op and is logged as a warning.
-
----
-
-## 22.6 ENU origin
-
-Required when `coord_system = "enu"` or `output_system = "enu"`. Specifies
-the geodetic coordinates of the local origin on the reference ellipsoid.
-
-```json
-"enu_origin": {
-    "lat":  48.148600,
-    "lon":  17.107700,
-    "h":    134.0
-}
-```
+Needed only for input in the ENU system.
 
 | Key | Type | Units | Description |
 |-----|------|-------|-------------|
-| `lat` | double | degrees | Geodetic latitude of ENU origin. |
-| `lon` | double | degrees | Geodetic longitude of ENU origin. |
-| `h` | double | metres | Ellipsoidal height of ENU origin. |
+| `enu_origin.lat` | double | degrees | Geodetic latitude of the ENU origin. |
+| `enu_origin.lon` | double | degrees | Geodetic longitude of the ENU origin. |
+| `enu_origin.h` | double | metres | Ellipsoidal height of the ENU origin. |
 
 ---
 
-## 22.7 Input sub-section
+## 22.5 Input sub-section
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `file` | string | — | Input file name, relative to `workspace/INPUT/`. Required. |
 | `delimiter` | string | `";"` | Column delimiter. |
-| `coord_system` | string | `"ecef"` | Input coordinate system. See Section 22.5. |
-| `state_size` | int | `3` | Number of coordinate components. Always 3 for current systems. |
+| `coord_system` | string | `"ecef"` | Input coordinate system. See Section 25.4. |
+| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. |
 
-### 22.7.1 Input file format — coordinates only
-
-```
-# X[m];Y[m];Z[m]
-4074868.2239;1254192.6279;4728016.3177
-3972073.7666;1022648.9453;4868397.5605
-```
-
-Lines starting with `#` are skipped.
-
-### 22.7.2 Input file format — coordinates with covariance
-
-When `task = "monte_carlo"`, the input file must contain the upper triangle
-of the 3×3 covariance matrix appended after the coordinates:
-
-```
-# X[m];Y[m];Z[m];C00;C01;C02;C11;C12;C22
-4074868.2239;1254192.6279;4728016.3177;1000;30;50;800;30;200
-```
-
-The covariance matrix is reconstructed symmetrically from the upper triangle.
-Units of the covariance matrix must match units of the coordinates (m² for
-ECEF, deg² for GEOD). The matrix must be positive definite — a Cholesky
-factorisation is attempted at load time and an error is raised if it fails.
+Lines starting with `#` are skipped. Accuracy columns are ignored.
 
 ---
 
-## 22.8 Use case configurations
-
-### 22.8.1 Transform coordinates only (no covariance)
-
-```json
-{
-    "workspace": "C:/data/project",
-    "geodesy": {
-        "task": "transform",
-        "output_system": "geod",
-        "ellipsoid": "WGS84",
-        "input": {
-            "file": "stations_ecef.csv",
-            "delimiter": ";",
-            "coord_system": "ecef",
-            "state_size": 3
-        }
-    }
-}
-```
-
-Output: `geodesy_protocol.txt` with transformed coordinates.
-No covariance columns needed in input file.
-
-### 22.8.2 Transform coordinates and covariance matrix
-
-```json
-{
-    "workspace": "C:/data/project",
-    "geodesy": {
-        "task": "monte_carlo",
-        "output_system": "geod",
-        "ellipsoid": "WGS84",
-        "mc_samples": 10000,
-        "mc_tolerance": 0.10,
-        "confidence_level": 0.95,
-        "input": {
-            "file": "stations_ecef_with_cov.csv",
-            "delimiter": ";",
-            "coord_system": "ecef",
-            "state_size": 3
-        }
-    }
-}
-```
-
-Input file must contain 9 columns: X;Y;Z;C00;C01;C02;C11;C12;C22.
-
-Output:
-- Protocol with analytical covariance per point (input sigma, output sigma,
-  full covariance matrix).
-- Monte Carlo validation table (analytical vs empirical variance, rel. diff).
-- For each point: two PNG covariance panels — empirical and analytical —
-  showing the 3×3 scatter/histogram matrix.
-
-Increase `mc_samples` for tighter empirical estimates (10 000 gives ~1% MC
-error on variance). Increase `mc_tolerance` if MC consistently fails by a
-small margin (~0.06–0.10) due to finite sample noise.
-
-### 22.8.3 Transform to local ENU
-
-```json
-{
-    "workspace": "C:/data/project",
-    "geodesy": {
-        "task": "transform",
-        "output_system": "enu",
-        "ellipsoid": "WGS84",
-        "ref_body": "ellipsoid",
-        "enu_origin": {
-            "lat":  48.148600,
-            "lon":  17.107700,
-            "h":    134.0
-        },
-        "input": {
-            "file": "stations_ecef.csv",
-            "delimiter": ";",
-            "coord_system": "ecef",
-            "state_size": 3
-        }
-    }
-}
-```
-
-### 22.8.4 First geodetic problem — geodesic distance and azimuth
-
-```json
-{
-    "workspace": "C:/data/project",
-    "geodesy": {
-        "task": "distance",
-        "ellipsoid": "WGS84",
-        "distance_method": "vincenty",
-        "input": {
-            "file": "stations_geod.csv",
-            "delimiter": ";",
-            "coord_system": "geod",
-            "state_size": 3
-        }
-    }
-}
-```
-
-Computes Vincenty inverse formula between consecutive point pairs.
-Output in protocol: distance [m], forward azimuth [deg], reverse azimuth [deg].
-
-Use `"haversine"` for a fast spherical approximation (error < 0.3% for
-distances < 500 km).
-
----
-
-## 22.9 Output files
+## 22.6 Output files
 
 | File | Location | Description |
 |------|----------|-------------|
-| `geodesy_protocol.txt` | `PROTOCOLS/` | Transformed coordinates, input/output sigma and covariance per point (if covariance loaded), MC validation table, geodesic distances. |
-| `geodesy_[dataset]_ecef_to_geod_pt[N]_empirical_covariance.png` | `IMG/` | 3×3 covariance panel using empirical (MC) covariance matrix. |
-| `geodesy_[dataset]_ecef_to_geod_pt[N]_analytical_covariance.png` | `IMG/` | 3×3 covariance panel using analytical (Jacobian) covariance matrix. |
-
-Plots can be switched off in the `plots` block:
+| `geodesy_protocol.txt` | `PROTOCOLS/` | Points in geodetic coordinates, distances and azimuths. |
+| `geodesy_[dataset]_distances.csv` | `CSV/` | One row for each pair of consecutive points. |
+| `geodesy_[dataset]_pairs_distances.png` | `IMG/` | Bar chart of the distances (gnuplot, command line only). |
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `geod_covariance_panel` | bool | `true` | Covariance panel per point (`monte_carlo` task). |
-| `geod_distance_bar` | bool | `true` | Bar chart of geodesic distances (`distance` task). |
-
-The covariance panel layout follows the standard scatter matrix convention:
-- **Diagonal**: horizontal histogram of MC samples + fitted normal PDF. Title shows sigma.
-- **Lower triangle** (`iRow > iCol`): scatter of samples with error ellipse and Helmert curve. Title shows covariance.
-- **Upper triangle** (`iRow < iCol`): scatter with OLS regression line. Title shows R[p-value].
-
----
-
-## 22.10 Covariance propagation — technical note
-
-The analytical covariance matrix in the output system is computed as:
-
-```
-Sigma_out = J^{-1} * Sigma_in * (J^{-1})^T
-```
-
-where J = d(ECEF)/d(GEOD_rad) is the 3×3 Jacobian of the forward
-transformation, inverted via LU decomposition. Angular output coordinates
-(lat, lon) are converted from radians to degrees by a diagonal scaling matrix
-T = diag(180/pi, 180/pi, 1):
-
-```
-Sigma_out_deg = T * Sigma_out_rad * T^T
-```
-
-The Monte Carlo validation draws N samples from the multivariate normal
-N(x, Sigma_in) using Cholesky factorisation, transforms each sample, and
-computes the empirical covariance of the outputs. The maximum relative
-difference on the diagonal is reported as `max_rel_diff`.
-
----
-
-## 22.11 Best practices
-
-- For GNSS data with sub-centimetre sigma, use `mc_samples = 10000` and
-  `mc_tolerance = 0.10`. With 2 000 samples the MC estimator has ~7% noise
-  on the variance, which routinely exceeds a 5% tolerance.
-- Always verify that input covariance matrices are positive definite before
-  running. A non-PD matrix causes the Cholesky step to fall back to identity,
-  making MC results meaningless.
-- For Central European station networks in S-JTSK, set `ellipsoid = "Bessel"`
-  to get correct radii of curvature.
-- For ENU transformations, the origin should be the approximate centroid of
-  the network to minimise linearisation error.
-- Use `task = "distance"` with `distance_method = "vincenty"` for precise
-  inter-station baselines. Haversine is adequate for rough estimates or
-  sorted ranking where absolute accuracy is not critical.
+| `geod_distance_bar` | bool | `true` | Bar chart of geodesic distances. |
 
 # 23. loki_multivariate
 
@@ -8459,3 +8228,123 @@ Use only files of one antenna. The files are ordered by time and overlapping
 epochs are used once. When the session continues after midnight (GPS time), the
 products of all days are downloaded and joined; SP3 and CLK come from the same
 product on all days.
+
+# 25. loki_transform
+
+`loki_transform` converts points between the coordinate systems ECEF, GEOD, ENU
+and SPHERE. When the file also holds the accuracy of the points, the covariance
+matrix is propagated to the output system, error ellipses are computed and the
+result is checked by a Monte Carlo simulation.
+
+---
+
+## 25.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "transform": {
+        "output_system": "geod",
+        "input": {
+            "file": "stations.csv",
+            "delimiter": ";",
+            "coord_system": "ecef",
+            "accuracy_format": "covariance",
+            "length_unit": "mm"
+        }
+    }
+}
+```
+
+With `output_system` equal to `coord_system` the coordinates stay as they are
+and the program only shows the given accuracy: ellipses and the covariance panel.
+
+---
+
+## 25.2 Top-level transform keys
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `output_system` | string | `"geod"` | Target coordinate system. See Section 25.4. |
+| `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.3. |
+| `ref_body` | string | `"ellipsoid"` | Meaning of `enu_origin`: `"ellipsoid"` = geodetic latitude, longitude and height, `"sphere"` = spherical latitude, longitude and `h` is the radius from the Earth centre. Conversions between GEOD and ENU always use the ellipsoid. |
+| `confidence_level` | double | `0.95` | Probability that the point lies inside the error ellipse. |
+| `enu_origin.lat` | double | — | Geodetic latitude of the ENU origin [deg]. Required when one of the systems is ENU. |
+| `enu_origin.lon` | double | — | Geodetic longitude of the ENU origin [deg]. |
+| `enu_origin.h` | double | — | Ellipsoidal height of the ENU origin [m]. |
+| `monte_carlo.points` | int | `4` | How many points, from the first one, are simulated and get a covariance panel. 0 = none. |
+| `monte_carlo.samples` | int | `5000` | Simulated coordinates of each point, at least 100. |
+| `monte_carlo.seed` | int | `42` | Seed of the random numbers. The same seed gives the same result. |
+| `monte_carlo.significance` | double | `0.001` | Significance level of the tests: probability of a false alarm. |
+
+---
+
+## 25.3 Input sub-section
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `file` | string | — | Input file name, relative to `workspace/INPUT/`. Required. |
+| `delimiter` | string | `";"` | Column delimiter. |
+| `coord_system` | string | `"ecef"` | Input coordinate system. See Section 25.4. |
+| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. |
+| `accuracy_format` | string | `"covariance"` | Meaning of the columns after the coordinates: `"covariance"` or `"sigma_correlation"`. |
+| `length_unit` | string | `"m"` | Unit of the accuracy columns: `"m"`, `"cm"` or `"mm"`. Coordinates are always in metres. |
+| `angle_unit` | string | `"deg"` | Unit of the accuracy of latitude and longitude: `"deg"`, `"arcsec"` or `"length"` (a length on the ground, in `length_unit`). |
+
+Columns of one row (`#` starts a comment):
+
+| `accuracy_format` | Columns |
+|-------------------|---------|
+| none | `c1;c2;c3` |
+| `"covariance"` | `c1;c2;c3;C11;C12;C13;C22;C23;C33` |
+| `"sigma_correlation"` | `c1;c2;c3;s1;s2;s3;r12;r13;r23` |
+
+A covariance is in squared units: 900 with `length_unit = "mm"` is a standard
+deviation of 30 mm, with `"m"` it would be 30 m. A matrix that is not positive
+semi-definite is refused with the number of the point.
+
+---
+
+## 25.4 Coordinate systems
+
+| `coord_system` / `output_system` | Columns | Units |
+|-----------------------------------|---------|-------|
+| `"ecef"` | X, Y, Z | metres |
+| `"geod"` | lat, lon, h | degrees, degrees, metres |
+| `"enu"` | E, N, U | metres, from `enu_origin` |
+| `"sphere"` | lat, lon, R | degrees, degrees, metres |
+
+---
+
+## 25.5 Output files
+
+| File | Location | Description |
+|------|----------|-------------|
+| `transform_[dataset]_protocol.txt` | `PROTOCOLS/` | Input and output coordinates, covariance, ellipses, Monte Carlo check. |
+| `transform_[dataset]_points.csv` | `CSV/` | Coordinates, standard deviations in output units and in metres, ellipses. |
+| `transform_[dataset]_covariance.csv` | `CSV/` | Simulated differences and propagated covariance of the simulated points [m]. |
+
+The plots are drawn by LOKI Studio (`points`, `accuracy`, `covariance_[n]`). The
+program itself needs no gnuplot.
+
+---
+
+## 25.6 How the accuracy is computed
+
+The covariance is propagated with the Jacobian `J` of the conversion:
+`S_out = J * S_in * J^T`. The simulation draws random errors with the input
+covariance, converts every simulated point with the exact formulas and compares
+the spread of the results with `S_out`:
+
+- a likelihood ratio test compares the two covariance matrices,
+- a chi-square test checks that the mean of the samples did not move.
+
+Both tests allow for the number of samples, so no tolerance has to be tuned. A
+difference means that the errors are too large for the linearised formulas,
+most often because of a wrong `length_unit`. The check says nothing about the
+real accuracy of the measurement.
+
+In the protocol and the plots, `[m]` of latitude and longitude is the length
+along the meridian and the parallel. The Helmert curve shows the standard
+deviation in each direction, multiplied by the same factor as the ellipse.

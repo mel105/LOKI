@@ -1,24 +1,36 @@
 {
-    "geodesy.task": {
-        "options": ["transform", "distance", "monte_carlo"],
-        "help": "transform = convert the points from input.coord_system to output_system, distance = the same plus lengths and azimuths between consecutive points, monte_carlo = the same as transform plus a simulated check of the accuracy."
-    },
-    "geodesy.output_system": {
-        "options": ["ecef", "geod", "sphere", "enu"],
-        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
-    },
     "geodesy.input.coord_system": {
-        "options": ["ecef", "geod", "sphere", "enu"],
+        "options": [
+            "ecef",
+            "geod",
+            "sphere",
+            "enu"
+        ],
         "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
     },
     "geodesy.ellipsoid": {
-        "options": ["WGS84", "GRS80", "Bessel", "Krasovsky", "Clarke1866"],
+        "options": [
+            "WGS84",
+            "GRS80",
+            "Bessel",
+            "Krasovsky",
+            "Clarke1866"
+        ],
         "help": "Ellipsoid of the geodetic coordinates. The choice changes only its size and shape, it does not shift the datum (no WGS84 to S-JTSK conversion)."
     },
-    "geodesy.ref_body": {
-        "options": ["ellipsoid", "sphere"],
-        "help": "Meaning of enu_origin. ellipsoid = geodetic latitude, longitude and height (usual), sphere = spherical latitude, longitude, and h is the radius from the Earth centre."
+    "geodesy.distance_method": {
+        "options": [
+            "vincenty",
+            "haversine"
+        ],
+        "help": "vincenty = geodesic on the ellipsoid, haversine = great circle on a sphere (error up to about 0.5 %)."
     },
-    "geodesy.distance_method": {"options": ["vincenty", "haversine"]},
-    "geodesy.input.delimiter": {"options": [";", ",", " ", "\t"]}
+    "geodesy.input.delimiter": {
+        "options": [
+            ";",
+            ",",
+            " ",
+            "\t"
+        ]
+    }
 }

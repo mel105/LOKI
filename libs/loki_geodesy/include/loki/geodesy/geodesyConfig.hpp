@@ -16,16 +16,10 @@ struct GeodesyEnuOriginConfig {
 };
 
 
-
+/// Settings of loki_geodesy (JSON section "geodesy").
 struct GeodesyConfig {
-    std::string            task{ "transform" };   ///< "transform" | "distance" | "monte_carlo"
-    std::string            outputSystem{ "geod" };///< Output coordinate system
     std::string            ellipsoid{ "WGS84" };  ///< Ellipsoid model name
-    std::string            refBody{ "ellipsoid" };///< "ellipsoid" | "sphere"
     std::string            distanceMethod{ "vincenty" }; ///< "vincenty" | "haversine"
-    int                    mcSamples{ 1000 };     ///< Monte Carlo sample count
-    double                 mcTolerance{ 0.05 };   ///< MC relative tolerance
-    double                 confidenceLevel{ 0.95 };
     GeodesyEnuOriginConfig enuOrigin{};
     GeodesyInputConfig     input{};
 };
@@ -38,7 +32,6 @@ struct GeodesyConfig {
  * @brief Plot flags of the geodesy pipeline (JSON section "plots").
  */
 struct GeodesyPlotConfig {
-    bool geodCovariancePanel {true};  ///< Monte Carlo covariance panel per point.
     bool geodDistanceBar     {true};  ///< Bar chart of geodesic distances.
 };
 

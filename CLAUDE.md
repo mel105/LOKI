@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `gnss` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -296,6 +296,16 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   (loki_core), `OutlierCleaner::fillStrategyFromString()` and `OutlierCleaner::makeConfig()`
   (loki_outlier).
 
+### Geodesy programs
+- The Geodesy group has several programs over one library `loki_geodesy`:
+  `loki_transform` (coordinates with covariance, `TransformAnalyzer`) and `loki_geodesy`
+  (geodetic problems: distances and azimuths). Next: datum shifts and projections in
+  `loki_transform`, then the first geodetic problem in `loki_geodesy`.
+- Convert points with `CoordConverter`; a new coordinate system is added there.
+- `checkPropagation()` compares the propagated covariance with a simulation,
+  `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
+- `loki_transform` has no gnuplot plots, only `gui/studio/plots/transform.py`.
+
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
 - Include paths follow `#include <loki/<module>/<class>.hpp>`.
@@ -361,6 +371,7 @@ loki/
 |   +-- loki_spline/
 |   +-- loki_spatial/
 |   +-- loki_geodesy/
+|   +-- loki_transform/              <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_climatology/            <- PLANNED
@@ -386,7 +397,7 @@ loki/
 |   |                          simpleKriging, ordinaryKriging, universalKriging,
 |   |                          krigingFactory, bspline, bsplineFit,
 |   |                          spatialTypes, spatialVariogram, rbf, naturalNeighbor,
-|   |                          ellipsoid, interpolation,
+|   |                          ellipsoid, errorEllipse, interpolation,
 |   |                          keplerOrbit, sphericalHarmonics, legendrePolynomials,
 |   |                          stokesIntegral)
 |   +-- loki_outlier/

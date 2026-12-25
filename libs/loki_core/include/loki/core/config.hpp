@@ -177,6 +177,9 @@ struct GeodesyInputConfig {
     std::string coordSystem{ "ecef" };     ///< "ecef" | "geod" | "sphere" | "enu"
     int         stateSize{ 3 };            ///< 3 (pos only) or 6 (pos + velocity)
     bool        hasCovarariance{ false };  ///< True if file contains covariance columns
+    /// Meaning of the columns after the coordinates: "covariance" = upper triangle of the
+    /// matrix, "sigma_correlation" = standard deviations, then correlations (12, 13, 23).
+    std::string accuracyFormat{ "covariance" };
 };
 
 // -----------------------------------------------------------------------------

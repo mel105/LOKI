@@ -102,7 +102,8 @@ the format set by `plots.output_format`:
 | Spline | `overview`, `crossval`, `diagnostics` |
 | Spatial | `map`, `uncertainty`, `variogram`, `crossval` |
 | Multivariate | `channels`, `correlation`, and for each enabled method `ccf`, `pca`, `pca_scores`, `mssa`, `var`, `var_residuals`, `factor`, `factor_scores`, `cca`, `lda`, `mahalanobis`, `manova` |
-| Geodesy | `points`, `accuracy`, `distances`, `montecarlo` |
+| Transform | `points`, `accuracy`, and for each simulated point `covariance_[n]` |
+| Geodetic problems | `distances` |
 | GNSS | `satcount`, `skyplot`, `elevation`, `spp_...` / `ppp_...`: `solution`, `position`, `scatter`, `residuals`; `spp_isb`, `ppp_satellites`; `trajectory`, `motion` (kinematic) |
 
 No program uses gnuplot in Studio: the plot flags in `plots` and `gnss.figures` have no

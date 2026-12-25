@@ -206,6 +206,7 @@ For a full description of all configuration options, see [`CONFIG_REFERENCE.md`]
 | [`loki_evt`](libs/loki_evt) | Extreme Value Theory: GPD/POT, GEV/block maxima, profile likelihood CI |
 | [`loki_kriging`](libs/loki_kriging) | Temporal Kriging: Simple, Ordinary, Universal; variogram fitting, LOO CV |
 | [`loki_spline`](libs/loki_spline) | B-spline approximation with k-fold CV for automatic control point selection |
+| [`loki_geodesy`](libs/loki_geodesy) | Geodesics (distances, azimuths) and coordinate conversion with covariance propagation (program `loki_transform`) |
 
 All modules share a common [`loki_core`](libs/loki_core) library providing the `TimeSeries`
 and `TimeStamp` types, data loading, logging, mathematical primitives (LSQ, SVD, Kriging
@@ -233,7 +234,6 @@ Configuration reference: [`CONFIG_REFERENCE.md`](config/CONFIG_REFERENCE.md)
 - `loki_spatial` -- 2D spatial Kriging and interpolation *(in development)*
 - `loki_multivariate` -- multivariate time series analysis *(planned)*
 - `loki_wavelet` -- discrete and continuous wavelet transform *(planned)*
-- `loki_geodesy` -- geodetic computations *(planned)*
 
 ---
 

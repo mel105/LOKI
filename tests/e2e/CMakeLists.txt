@@ -87,6 +87,7 @@ loki_add_e2e(kriging          loki_kriging_app)
 loki_add_e2e(spline           loki_spline_app)
 loki_add_e2e(spatial          loki_spatial_app)
 loki_add_e2e(geodesy          loki_geodesy_app)
+loki_add_e2e(transform        loki_transform_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".
@@ -108,6 +109,7 @@ loki_add_e2e_cmd(kriging          kriging)
 loki_add_e2e_cmd(spline           spline)
 loki_add_e2e_cmd(spatial          spatial)
 loki_add_e2e_cmd(geodesy          geodesy)
+loki_add_e2e_cmd(transform        transform)
 loki_add_e2e_cmd(multivariate     multivariate)
 
 # The same samples with plots on and gnuplot missing.

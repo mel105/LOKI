@@ -1,0 +1,37 @@
+{
+    "workspace": "..",
+
+    "output": {
+        "log_level": "info"
+    },
+
+    "transform": {
+        "output_system": "geod",
+        "ellipsoid": "WGS84",
+        "ref_body": "ellipsoid",
+        "confidence_level": 0.95,
+
+        "enu_origin": {
+            "lat": 50.024884,
+            "lon": 15.802715,
+            "h": 234.0
+        },
+
+        "monte_carlo": {
+            "points": 4,
+            "samples": 5000,
+            "seed": 42,
+            "significance": 0.001
+        },
+
+        "input": {
+            "file": "test_ecef_with_cov.csv",
+            "delimiter": ";",
+            "coord_system": "ecef",
+            "state_size": 3,
+            "accuracy_format": "covariance",
+            "length_unit": "mm",
+            "angle_unit": "deg"
+        }
+    }
+}

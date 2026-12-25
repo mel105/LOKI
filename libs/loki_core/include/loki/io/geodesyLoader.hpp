@@ -48,6 +48,10 @@ struct GeodesyLoadResult {
  * Column layout (stateSize=6, with 6x6 covariance -- 21 upper-triangle columns):
  *   c0  c1  c2  v0  v1  v2  cov00  cov01 ... (21 elements, upper triangle)
  *
+ * With accuracyFormat = "sigma_correlation" the 6 (21) extra columns are the
+ * standard deviations followed by the correlations, row by row:
+ *   c0  c1  c2  s0  s1  s2  r01  r02  r12
+ *
  * Covariance presence is auto-detected from the column count of the first
  * data line.
  *
@@ -93,6 +97,10 @@ private:
     // Reconstruct symmetric NxN matrix from upper-triangle elements (row-major)
     static Eigen::MatrixXd _upperTriangleToMatrix(
         const std::vector<double>& vals, int N, std::size_t offset);
+
+    // Covariance from N standard deviations followed by the correlations (row-major)
+    static Eigen::MatrixXd _sigmaCorrelationToMatrix(
+        const std::vector<double>& vals, int N, std::size_t offset, int lineNo);
 };
 
 } // namespace loki::io

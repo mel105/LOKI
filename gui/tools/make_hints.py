@@ -38,6 +38,7 @@ SECTION = {
     "arima": 10, "ssa": 11, "decomposition": 12, "spectral": 13, "kalman": 14, "qc": 15,
     "clustering": 16, "simulate": 17, "evt": 18, "kriging": 19, "spline": 20,
     "spatial": 21, "geodesy": 22, "multivariate": 23, "gnss": 24,
+    "transform": 25,
 }
 COMMON_SECTIONS = {1: "input", 2: "output", 3: "plots", 4: "stats"}
 
