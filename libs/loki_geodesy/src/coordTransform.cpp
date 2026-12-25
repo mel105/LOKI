@@ -377,16 +377,18 @@ GeodPoint loki::geodesy::sphere2geod(const SpherePoint& p, const Ellipsoid& ell)
 
 EnuPoint loki::geodesy::sphere2enu(const SpherePoint& p,
                                     const GeodPoint& origin,
+                                    RefBody ref,
                                     const Ellipsoid& ell)
 {
-    return ecef2enu(sphere2ecef(p), origin, RefBody::SPHERE, ell);
+    return ecef2enu(sphere2ecef(p), origin, ref, ell);
 }
 
 SpherePoint loki::geodesy::enu2sphere(const EnuPoint& p,
                                        const GeodPoint& origin,
+                                       RefBody ref,
                                        const Ellipsoid& ell)
 {
-    return ecef2sphere(enu2ecef(p, origin, RefBody::SPHERE, ell));
+    return ecef2sphere(enu2ecef(p, origin, ref, ell));
 }
 
 // ---------------------------------------------------------------------------
@@ -513,7 +515,7 @@ void loki::geodesy::trEcef2Geod(const Eigen::VectorXd& ecefPos,
 void loki::geodesy::trEcef2Enu(const Eigen::VectorXd& ecefPos,
                                  const Eigen::MatrixXd& ecefCov,
                                  const GeodPoint& origin,
-                                 RefBody /*ref*/,
+                                 RefBody ref,
                                  const Ellipsoid& ell,
                                  Eigen::VectorXd& enuPos,
                                  Eigen::MatrixXd& enuCov)
@@ -524,7 +526,7 @@ void loki::geodesy::trEcef2Enu(const Eigen::VectorXd& ecefPos,
             "trEcef2Enu: state vector must be size 3 or 6");
 
     EcefPoint ep{ ecefPos(0), ecefPos(1), ecefPos(2) };
-    EnuPoint  en = ecef2enu(ep, origin, RefBody::ELLIPSOID, ell);
+    EnuPoint  en = ecef2enu(ep, origin, ref, ell);
     enuPos.resize(N);
     enuPos(0) = en.e; enuPos(1) = en.n; enuPos(2) = en.u;
 
@@ -714,6 +716,7 @@ void loki::geodesy::trSphere2Geod(const Eigen::VectorXd& sphPos,
 void loki::geodesy::trSphere2Enu(const Eigen::VectorXd& sphPos,
                                    const Eigen::MatrixXd& sphCov,
                                    const GeodPoint& origin,
+                                   RefBody ref,
                                    const Ellipsoid& ell,
                                    Eigen::VectorXd& enuPos,
                                    Eigen::MatrixXd& enuCov)
@@ -721,18 +724,19 @@ void loki::geodesy::trSphere2Enu(const Eigen::VectorXd& sphPos,
     Eigen::VectorXd ecefPos;
     Eigen::MatrixXd ecefCov;
     trSphere2Ecef(sphPos, sphCov, ecefPos, ecefCov);
-    trEcef2Enu(ecefPos, ecefCov, origin, RefBody::SPHERE, ell, enuPos, enuCov);
+    trEcef2Enu(ecefPos, ecefCov, origin, ref, ell, enuPos, enuCov);
 }
 
 void loki::geodesy::trEnu2Sphere(const Eigen::VectorXd& enuPos,
                                    const Eigen::MatrixXd& enuCov,
                                    const GeodPoint& origin,
+                                   RefBody ref,
                                    const Ellipsoid& ell,
                                    Eigen::VectorXd& sphPos,
                                    Eigen::MatrixXd& sphCov)
 {
     Eigen::VectorXd ecefPos;
     Eigen::MatrixXd ecefCov;
-    trEnu2Ecef(enuPos, enuCov, origin, RefBody::SPHERE, ell, ecefPos, ecefCov);
+    trEnu2Ecef(enuPos, enuCov, origin, ref, ell, ecefPos, ecefCov);
     trEcef2Sphere(ecefPos, ecefCov, sphPos, sphCov);
 }

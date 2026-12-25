@@ -5,6 +5,7 @@
 #include <loki/math/ellipsoid.hpp>
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 using namespace loki::geodesy;
@@ -173,4 +174,40 @@ TEST_CASE("trGeod2Ecef -> trEcef2Geod preserves position and covariance", "[geod
 
     REQUIRE((geodBack - geod).cwiseAbs().maxCoeff() < 1.0e-8);
     REQUIRE((covBack - cov).cwiseAbs().maxCoeff() < 1.0e-9 * cov.maxCoeff() + 1.0e-20);
+}
+
+TEST_CASE("SPHERE <-> ENU uses the same origin as ECEF <-> ENU", "[geodesy][coord]")
+{
+    const auto ell = makeEllipsoid(EllipsoidModel::WGS84);
+    const EcefPoint   p{GOPE_X, GOPE_Y, GOPE_Z};
+    const SpherePoint s = ecef2sphere(p);
+    const Eigen::MatrixXd cov = Eigen::MatrixXd::Zero(3, 3);
+    Eigen::VectorXd ecef(3), sph(3);
+    ecef << p.x, p.y, p.z;
+    sph << s.lat, s.lon, s.radius;
+
+    // The height of the origin is a radius when the reference body is a sphere.
+    const std::vector<std::pair<RefBody, GeodPoint>> cases{
+        {RefBody::ELLIPSOID, {49.9, 14.8, 500.0}},
+        {RefBody::SPHERE,    {49.7, 14.8, 6365000.0}}};
+    for (const auto& [ref, origin] : cases) {
+        const EnuPoint expected = ecef2enu(p, origin, ref, ell);
+        Eigen::VectorXd enu, enuFromEcef, back;
+        Eigen::MatrixXd covOut;
+        trSphere2Enu(sph, cov, origin, ref, ell, enu, covOut);
+        trEcef2Enu(ecef, cov, origin, ref, ell, enuFromEcef, covOut);
+        REQUIRE_THAT(enu(0), WithinAbs(expected.e, TOL_M));
+        REQUIRE_THAT(enu(1), WithinAbs(expected.n, TOL_M));
+        REQUIRE_THAT(enu(2), WithinAbs(expected.u, TOL_M));
+        REQUIRE((enu - enuFromEcef).cwiseAbs().maxCoeff() < TOL_M);
+
+        trEnu2Sphere(enu, cov, origin, ref, ell, back, covOut);
+        REQUIRE_THAT(back(0), WithinAbs(s.lat, TOL_DEG));
+        REQUIRE_THAT(back(1), WithinAbs(s.lon, TOL_DEG));
+        REQUIRE_THAT(back(2), WithinAbs(s.radius, TOL_M));
+
+        const SpherePoint pt = enu2sphere(sphere2enu(s, origin, ref, ell), origin, ref, ell);
+        REQUIRE_THAT(pt.lat,    WithinAbs(s.lat, TOL_DEG));
+        REQUIRE_THAT(pt.radius, WithinAbs(s.radius, TOL_M));
+    }
 }

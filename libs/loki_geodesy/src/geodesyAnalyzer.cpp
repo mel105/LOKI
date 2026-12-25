@@ -120,14 +120,14 @@ TransformResult GeodesyAnalyzer::_transformPoint(const Eigen::VectorXd& pos,
         else if (out == InputCoordSystem::GEOD)
             trEnu2Geod   (pos, cov, org, m_ell, outPos, outCov);
         else if (out == InputCoordSystem::SPHERE)
-            trEnu2Sphere (pos, cov, org, m_ell, outPos, outCov);
+            trEnu2Sphere (pos, cov, org, ref, m_ell, outPos, outCov);
     } else if (in == InputCoordSystem::SPHERE) {
         if      (out == InputCoordSystem::ECEF)
             trSphere2Ecef(pos, cov,             outPos, outCov);
         else if (out == InputCoordSystem::GEOD)
             trSphere2Geod(pos, cov, m_ell,      outPos, outCov);
         else if (out == InputCoordSystem::ENU)
-            trSphere2Enu (pos, cov, org, m_ell, outPos, outCov);
+            trSphere2Enu (pos, cov, org, ref, m_ell, outPos, outCov);
     }
 
     res.outputPos = outPos;

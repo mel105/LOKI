@@ -148,6 +148,7 @@ GeodPoint sphere2geod(const SpherePoint& p, const loki::math::Ellipsoid& ell);
  */
 EnuPoint sphere2enu(const SpherePoint& p,
                     const GeodPoint& origin,
+                    RefBody ref,
                     const loki::math::Ellipsoid& ell);
 
 /**
@@ -155,6 +156,7 @@ EnuPoint sphere2enu(const SpherePoint& p,
  */
 SpherePoint enu2sphere(const EnuPoint& p,
                        const GeodPoint& origin,
+                       RefBody ref,
                        const loki::math::Ellipsoid& ell);
 
 // ---------------------------------------------------------------------------
@@ -374,6 +376,7 @@ void trSphere2Geod(const Eigen::VectorXd& sphPos,
 void trSphere2Enu(const Eigen::VectorXd& sphPos,
                   const Eigen::MatrixXd& sphCov,
                   const GeodPoint& origin,
+                  RefBody ref,
                   const loki::math::Ellipsoid& ell,
                   Eigen::VectorXd& enuPos,
                   Eigen::MatrixXd& enuCov);
@@ -384,6 +387,7 @@ void trSphere2Enu(const Eigen::VectorXd& sphPos,
 void trEnu2Sphere(const Eigen::VectorXd& enuPos,
                   const Eigen::MatrixXd& enuCov,
                   const GeodPoint& origin,
+                  RefBody ref,
                   const loki::math::Ellipsoid& ell,
                   Eigen::VectorXd& sphPos,
                   Eigen::MatrixXd& sphCov);
