@@ -2,6 +2,7 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/math/bspline.hpp>
 #include <loki/math/bsplineFit.hpp>
 #include <loki/spline/plotSpline.hpp>
@@ -418,6 +419,27 @@ void SplineAnalyzer::_writeCsv(const SplineResult& result,
     }
 
     LOKI_INFO("  CSV written: " + path.string());
+
+    // Cross-validation curve and knots; knots are de-normalised to sample indices.
+    std::vector<double> nCtrl, rmse, knots;
+    for (const CvPoint& pt : result.cvCurve) {
+        nCtrl.push_back(static_cast<double>(pt.nCtrl));
+        rmse.push_back(pt.rmse);
+    }
+    const auto& fit = result.fit;
+    const std::size_t nClamped = static_cast<std::size_t>(result.degree) + 1;
+    for (std::size_t k = nClamped; k + nClamped < fit.knots.size(); ++k) {
+        knots.push_back(fit.knots[k] * (fit.tMax - fit.tMin) + fit.tMin);
+    }
+    loki::io::CsvTable table;
+    table.add("n_ctrl", nCtrl);
+    table.add("cv_rmse", rmse);
+    table.add("knot_index", knots);
+    table.add("n_ctrl_used", static_cast<double>(result.nCtrl));
+    table.add("degree", static_cast<double>(result.degree));
+    table.add("rmse", result.rmse);
+    table.add("r_squared", result.rSquared);
+    table.write(m_cfg.csvDir / (datasetName + "_" + component + "_spline_cv.csv"));
 }
 
 } // namespace loki::spline

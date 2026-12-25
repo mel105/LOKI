@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import time
@@ -174,6 +175,276 @@ class OutlierPlotsTest(unittest.TestCase):
         self.assertIn(picked[1], (900, 901))
 
 
+N = 300
+MJD = [50000 + i / 4 for i in range(N)]
+
+
+def wave(k: int = 1, n: int = N) -> list:
+    return [math.sin(0.07 * k * i) + 0.2 * math.sin(i * i + k) for i in range(n)]
+
+
+def small(n: int, start: float = 1.0, step: float = 1.0) -> list:
+    return [start + step * i for i in range(n)]
+
+
+def program_tables() -> dict:
+    """One small table of every kind: {program: [(file name, columns, plot types)]}."""
+    a, b, c = wave(1), wave(2), wave(3)
+    zero, one = [0] * N, [1] * N
+    alternating = [i % 2 for i in range(N)]
+    low, high = [v - 1 for v in a], [v + 1 for v in a]
+    sats = [("G01", "G02", "G03", "E01", "E02", "E03")[i % 6] for i in range(N)]
+    epochs = [60000 + (i // 6) * 30 / 86400 for i in range(N)]
+    variogram = {"lag": small(8), "gamma": small(8, 0.1, 0.1), "pairs": small(8, 10),
+                 "model_lag": small(20, 0, 0.4), "model_gamma": small(20, 0, 0.05),
+                 "model": ["spherical"], "nugget": [0.1], "sill": [0.9], "range": [5]}
+    grid = {"x": [i % 10 for i in range(100)], "y": [i // 10 for i in range(100)],
+            "value": wave(1, 100), "variance": [0.5] * 100}
+    pca = {"component": [1, 2], "explained": [0.7, 0.3], "channel": ["X", "Y", "Z"],
+           "loading_1": [0.5, -0.5, 0.1], "loading_2": [0.1, 0.2, 0.9]}
+    enu = {"mjd": MJD, "e_m": a, "n_m": b, "u_m": c}
+    sigma = {"sigma_e_m": one, "sigma_n_m": one, "sigma_u_m": one}
+    return {
+        "filter": [("filter_T_c.csv", {"time_mjd": MJD, "original": a, "filtered": b,
+                                       "residual": c}, ["overview", "diagnostics"])],
+        "regression": [
+            ("T_c_regression.csv", {"mjd": MJD, "original": a, "fitted": b, "residual": c},
+             ["overview", "diagnostics"]),
+            ("T_c_prediction.csv", {"mjd": [60000 + i for i in range(N)], "predicted": a,
+                                    "conf_low": low, "conf_high": high, "pred_low": low,
+                                    "pred_high": high}, ["prediction"]),
+            ("T_c_regression_influence.csv",
+             {"mjd": MJD, "leverage": high, "std_residual": a, "cooks_distance": high,
+              "leverage_threshold": [1.5], "cooks_threshold": [1.5]}, ["influence"])],
+        "stationarity": [("T_c_stationarity.csv",
+                          {"mjd": MJD, "original": a, "residual": b, "diff1": c, "diff2": c},
+                          ["overview", "correlogram", "diagnostics"])],
+        "arima": [("T_c_arima.csv",
+                   {"mjd": MJD + ["nan"] * 5, "original": a + ["nan"] * 5,
+                    "residual": ["nan"] * 2 + b[2:] + ["nan"] * 5,
+                    "fitted": ["nan"] * 2 + c[2:] + ["nan"] * 5,
+                    "forecast": ["nan"] * N + [0] * 5, "lower95": ["nan"] * N + [-1] * 5,
+                    "upper95": ["nan"] * N + [1] * 5},
+                   ["overview", "forecast", "correlogram", "diagnostics"])],
+        "ssa": [
+            ("T_c_ssa.csv", {"mjd": MJD, "original": a, "trend": b, "noise": c,
+                             "signal": ["nan"] * N}, ["overview", "diagnostics"]),
+            ("T_c_ssa_components.csv",
+             {"mjd": MJD, "F1": a, "F2": b, "F3": c, "component": [1, 2, 3],
+              "eigenvalue": [3, 2, 1], "variance": [0.6, 0.3, 0.1],
+              "group": ["signal", "signal", "noise"], "w1": [1, 0.5, 0], "w2": [0.5, 1, 0],
+              "w3": [0, 0, 1], "window": [30]}, ["components", "variance", "wcorr"])],
+        "decomposition": [("decomposition_T_c.csv",
+                           {"time_mjd": MJD, "original": a, "trend": b, "seasonal": c,
+                            "residual": c}, ["components", "diagnostics"])],
+        "spectral": [
+            ("spectral_T_c_spectrum.csv",
+             {"frequency_cpd": small(N, 0, 0.01), "power": high, "amplitude": high,
+              "peak_period_days": [10, 5], "method": ["fft"], "n_obs": [N],
+              "span_days": [100]}, ["spectrum"]),
+            ("spectral_T_c_spectrogram.csv",
+             {"mjd": [50000 + i // 30 for i in range(N)],
+              "frequency_cpd": [(i % 30) * 0.02 for i in range(N)], "power": high},
+             ["spectrogram"])],
+        "kalman": [("kalman_T_c_filter.csv",
+                    {"mjd": MJD, "measured": a, "filtered": b, "filtered_std": one,
+                     "innovation": c, "innovation_std": one, "gain": one,
+                     "forecast_mjd": [50080, 50081], "forecast": [0, 0],
+                     "forecast_std": [1, 2], "model": ["local_level"], "q": [1], "r": [1]},
+                    ["overview", "forecast", "innovations", "diagnostics"])],
+        "qc": [("qc_T_c_flags.csv",
+                {"mjd ": MJD, " utc ": ["x"] * N, " value ": a,
+                 " flag": [1 if 20 <= i < 30 else 6 if i == 50 else 0 for i in range(N)]},
+                ["overview", "coverage", "distribution"])],
+        "clustering": [("clustering_T_c_features.csv",
+                        {"mjd": MJD, "value": a, "label": [-1] + alternating[1:],
+                         "z_value": a, "z_slope": b, "cluster": [0, 1], "name": ["on", "off"],
+                         "method": ["dbscan"]}, ["overview", "features", "silhouette"])],
+        "simulate": [
+            ("simulate_T_c_envelope.csv", {"t": small(N), "p05": low, "p25": low, "p50": a,
+                                           "p75": high, "p95": high, "original": b},
+             ["envelope"]),
+            ("simulate_T_c_summary.csv",
+             {"sim_1": a, "sim_2": b, "sim_mean": c, "sim_std": high, "acf_sim": wave(1, 20),
+              "parameter": ["mean", "ar[1]"], "estimate": [1, 2], "lower_ci": [0, 2],
+              "upper_ci": [2, 2], "model": ["arima"]}, ["replicas", "statistics",
+                                                        "parameters"])],
+        "evt": [
+            ("evt_T_c_pot.csv",
+             {"value": small(50, 0.1, 0.1), "xi": [0.1], "sigma": [1], "threshold": [3],
+              "candidate": [2, 3, 4], "mean_excess": [1, 1, 1], "candidate_sigma": [1, 1, 1],
+              "candidate_xi": [0.1, 0, 0], "return_period": [10, 100, 1000],
+              "estimate": [4, 5, 6], "lower_ci": [3, 4, 5], "upper_ci": [5, 6, 8],
+              "time_unit": ["days"]}, ["pot_threshold", "pot_fit", "pot_return_levels"]),
+            ("evt_T_c_block_maxima.csv",
+             {"value": small(30), "xi": [0], "sigma": [5], "mu": [12],
+              "return_period": [10, 100], "estimate": [4, 5], "lower_ci": [4, 5],
+              "upper_ci": [4, 5], "time_unit": ["days"]},
+             ["block_maxima_fit", "block_maxima_return_levels"])],
+        "kriging": [
+            ("T_c_kriging_predictions.csv", {"mjd": MJD, "value": a, "ci_lower": low,
+                                             "ci_upper": high, "is_observed": alternating},
+             ["predictions"]),
+            ("T_c_kriging_variogram.csv", variogram, ["variogram"]),
+            ("T_c_kriging_crossval.csv", {"mjd": MJD, "error": a, "std_error": b},
+             ["crossval"])],
+        "spline": [
+            ("T_c_spline_fit.csv", {"index": small(N, 0), "mjd": MJD, "observed": a,
+                                    "fitted": b, "residual": c, "ci_lower": low,
+                                    "ci_upper": high}, ["overview", "diagnostics"]),
+            ("T_c_spline_cv.csv", {"n_ctrl": [5, 6, 7], "cv_rmse": [3, 2, 2],
+                                   "knot_index": [50, 100], "n_ctrl_used": [6],
+                                   "r_squared": [0.9]}, ["crossval"])],
+        "spatial": [
+            ("spatial_T_c_points.csv", {"x": [1, 5, 8], "y": [2, 3, 9], "value": [0, 1, 0]},
+             None),
+            ("spatial_T_c_grid.csv", grid, ["map", "uncertainty"]),
+            ("spatial_T_c_variogram.csv", variogram, ["variogram"]),
+            ("spatial_T_c_cv.csv", {"x": [1, 5, 8], "y": [2, 3, 9], "error": [-1, 0.1, 1]},
+             ["crossval"])],
+        "multivariate": [
+            ("multivariate_T_channels.csv", {"mjd": MJD, "X": a, "Y": b, "Z": c},
+             ["channels", "correlation"]),
+            ("multivariate_T_ccf.csv",
+             {"lag": small(21, -10), "ccf_1": wave(1, 21), "ccf_2": wave(2, 21),
+              "channel_a": ["X", "X"], "channel_b": ["Y", "Z"], "threshold": [0.1]}, ["ccf"]),
+            ("multivariate_T_pca.csv", {"mjd": MJD, "score_1": a, "score_2": b, **pca},
+             ["pca", "pca_scores"]),
+            ("multivariate_T_mssa.csv", {"mjd": MJD, "rc_1": a, "rc_2": b,
+                                         "explained": [0.8, 0.2], "window": [20]}, ["mssa"]),
+            ("multivariate_T_var.csv",
+             {"mjd": MJD, "residual_1": a, "residual_2": b, "channel": ["X", "Y"],
+              "order": [1], "coef_lag": [1] * 4, "coef_to": [1, 1, 2, 2],
+              "coef_from": [1, 2, 1, 2], "coef": [0.5, 0, 0, 0.5], "granger_from": [1, 2],
+              "granger_to": [2, 1], "granger_f": [9, 1], "granger_p": [0, 0.5],
+              "granger_significant": [1, 0]}, ["var", "var_residuals"]),
+            ("multivariate_T_factor.csv",
+             {"mjd": MJD, "score_1": a, "score_2": b, **pca, "communality": [0.9, 0.8, 0.1],
+              "rotation": ["varimax"]}, ["factor", "factor_scores"]),
+            ("multivariate_T_cca.csv", {"mjd": MJD, "x_1": a, "y_1": b, "pair": [1],
+                                        "correlation": [0.4]}, ["cca"]),
+            ("multivariate_T_lda.csv", {"ld_1": a, "ld_2": b, "true_label": alternating,
+                                        "predicted_label": zero, "accuracy": [0.5],
+                                        "method": ["LDA"]}, ["lda"]),
+            ("multivariate_T_mahalanobis.csv",
+             {"mjd": MJD, "distance2": [1e6] + high[1:], "outlier": [1] + zero[1:],
+              "threshold": [9], "n_channels": [3]}, ["mahalanobis"]),
+            ("multivariate_T_manova.csv",
+             {"root": [1], "eigenvalue": [2], "channel": ["X", "Y"], "mean_1": [1, -1],
+              "mean_2": [0, 1], "wilks_lambda": [0.5], "wilks_p": [0.01]}, ["manova"])],
+        "geodesy": [
+            ("geodesy_T_points.csv",
+             {"point": [1, 2], "out_1": [48, 49], "out_2": [17, 18], "out_3": [200, 300],
+              "sigma_out_1": [1, 2], "sigma_out_2": [1, 2], "sigma_out_3": [1, 2],
+              "input_system": ["ecef"], "output_system": ["geod"]}, ["points", "accuracy"]),
+            ("geodesy_T_distances.csv", {"pair": [1], "distance_m": [90000],
+                                         "azimuth_fwd_deg": [359], "method": ["vincenty"]},
+             ["distances"]),
+            ("geodesy_T_montecarlo.csv",
+             {"point": one, "sample_1": a, "sample_2": b, "sample_3": c, "cov_point": [1] * 9,
+              "cov_row": [1, 1, 1, 2, 2, 2, 3, 3, 3], "cov_col": [1, 2, 3] * 3,
+              "cov": [1, 0, 0, 0, 1, 0, 0, 0, 1], "input_system": ["ecef"],
+              "output_system": ["enu"]}, ["montecarlo"])],
+        "gnss": [
+            ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
+                                     "beidou": zero}, ["satcount"]),
+            ("gnss_T_sky.csv", {"mjd": epochs, "satellite": sats,
+                                "elevation_deg": [30 + i / 10 for i in range(N)],
+                                "azimuth_deg": small(N)}, ["skyplot", "elevation"]),
+            ("gnss_T_spp_epochs.csv", {"mjd": MJD, "clk_us": a, "pdop": high, "n_sats": one},
+             ["spp_solution"]),
+            ("gnss_T_ppp_epochs.csv", {"mjd": MJD, "clk_us": a, "ztd_total_m": high,
+                                       "n_sats": one}, ["ppp_solution"]),
+            ("gnss_T_spp_errors.csv", {**enu, "relative_to": ["mean position"]},
+             ["spp_position", "spp_scatter"]),
+            ("gnss_T_ppp_errors.csv", {**enu, **sigma, "converged": zero[:9] + one[9:],
+                                       "relative_to": ["EPN"]},
+             ["ppp_position", "ppp_scatter"]),
+            ("gnss_T_spp_satellites.csv", {"mjd": epochs, "satellite": sats, "code_m": a},
+             ["spp_residuals"]),
+            ("gnss_T_ppp_satellites.csv", {"mjd": epochs, "satellite": sats, "code_m": a,
+                                           "phase_m": ["nan"] * 6 + b[6:]},
+             ["ppp_residuals", "ppp_satellites"]),
+            ("gnss_T_spp_isb.csv", {"mjd": MJD, "GALILEO": a}, ["spp_isb"]),
+            ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
+             ["trajectory", "motion"])],
+    }
+
+
+def write_table(path: str, columns: dict) -> None:
+    """Semicolon table; cells missing at the end of a shorter column stay empty."""
+    n = max(len(v) for v in columns.values())
+    rows = [";".join(columns)]
+    rows += [";".join(str(v[i]) if i < len(v) else "" for v in columns.values())
+             for i in range(n)]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(rows) + "\n")
+
+
+@unittest.skipIf(plots.missing_packages(), "matplotlib is not installed")
+class AllProgramsTest(unittest.TestCase):
+    def test_every_table_of_every_program(self):
+        tables = program_tables()
+        self.assertEqual(set(tables) | {"homogeneity", "outlier"}, set(plots.PLOTTERS))
+        for program, files in tables.items():
+            with self.subTest(program), tempfile.TemporaryDirectory() as tmp:
+                drawn = []
+                for name, columns, _ in files:
+                    write_table(os.path.join(tmp, name), columns)
+                for name, _, expected in files:
+                    path = os.path.join(tmp, name)
+                    self.assertEqual(plots.is_input(program, name), expected is not None, name)
+                    if expected is None:
+                        continue
+                    series = "T" if program in ("multivariate", "geodesy", "gnss") else "T_c"
+                    images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
+                    self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
+                    drawn += images
+                kinds = {plots.PLOTTERS[program].suffix(name[:-4]) for name, _, e in files if e}
+                self.assertEqual(kinds, set(plots.PLOTTERS[program].suffixes))
+                # Two tables of one run must not write the same image.
+                self.assertEqual(len(drawn), len(set(drawn)))
+
+    def test_wrong_table_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "multivariate_T_pca.csv")
+            write_table(path, {"a": [1]})
+            with self.assertRaisesRegex(ValueError, "missing columns: mjd, score_1"):
+                plots.render("multivariate", path, tmp)
+
+    def test_table_columns_keep_their_own_length(self):
+        from studio.plots.table import Table
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "t.csv")
+            write_table(path, {"x": [1, "nan", 3], "name": ["a"], "s_1": [5], "s_2": [6, 7]})
+            t = Table(path, ("x",), "loki_test")
+        self.assertEqual(len(t["x"]), 3)
+        self.assertEqual(t.text("name"), ["a"])
+        self.assertEqual([len(v) for v in t.numbered("s_")], [1, 2])
+        self.assertEqual(t.scalar("s_1"), 5)
+        self.assertNotIn("missing", t)
+
+    def test_minus_signs(self):
+        from studio.plots import style
+        self.assertEqual(style.minus("2024-03-15: -1.5 and 2e-05, C1-P1"),
+                         "2024-03-15: \N{MINUS SIGN}1.5 and 2e\N{MINUS SIGN}05, C1-P1")
+
+    def test_partial_autocorrelation_of_ar1(self):
+        import numpy as np
+        from studio.plots import series
+        pacf = series._pacf(0.8 ** np.arange(6))
+        self.assertAlmostEqual(pacf[1], 0.8)
+        self.assertTrue(np.allclose(pacf[2:], 0))
+
+    def test_chi_square_quantiles(self):
+        import numpy as np
+        from studio.plots import multivariate
+        # Table values of the chi-square distribution.
+        for k, p, expected in ((2, 0.95, 5.991), (6, 0.5, 5.348), (10, 0.99, 23.209)):
+            self.assertAlmostEqual(
+                float(multivariate._chi2_quantile(np.array([p]), k)[0]), expected, delta=0.02)
+
+
 class CsvNamesTest(unittest.TestCase):
     def test_which_files_belong_to_a_program(self):
         for program, name, expected in (
@@ -182,12 +453,15 @@ class CsvNamesTest(unittest.TestCase):
                 ("outlier", "TEST_col_3_outlier.csv", True),
                 ("outlier", "TEST_col_3_hat_matrix.csv", True),
                 ("outlier", NAME, False),
-                ("filter", "filter_TEST_col_3.csv", False)):
+                ("filter", "filter_TEST_col_3.csv", True),
+                ("spatial", "spatial_A_b_points.csv", False),
+                ("evt", "evt_A_b_return_levels.csv", False)):
             self.assertEqual(plots.is_input(program, name), expected, (program, name))
 
     def test_series_name(self):
         self.assertEqual(plots.PLOTTERS["outlier"].series_name("A_b_hat_matrix"), "A_b")
         self.assertEqual(plots.PLOTTERS["homogeneity"].series_name("homogeneity_A_b"), "A_b")
+        self.assertEqual(plots.PLOTTERS["ssa"].series_name("A_b_ssa_components"), "A_b")
 
 
 class GnuplotOffTest(unittest.TestCase):
@@ -203,14 +477,38 @@ class GnuplotOffTest(unittest.TestCase):
         self.assertTrue({"my_flag", "leverage_plot", "change_points"} <= set(flags))
         self.assertTrue(self.CONFIG["plots"]["enabled"]["acf"])      # the original stays
 
-    def test_flags_cover_the_program_config(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            cfg = mods.load_default_config(mods.get("homogeneity"), make_settings(tmp))
-        self.assertTrue(set(cfg["plots"]["enabled"])
-                        <= set(plots.GNUPLOT_REPLACED["homogeneity"]))
+    def test_flags_read_directly_from_plots(self):
+        out = plots.without_gnuplot("kalman", {"plots": {"kalman_gain": True}})["plots"]
+        self.assertIs(out["kalman_gain"], False)
+        self.assertIs(out["kalman_forecast"], False)            # not in the config: it is on
+        self.assertIs(out["enabled"]["acf"], False)
 
-    def test_other_programs_keep_gnuplot(self):
-        self.assertIs(plots.without_gnuplot("outlier", self.CONFIG), self.CONFIG)
+    def test_gnss_figures(self):
+        config = {"gnss": {"station": "GOPE", "figures": {"dop": True}}}
+        gnss = plots.without_gnuplot("gnss", config)["gnss"]
+        self.assertEqual(gnss["station"], "GOPE")
+        self.assertIs(gnss["figures"]["dop"], False)
+        self.assertIs(gnss["figures"]["ppp"]["diagnostics"], False)
+
+    def test_every_flag_of_the_programs_is_listed(self):
+        """Flags come from the C++ config loaders, so a new one cannot be forgotten."""
+        libs = os.path.join(os.path.dirname(GUI), "libs")
+        for program in plots.PLOTTERS:
+            path = os.path.join(libs, f"loki_{program}", "src", f"{program}ConfigLoader.cpp")
+            with open(path, encoding="utf-8") as f:
+                source = f.read()
+            if program == "gnss":
+                known = {k for part in (plots._GNSS_FIGURES, plots._GNSS_FIGURES["spp"],
+                                        plots._GNSS_FIGURES["ppp"], plots._GNSS_FIGURES["rtk"])
+                         for k in part}
+                found = re.findall(r'\b(?:f|fs|fp|fr)\.value\("(\w+)"', source)
+            else:
+                known = {*plots.GNUPLOT_REPLACED[program], "enabled"}
+                parts = re.split(r"\w+PlotConfig \w+::parsePlots\(", source)[1:]
+                body = "".join(p.split("\n}")[0] for p in parts)
+                found = re.findall(r'contains\("(\w+)"', body)
+                self.assertTrue(found or program == "stationarity", program)
+            self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):
         with mock.patch.object(plots, "missing_packages", return_value="No module"):

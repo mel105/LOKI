@@ -135,6 +135,12 @@ private:
     void _writeCsv(const SimulationResult& result) const;
 
     /**
+     * @brief Writes sample replicas, their statistics, ACF and parameter CIs.
+     * @param result Simulation result with the envelope and statistics computed.
+     */
+    void _writeSummaryCsv(const SimulationResult& result) const;
+
+    /**
      * @brief Fills gaps in the series according to cfg.simulate.gapFillStrategy.
      * @param series Input series (may contain NaN / time gaps).
      * @return Gap-filled series.

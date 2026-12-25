@@ -17,6 +17,7 @@ target_sources(loki_core
         src/io/spatialLoader.cpp
         src/io/geodesyLoader.cpp
         src/io/dataManager.cpp
+        src/io/csvTable.cpp
         src/io/gnuplot.cpp
         src/io/plot.cpp
         src/stats/descriptive.cpp

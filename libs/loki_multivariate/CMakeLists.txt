@@ -18,6 +18,7 @@ target_sources(loki_multivariate
         src/mahalanobis.cpp
         src/manova.cpp
         src/multivariateProtocol.cpp
+        src/multivariateCsvExport.cpp
 )
 
 target_include_directories(loki_multivariate

@@ -12,3 +12,9 @@ loki_add_test_exe(
     SOURCES test_duration.cpp
     LIBS    loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_csvTable
+    SOURCES test_csvTable.cpp
+    LIBS    loki_core
+)

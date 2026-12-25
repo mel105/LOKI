@@ -3,8 +3,10 @@
 #include <loki/geodesy/geodesicLine.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 
 #include <Eigen/Dense>
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -440,5 +442,105 @@ GeodesyResult GeodesyAnalyzer::run(const loki::io::GeodesyLoadResult& loadResult
     }
 
     _writeProtocol(result);
+    _writeCsv(result, loadResult.filePath.stem().string());
     return result;
+}
+
+// -----------------------------------------------------------------------------
+//  CSV output
+// -----------------------------------------------------------------------------
+
+namespace {
+
+/// Adds one numbered column per coordinate: prefix_1, prefix_2, ...
+void addColumns(loki::io::CsvTable& table, const std::string& prefix,
+                const std::vector<std::vector<double>>& columns)
+{
+    for (std::size_t c = 0; c < columns.size(); ++c)
+        table.add(prefix + std::to_string(c + 1), columns[c]);
+}
+
+} // namespace
+
+void GeodesyAnalyzer::_writeCsv(const GeodesyResult& result,
+                                 const std::string&   datasetName) const
+{
+    const std::filesystem::path dir = m_cfg.csvDir;
+    const std::string           base = "geodesy_" + datasetName + "_";
+    if (result.transforms.empty()) return;
+
+    const auto n = static_cast<std::size_t>(result.transforms.front().inputPos.size());
+    {
+        std::vector<double> point;
+        std::vector<std::vector<double>> in(n), out(n), sigma(n);
+        for (std::size_t i = 0; i < result.transforms.size(); ++i) {
+            const TransformResult& tr = result.transforms[i];
+            point.push_back(static_cast<double>(i + 1));
+            for (std::size_t k = 0; k < n; ++k) {
+                const auto c = static_cast<Eigen::Index>(k);
+                in[k].push_back(tr.inputPos(c));
+                out[k].push_back(tr.outputPos(c));
+                sigma[k].push_back(tr.outputCov.rows() > c
+                                   ? std::sqrt(std::max(0.0, tr.outputCov(c, c))) : 0.0);
+            }
+        }
+        loki::io::CsvTable table;
+        table.add("point", point);
+        addColumns(table, "in_", in);
+        addColumns(table, "out_", out);
+        addColumns(table, "sigma_out_", sigma);
+        table.addText("input_system", {m_cfg.inputSystem});
+        table.addText("output_system", {m_cfg.outputSystem});
+        table.write(dir / (base + "points.csv"));
+    }
+
+    if (result.hasLines) {
+        std::vector<double> pair, distance, azFwd, azRev;
+        for (std::size_t i = 0; i < result.lines.size(); ++i) {
+            pair.push_back(static_cast<double>(i + 1));
+            distance.push_back(result.lines[i].geodesic.distance);
+            azFwd.push_back(result.lines[i].geodesic.azimuthFwd);
+            azRev.push_back(result.lines[i].geodesic.azimuthRev);
+        }
+        loki::io::CsvTable table;
+        table.add("pair", pair);
+        table.add("distance_m", distance);
+        table.add("azimuth_fwd_deg", azFwd);
+        table.add("azimuth_rev_deg", azRev);
+        table.addText("method", {result.lines.front().method});
+        table.write(dir / (base + "distances.csv"));
+    }
+
+    if (m_cfg.task == GeodesyTask::MONTE_CARLO) {
+        // Samples of all points below each other, then the propagated covariances.
+        std::vector<double> point, covPoint, covRow, covCol, cov;
+        std::vector<std::vector<double>> samples(n);
+        for (std::size_t i = 0; i < result.transforms.size(); ++i) {
+            const TransformResult& tr = result.transforms[i];
+            const double id = static_cast<double>(i + 1);
+            for (Eigen::Index s = 0; s < tr.mcSamples.cols(); ++s) {
+                point.push_back(id);
+                for (std::size_t k = 0; k < n; ++k)
+                    samples[k].push_back(tr.mcSamples(static_cast<Eigen::Index>(k), s));
+            }
+            for (Eigen::Index r = 0; r < tr.outputCov.rows(); ++r) {
+                for (Eigen::Index c = 0; c < tr.outputCov.cols(); ++c) {
+                    covPoint.push_back(id);
+                    covRow.push_back(static_cast<double>(r + 1));
+                    covCol.push_back(static_cast<double>(c + 1));
+                    cov.push_back(tr.outputCov(r, c));
+                }
+            }
+        }
+        loki::io::CsvTable table;
+        table.add("point", point);
+        addColumns(table, "sample_", samples);
+        table.add("cov_point", covPoint);
+        table.add("cov_row", covRow);
+        table.add("cov_col", covCol);
+        table.add("cov", cov);
+        table.addText("input_system", {m_cfg.inputSystem});
+        table.addText("output_system", {m_cfg.outputSystem});
+        table.write(dir / (base + "montecarlo.csv"));
+    }
 }

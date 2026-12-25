@@ -5,6 +5,7 @@
 #include <loki/multivariate/multivariateAnalyzer.hpp>
 #include <loki/multivariate/multivariateAssembler.hpp>
 #include <loki/multivariate/multivariateConfigLoader.hpp>
+#include <loki/multivariate/multivariateCsvExport.hpp>
 #include <loki/multivariate/multivariateProtocol.hpp>
 #include <loki/multivariate/plotMultivariate.hpp>
 #include <loki/stats/descriptive.hpp>
@@ -94,6 +95,14 @@ int loki::cmd::multivariate(int argc, char* argv[])
             } catch (const loki::LOKIException& ex) {
                 LOKI_ERROR(std::string("Analysis failed: ") + ex.what());
                 return EXIT_FAILURE;
+            }
+
+            // -- CSV tables
+            try {
+                loki::multivariate::MultivariateCsvExport csvExport(cfg);
+                csvExport.write(mvSeries, result, stem);
+            } catch (const loki::LOKIException& ex) {
+                LOKI_ERROR(std::string("CSV export failed: ") + ex.what());
             }
 
             // -- Plots

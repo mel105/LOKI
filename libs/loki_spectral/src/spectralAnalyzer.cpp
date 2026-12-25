@@ -8,6 +8,7 @@
 
 #include "loki/core/exceptions.hpp"
 #include "loki/core/logger.hpp"
+#include "loki/io/csvTable.hpp"
 #include "loki/timeseries/gapFiller.hpp"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <numeric>
 #include <sstream>
 
@@ -159,7 +161,7 @@ void SpectralAnalyzer::run(const loki::TimeSeries& ts, const std::string& datase
     plotter.plot(result, ts, datasetName);
 
     // ---- 7b. Spectrogram (optional) -----------------------------------------
-    if (m_cfg.spectralPlots.spectralSpectrogram && m_cfg.spectral.spectrogram.enabled) {
+    if (m_cfg.spectral.spectrogram.enabled) {
         try {
             SpectrogramParams sgParams;
             sgParams.windowLength   = m_cfg.spectral.spectrogram.windowLength;
@@ -170,7 +172,10 @@ void SpectralAnalyzer::run(const loki::TimeSeries& ts, const std::string& datase
 
             SpectrogramAnalyzer sgAnalyzer(sgParams, medianStep);
             const SpectrogramResult sgResult = sgAnalyzer.compute(times, values);
-            plotter.plotSpectrogram(sgResult, ts, datasetName);
+            _writeSpectrogramCsv(sgResult, datasetName, component);
+            if (m_cfg.spectralPlots.spectralSpectrogram) {
+                plotter.plotSpectrogram(sgResult, ts, datasetName);
+            }
         } catch (const loki::LOKIException& ex) {
             LOKI_WARNING(std::string("SpectralAnalyzer: spectrogram failed: ")
                          + ex.what());
@@ -179,6 +184,7 @@ void SpectralAnalyzer::run(const loki::TimeSeries& ts, const std::string& datase
 
     // ---- 8. Protocol --------------------------------------------------------
     _writeProtocol(result, datasetName, component);
+    _writeSpectrumCsv(result, datasetName, component);
 
     LOKI_INFO("SpectralAnalyzer: finished [" + tag + "]");
 }
@@ -308,6 +314,68 @@ void SpectralAnalyzer::_writeProtocol(const SpectralResult& result,
     ofs.close();
 
     LOKI_INFO("SpectralAnalyzer: protocol written -> " + outPath.string());
+}
+
+// -----------------------------------------------------------------------------
+//  Private: _writeSpectrumCsv
+// -----------------------------------------------------------------------------
+
+void SpectralAnalyzer::_writeSpectrumCsv(const SpectralResult& result,
+                                          const std::string& datasetName,
+                                          const std::string& component) const
+{
+    std::vector<double> period, rank, peakPeriod, peakPower, peakFap;
+    for (const double f : result.frequencies) {
+        period.push_back(f > 0.0 ? 1.0 / f : std::numeric_limits<double>::infinity());
+    }
+    for (const SpectralPeak& pk : result.peaks) {
+        rank.push_back(static_cast<double>(pk.rank));
+        peakPeriod.push_back(pk.periodDays);
+        peakPower.push_back(pk.power);
+        // FFT peaks have no false alarm probability.
+        peakFap.push_back(pk.fap >= 0.0 ? pk.fap : std::numeric_limits<double>::quiet_NaN());
+    }
+
+    loki::io::CsvTable table;
+    table.add("frequency_cpd", result.frequencies);
+    table.add("period_days", period);
+    table.add("power", result.power);
+    table.add("amplitude", result.amplitudes);
+    table.add("phase", result.phases);
+    table.add("peak_rank", rank);
+    table.add("peak_period_days", peakPeriod);
+    table.add("peak_power", peakPower);
+    table.add("peak_fap", peakFap);
+    table.addText("method", {result.method});
+    table.add("n_obs", static_cast<double>(result.nObs));
+    table.add("span_days", result.spanDays);
+    table.write(m_cfg.csvDir / ("spectral_" + datasetName + "_" + component
+                                + "_spectrum.csv"));
+}
+
+// -----------------------------------------------------------------------------
+//  Private: _writeSpectrogramCsv
+// -----------------------------------------------------------------------------
+
+void SpectralAnalyzer::_writeSpectrogramCsv(const SpectrogramResult& result,
+                                             const std::string& datasetName,
+                                             const std::string& component) const
+{
+    std::vector<double> mjd, frequency, power;
+    for (std::size_t t = 0; t < result.times.size(); ++t) {
+        for (std::size_t f = 0; f < result.frequencies.size(); ++f) {
+            mjd.push_back(result.times[t]);
+            frequency.push_back(result.frequencies[f]);
+            power.push_back(result.power[t][f]);
+        }
+    }
+
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    table.add("frequency_cpd", frequency);
+    table.add("power", power);
+    table.write(m_cfg.csvDir / ("spectral_" + datasetName + "_" + component
+                                + "_spectrogram.csv"));
 }
 
 } // namespace loki::spectral

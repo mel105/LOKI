@@ -80,16 +80,36 @@ LOKI workspace, so the programs and scripts need no change:
 
 After a run Studio draws static plots from the CSV files with matplotlib and shows
 them first in the *Plots* tab. Files go to `OUTPUT/IMG` in
-the format set by `plots.output_format`. Programs done so far:
+the format set by `plots.output_format`:
 
-- **Homogeneity**: `overview`, `segments`, `season`, `outliers`, `diagnostics`
-- **Outlier**: `overview`, `detail`, `counts`, `season`, `diagnostics`, and
-  `hat_matrix` for that detection method
+| Program | Plots |
+|---|---|
+| Homogeneity | `overview`, `segments`, `season`, `outliers`, `diagnostics` |
+| Outlier | `overview`, `detail`, `counts`, `season`, `diagnostics`, `hat_matrix` (that method only) |
+| Filter | `overview`, `diagnostics` |
+| Regression | `overview`, `prediction`, `influence`, `diagnostics` |
+| Decomposition | `components`, `diagnostics` |
+| Stationarity | `overview`, `correlogram`, `diagnostics` |
+| ARIMA | `overview`, `forecast`, `correlogram`, `diagnostics` |
+| SSA | `overview`, `components`, `variance`, `wcorr`, `diagnostics` |
+| Spectral | `spectrum`, `spectrogram` |
+| Kalman | `overview`, `forecast`, `innovations`, `diagnostics` |
+| QC | `overview`, `coverage` (two days or longer), `distribution` |
+| Clustering | `overview`, `features`, `silhouette` |
+| Simulate | `envelope`, `replicas`, `statistics`, `parameters` |
+| EVT | `pot_threshold`, `pot_fit`, `pot_return_levels`, `block_maxima_fit`, `block_maxima_return_levels` |
+| Kriging | `predictions`, `variogram`, `crossval` |
+| Spline | `overview`, `crossval`, `diagnostics` |
+| Spatial | `map`, `uncertainty`, `variogram`, `crossval` |
+| Multivariate | `channels`, `correlation`, and for each enabled method `ccf`, `pca`, `pca_scores`, `mssa`, `var`, `var_residuals`, `factor`, `factor_scores`, `cca`, `lda`, `mahalanobis`, `manova` |
+| Geodesy | `points`, `accuracy`, `distances`, `montecarlo` |
+| GNSS | `satcount`, `skyplot`, `elevation`, `spp_...` / `ppp_...`: `solution`, `position`, `scatter`, `residuals`; `spp_isb`, `ppp_satellites`; `trajectory`, `motion` (kinematic) |
 
-**Homogeneity** no longer uses gnuplot in Studio: the flags in `plots.enabled` have no
-effect there and the config stored with the run has them all off. The other programs
-still draw their gnuplot plots too. Started from the command line, or in Studio without
-matplotlib, `loki_homogeneity` draws with gnuplot as before.
+No program uses gnuplot in Studio: the plot flags in `plots` and `gnss.figures` have no
+effect there and the config stored with the run has them all off. Started from the
+command line, or in Studio without matplotlib, the programs draw with gnuplot as before.
+The programs must be built from the same version as Studio, older ones do not write all
+the tables the plots need.
 
 matplotlib is optional. Without it everything else works and the log says that the
 Python plots were skipped. Install it for the Python that starts Studio:
@@ -106,8 +126,10 @@ python -m studio.plots homogeneity <workspace>/OUTPUT/CSV/homogeneity_X_col_3.cs
 ```
 
 To add a program: write `gui/studio/plots/<program>.py` with `figures(csv_path)`
-and add it to `PLOTTERS` and `_plotter()` in `plots/__init__.py`. `style.py` has the
-look, `series.py` reads the CSV and has the figures shared by several programs.
+and add it to `PLOTTERS` in `plots/names.py`, and to `_plotter()` and
+`GNUPLOT_REPLACED` in `plots/__init__.py`. `style.py` has the look, `series.py` and
+`field.py` the figures shared by several programs, `table.py` reads tables written by
+`loki::io::CsvTable` (columns of different length).
 
 ## Chart tab
 

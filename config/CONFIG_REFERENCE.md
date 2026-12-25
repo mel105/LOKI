@@ -1860,13 +1860,14 @@ mjd ; original ; residual ; fitted ; forecast ; lower95 ; upper95
 |---|---|
 | `mjd` | Modified Julian Date |
 | `original` | Raw loaded value |
-| `residual` | Deseasonalized value (input to ARIMA) |
-| `fitted` | Model fitted value on the differenced series |
+| `residual` | What the model left: differenced deseasonalized value minus `fitted` |
+| `fitted` | Model fitted value on the differenced deseasonalized series |
 | `forecast` | `nan` for observed period; point forecast for future steps |
 | `lower95` | Lower 95% prediction interval bound |
 | `upper95` | Upper 95% prediction interval bound |
 
 > Observed rows have `nan` in forecast/lower95/upper95.
+> The first rows have `nan` in residual/fitted: differencing and lags use them up.
 > Forecast rows have `nan` in mjd/original/residual/fitted
 > (future timestamps are not available from the model).
 
@@ -8032,7 +8033,8 @@ Plot flags control which output images are generated. All flags default to
         "position_error":    true,
         "troposphere":       true,
         "ambiguity":         true,
-        "clock_bias":        true
+        "clock_bias":        true,
+        "diagnostics":       true
     },
 
     "rtk": {

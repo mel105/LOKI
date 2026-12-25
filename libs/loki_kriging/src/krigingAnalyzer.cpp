@@ -2,6 +2,7 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/kriging/plotKriging.hpp>
 #include <loki/math/krigingFactory.hpp>
 #include <loki/math/krigingVariogram.hpp>
@@ -307,6 +308,19 @@ void KrigingAnalyzer::_writeCsv(const KrigingResult& result,
     }
 
     LOKI_INFO("  CSV written: " + path.string());
+
+    const std::string base = datasetName + "_" + component + "_kriging_";
+    if (!result.empiricalVariogram.empty()) {
+        loki::math::variogramTable(result.empiricalVariogram, result.variogram)
+            .write(m_cfg.csvDir / (base + "variogram.csv"));
+    }
+    if (!result.crossValidation.errors.empty()) {
+        loki::io::CsvTable table;
+        table.add("mjd", result.crossValidation.mjd);
+        table.add("error", result.crossValidation.errors);
+        table.add("std_error", result.crossValidation.stdErrors);
+        table.write(m_cfg.csvDir / (base + "crossval.csv"));
+    }
 }
 
 } // namespace loki::kriging

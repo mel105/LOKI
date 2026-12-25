@@ -9,6 +9,7 @@
 
 #include "loki/core/exceptions.hpp"
 #include "loki/core/logger.hpp"
+#include "loki/io/csvTable.hpp"
 #include "loki/stats/descriptive.hpp"
 #include "loki/timeseries/deseasonalizer.hpp"
 #include "loki/timeseries/gapFiller.hpp"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <numeric>
 #include <sstream>
 #include <vector>
@@ -143,6 +145,9 @@ void KalmanAnalyzer::run(const TimeSeries& series, const std::string& datasetNam
 
     // 11. Protocol
     writeProtocol(result, datasetName, component);
+
+    // 12. CSV
+    writeCsv(result, series, datasetName, component);
 
     LOKI_INFO("KalmanAnalyzer: finished '" + component + "'.");
 }
@@ -492,6 +497,52 @@ void KalmanAnalyzer::writeProtocol(const KalmanResult& result,
     ofs.close();
 
     LOKI_INFO("KalmanAnalyzer: protocol -> " + outPath.filename().string());
+}
+
+// -----------------------------------------------------------------------------
+//  CSV output
+// -----------------------------------------------------------------------------
+
+void KalmanAnalyzer::writeCsv(const KalmanResult& result,
+                               const TimeSeries&   series,
+                               const std::string&  datasetName,
+                               const std::string&  componentName) const
+{
+    constexpr double SAME_EPOCH_DAYS = 1.0e-8;      // about 1 ms
+
+    // Gap filling can insert epochs, so measurements are matched by time.
+    std::vector<double> measured(result.times.size(),
+                                 std::numeric_limits<double>::quiet_NaN());
+    std::size_t j = 0;
+    for (std::size_t i = 0; i < result.times.size(); ++i) {
+        while (j < series.size()
+               && series[j].time.mjd() < result.times[i] - SAME_EPOCH_DAYS) ++j;
+        if (j < series.size()
+            && series[j].time.mjd() <= result.times[i] + SAME_EPOCH_DAYS) {
+            measured[i] = series[j].value;
+        }
+    }
+
+    loki::io::CsvTable table;
+    table.add("mjd", result.times);
+    table.add("measured", measured);
+    table.add("filtered", result.filteredState);
+    table.add("filtered_std", result.filteredStd);
+    if (!result.smoothedState.empty()) {
+        table.add("smoothed", result.smoothedState);
+        table.add("smoothed_std", result.smoothedStd);
+    }
+    table.add("innovation", result.innovations);
+    table.add("innovation_std", result.innovationStd);
+    table.add("gain", result.gains);
+    table.add("forecast_mjd", result.forecastTimes);
+    table.add("forecast", result.forecastState);
+    table.add("forecast_std", result.forecastStd);
+    table.addText("model", {result.modelName});
+    table.add("q", result.estimatedQ);
+    table.add("r", result.estimatedR);
+    table.write(m_cfg.csvDir / ("kalman_" + datasetName + "_" + componentName
+                                + "_filter.csv"));
 }
 
 } // namespace loki::kalman

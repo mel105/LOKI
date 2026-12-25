@@ -82,6 +82,16 @@ private:
     void _writeProtocol(const SpectralResult& result,
                          const std::string& datasetName,
                          const std::string& component) const;
+
+    /// Writes the periodogram and its peaks.
+    void _writeSpectrumCsv(const SpectralResult& result,
+                           const std::string& datasetName,
+                           const std::string& component) const;
+
+    /// Writes the spectrogram, one row per window and frequency.
+    void _writeSpectrogramCsv(const SpectrogramResult& result,
+                              const std::string& datasetName,
+                              const std::string& component) const;
 };
 
 } // namespace loki::spectral

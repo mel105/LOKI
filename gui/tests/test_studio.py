@@ -23,6 +23,7 @@ sys.path.insert(0, GUI)
 
 from studio import history  # noqa: E402
 from studio import modules as mods  # noqa: E402
+from studio import plots  # noqa: E402
 from studio import projects  # noqa: E402
 from studio import results  # noqa: E402
 from studio import settings as st  # noqa: E402
@@ -96,10 +97,13 @@ class SettingsTest(unittest.TestCase):
             old = os.environ.get("PATH", "")
             os.environ["PATH"] = tmp
             try:
-                s = make_settings(tmp)
+                for reason in ("No module named 'matplotlib'", ""):
+                    with mock.patch.object(plots, "missing_packages", return_value=reason):
+                        s = make_settings(tmp)
+                    # With matplotlib Studio does not need gnuplot.
+                    self.assertEqual(any("gnuplot" in p for p in s.problems), bool(reason))
             finally:
                 os.environ["PATH"] = old
-            self.assertTrue(any("gnuplot" in p for p in s.problems))
 
 
     def test_package_paths_are_relative_to_loki_root(self):

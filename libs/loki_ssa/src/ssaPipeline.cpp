@@ -2,6 +2,7 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/ssa/plotSsa.hpp>
 #include <loki/timeseries/deseasonalizer.hpp>
 #include <loki/timeseries/gapFiller.hpp>
@@ -79,6 +80,57 @@ void writeCsv(const std::filesystem::path&   csvDir,
     }
 
     LOKI_INFO("CSV written: " + outPath.string());
+}
+
+// ----------------------------------------------------------------------------
+//  CSV export of the decomposition itself, for the plots
+//  Columns: mjd, F1.. (first components), component, eigenvalue, variance,
+//           group, w1.. (w-correlation matrix), window
+// ----------------------------------------------------------------------------
+
+void writeComponentsCsv(const std::filesystem::path& csvDir,
+                        const loki::TimeSeries&      ts,
+                        const SsaResult&             result)
+{
+    constexpr std::size_t MAX_COMPONENTS = 8;
+
+    const auto& m    = ts.metadata();
+    std::string base = m.stationId;
+    if (!m.componentName.empty()) {
+        if (!base.empty()) base += "_";
+        base += m.componentName;
+    }
+    if (base.empty()) base = "series";
+
+    std::vector<double> mjd, index;
+    for (std::size_t i = 0; i < ts.size(); ++i) mjd.push_back(ts[i].time.mjd());
+
+    std::vector<std::string> group(result.eigenvalues.size());
+    for (const SsaGroup& g : result.groups) {
+        for (const int k : g.indices) {
+            if (k >= 0 && static_cast<std::size_t>(k) < group.size()) {
+                group[static_cast<std::size_t>(k)] = g.name;
+            }
+        }
+    }
+    for (std::size_t k = 0; k < result.eigenvalues.size(); ++k) {
+        index.push_back(static_cast<double>(k + 1));
+    }
+
+    loki::io::CsvTable table;
+    table.add("mjd", mjd);
+    for (std::size_t k = 0; k < std::min(MAX_COMPONENTS, result.components.size()); ++k) {
+        table.add("F" + std::to_string(k + 1), result.components[k]);
+    }
+    table.add("component", index);
+    table.add("eigenvalue", result.eigenvalues);
+    table.add("variance", result.varianceFractions);
+    table.addText("group", group);
+    for (std::size_t k = 0; k < result.wCorrMatrix.size(); ++k) {
+        table.add("w" + std::to_string(k + 1), result.wCorrMatrix[k]);
+    }
+    table.add("window", static_cast<double>(result.L));
+    table.write(csvDir / (base + "_ssa_components.csv"));
 }
 
 // ----------------------------------------------------------------------------
@@ -236,6 +288,7 @@ void SsaPipeline::run(const TimeSeries& ts) const
     try {
         std::filesystem::create_directories(cfg.csvDir);
         writeCsv(cfg.csvDir, filled, ssaResult);
+        writeComponentsCsv(cfg.csvDir, filled, ssaResult);
     } catch (const loki::LOKIException& ex) {
         LOKI_ERROR(std::string("CSV export failed: ") + ex.what());
     }

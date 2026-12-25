@@ -2,8 +2,10 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/io/csvTable.hpp>
 #include <loki/math/rbf.hpp>
 #include <loki/math/naturalNeighbor.hpp>
+#include <loki/math/krigingVariogram.hpp>
 #include <loki/math/spatialVariogram.hpp>
 #include <loki/spatial/spatialInterp.hpp>
 #include <loki/spatial/spatialKrigingFactory.hpp>
@@ -72,6 +74,7 @@ SpatialResult SpatialAnalyzer::run(
 
     _writeProtocol(result, datasetName);
     _writeCsv     (result, datasetName);
+    _writePoints  (points, varName, datasetName);
 
     return result;
 }
@@ -558,6 +561,33 @@ void SpatialAnalyzer::_writeCsv(const SpatialResult& result,
             LOKI_INFO("CV CSV written: " + cvPath.string());
         }
     }
+
+    if (!result.empiricalVariogram.empty()) {
+        loki::math::variogramTable(result.empiricalVariogram, result.variogram)
+            .write(m_cfg.csvDir / ("spatial_" + datasetName + "_"
+                                   + result.variableName + "_variogram.csv"));
+    }
+}
+
+// =============================================================================
+//  _writePoints
+// =============================================================================
+
+void SpatialAnalyzer::_writePoints(const std::vector<loki::math::SpatialPoint>& points,
+                                    const std::string& varName,
+                                    const std::string& datasetName) const
+{
+    std::vector<double> x, y, value;
+    for (const auto& pt : points) {
+        x.push_back(pt.x);
+        y.push_back(pt.y);
+        value.push_back(pt.value);
+    }
+    loki::io::CsvTable table;
+    table.add("x", x);
+    table.add("y", y);
+    table.add("value", value);
+    table.write(m_cfg.csvDir / ("spatial_" + datasetName + "_" + varName + "_points.csv"));
 }
 
 } // namespace loki::spatial

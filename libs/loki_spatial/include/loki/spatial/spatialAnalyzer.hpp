@@ -98,6 +98,11 @@ private:
     void _writeCsv(const SpatialResult& result,
                    const std::string&   datasetName) const;
 
+    /// Writes the input points, so the maps can show them.
+    void _writePoints(const std::vector<loki::math::SpatialPoint>& points,
+                      const std::string& varName,
+                      const std::string& datasetName) const;
+
     static void _computeStats(const std::vector<loki::math::SpatialPoint>& points,
                                double& mean, double& var);
 };

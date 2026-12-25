@@ -138,6 +138,7 @@ struct GnssFiguresPppConfig {
     bool troposphere     {true};
     bool ambiguity       {true};
     bool clockBias       {true};
+    bool diagnostics     {true};   ///< Sky, coordinates, satellites, residuals, trajectory
 };
 
 struct GnssFiguresRtkConfig {

@@ -295,6 +295,7 @@ GnssConfig GnssConfigLoader::parse(const nlohmann::json& j,
             cfg.figures.ppp.troposphere   = fp.value("troposphere",    true);
             cfg.figures.ppp.ambiguity     = fp.value("ambiguity",      true);
             cfg.figures.ppp.clockBias     = fp.value("clock_bias",     true);
+            cfg.figures.ppp.diagnostics   = fp.value("diagnostics",    true);
         }
         if (f.contains("rtk")) {
             const auto& fr = f["rtk"];

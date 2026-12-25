@@ -512,7 +512,7 @@ GnssResult GnssAnalyzer::run(const NavFile& nav, const ObsFile& obs) const
     plotter.plotAll(result, nav, obs);
 
     GnssCsvExport exporter(m_cfg);
-    exporter.exportAll(result, obs);
+    exporter.exportAll(result, nav, obs);
 
     return result;
 }
