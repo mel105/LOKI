@@ -6343,7 +6343,7 @@ The `geodesy.task` key controls the pipeline:
 
 | Task | Description |
 |------|-------------|
-| `"transform"` | Transform coordinates only. No covariance propagation, no plots. |
+| `"transform"` | Transform coordinates. The covariance is propagated too when the input file has it. No gnuplot plots. |
 | `"monte_carlo"` | Transform + propagate covariance (Jacobian) + validate by Monte Carlo. Generates covariance panel plots per point. |
 | `"distance"` | Compute geodesic distance and azimuths between consecutive point pairs. |
 
@@ -6356,7 +6356,7 @@ The `geodesy.task` key controls the pipeline:
 | `task` | string | `"transform"` | Pipeline task. See Section 22.2. |
 | `output_system` | string | `"geod"` | Target coordinate system. See Section 22.5. |
 | `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.4. |
-| `ref_body` | string | `"ellipsoid"` | Reference surface for ENU origin reduction. `"ellipsoid"` or `"sphere"`. |
+| `ref_body` | string | `"ellipsoid"` | Meaning of `enu_origin`: `"ellipsoid"` = geodetic latitude, longitude and height, `"sphere"` = spherical latitude, longitude and `h` is the radius from the Earth centre. Conversions between GEOD and ENU always use the ellipsoid. |
 | `distance_method` | string | `"vincenty"` | Distance formula. `"vincenty"` (accurate, iterative) or `"haversine"` (fast, spherical approximation). |
 | `mc_samples` | int | `1000` | Number of Monte Carlo samples for covariance validation. Used only for `task = "monte_carlo"`. |
 | `mc_tolerance` | double | `0.05` | Maximum acceptable relative difference between analytical and empirical variance diagonal. |
