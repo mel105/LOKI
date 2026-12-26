@@ -15,13 +15,11 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_geodesy",
-    .description   = "geodetic coordinate transformations with covariance propagation",
+    .description   = "geodesic distances and azimuths between points",
     .defaultConfig = "config/geodesy.json",
     .extraHelp     =
-        "\nTasks (geodesy.task in config):\n"
-        "  transform    -- Transform coordinates + propagate covariance.\n"
-        "  distance     -- Compute geodesic distance between point pairs.\n"
-        "  monte_carlo  -- Transform + Monte Carlo covariance validation.\n"
+        "\nLength and azimuths of the geodesic between consecutive points of the file.\n"
+        "Conversion between coordinate systems, with accuracy: program loki_transform.\n"
         "\nCoordinate systems (geodesy.input.coord_system):\n"
         "  ecef   -- Earth-Centred Earth-Fixed: X, Y, Z [m].\n"
         "  geod   -- Geodetic: lat [deg], lon [deg], h [m].\n"
@@ -37,17 +35,11 @@ static loki::geodesy::GeodesyConfig buildAnalyzerConfig(const loki::GeodesyAppCo
 {
     loki::geodesy::GeodesyConfig gcfg;
 
-    gcfg.task           = loki::geodesy::geodesyTaskFromString(cfg.geodesy.task);
     gcfg.inputSystem    = cfg.geodesy.input.coordSystem;
-    gcfg.outputSystem   = cfg.geodesy.outputSystem;
     gcfg.ellipsoidModel = loki::math::ellipsoidFromString(cfg.geodesy.ellipsoid);
     gcfg.ellipsoidName  = cfg.geodesy.ellipsoid;
-    gcfg.refBody        = cfg.geodesy.refBody;
-    gcfg.stateSize      = cfg.geodesy.input.stateSize;
     gcfg.distMethod     = loki::geodesy::distanceMethodFromString(
                               cfg.geodesy.distanceMethod);
-    gcfg.mcSamples      = cfg.geodesy.mcSamples;
-    gcfg.mcTolerance    = cfg.geodesy.mcTolerance;
     gcfg.enuOriginLat   = cfg.geodesy.enuOrigin.lat;
     gcfg.enuOriginLon   = cfg.geodesy.enuOrigin.lon;
     gcfg.enuOriginH     = cfg.geodesy.enuOrigin.h;
@@ -94,39 +86,7 @@ int loki::cmd::geodesy(int argc, char* argv[])
 
             loki::geodesy::PlotGeodesy plotter(gcfg, datasetName);
 
-            // Monte Carlo: one combined panel per point showing both covariance matrices.
-            // Scatter = MC samples (empirical reality)
-            // Blue ellipse   = analytical cov (Jacobian propagation)
-            // Green ellipse  = empirical cov (computed from MC samples)
-            // Red dashed     = Helmert curve (analytical)
-            if (cfg.geodesyPlots.geodCovariancePanel
-                && gcfg.task == loki::geodesy::GeodesyTask::MONTE_CARLO) {
-                for (std::size_t i = 0; i < result.transforms.size(); ++i) {
-                    const auto& tr = result.transforms[i];
-                    if (tr.mcSamples.cols() < 2) continue;
-
-                    // Skip points where MC was not run (no empirical cov)
-                    if (tr.empiricalCov.rows() == 0) continue;
-
-                    std::string ptTag = gcfg.inputSystem + "_to_" + gcfg.outputSystem
-                                        + "_pt" + std::to_string(i);
-
-                    std::string panelTitle = gcfg.inputSystem + " -> " + gcfg.outputSystem
-                                             + "  pt" + std::to_string(i)
-                                             + "  (blue=analytical, green=empirical)";
-
-                    plotter.plotCovariancePanel(
-                        tr.mcSamples,
-                        tr.outputCov,       // analytical: Jacobian-propagated
-                        tr.empiricalCov,    // empirical:  cov(MC samples)
-                        tr.empiricalMean,
-                        cfg.geodesy.confidenceLevel,
-                        ptTag,
-                        panelTitle);
-                }
-            }
-
-            if (cfg.geodesyPlots.geodDistanceBar && result.hasLines)
+            if (cfg.geodesyPlots.geodDistanceBar && !result.lines.empty())
                 plotter.plotDistances(result.lines);
             return EXIT_SUCCESS;
         });

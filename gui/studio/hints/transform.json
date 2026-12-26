@@ -1,0 +1,68 @@
+{
+    "transform.output_system": {
+        "options": [
+            "ecef",
+            "geod",
+            "sphere",
+            "enu"
+        ],
+        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
+    },
+    "transform.input.coord_system": {
+        "options": [
+            "ecef",
+            "geod",
+            "sphere",
+            "enu"
+        ],
+        "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
+    },
+    "transform.ellipsoid": {
+        "options": [
+            "WGS84",
+            "GRS80",
+            "Bessel",
+            "Krasovsky",
+            "Clarke1866"
+        ],
+        "help": "Ellipsoid of the geodetic coordinates. The choice changes only its size and shape, it does not shift the datum (no WGS84 to S-JTSK conversion)."
+    },
+    "transform.ref_body": {
+        "options": [
+            "ellipsoid",
+            "sphere"
+        ],
+        "help": "Meaning of enu_origin. ellipsoid = geodetic latitude, longitude and height (usual), sphere = spherical latitude, longitude, and h is the radius from the Earth centre."
+    },
+    "transform.input.accuracy_format": {
+        "options": [
+            "covariance",
+            "sigma_correlation"
+        ],
+        "help": "Columns after the coordinates. covariance = C11, C12, C13, C22, C23, C33; sigma_correlation = three standard deviations, then correlations 12, 13, 23. A file with coordinates only is converted without accuracy."
+    },
+    "transform.input.length_unit": {
+        "options": [
+            "m",
+            "cm",
+            "mm"
+        ],
+        "help": "Unit of the accuracy columns. A covariance is in its square, e.g. mm^2. Coordinates are always in metres."
+    },
+    "transform.input.angle_unit": {
+        "options": [
+            "deg",
+            "arcsec",
+            "length"
+        ],
+        "help": "Unit of the accuracy of latitude and longitude, only for geod and sphere input. length = as a length on the ground, in length_unit."
+    },
+    "transform.input.delimiter": {
+        "options": [
+            ";",
+            ",",
+            " ",
+            "\t"
+        ]
+    }
+}

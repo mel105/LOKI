@@ -1,0 +1,65 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "transform.output_system": {
+        "help": "Target coordinate system. See Section 25.4."
+    },
+    "transform.ellipsoid": {
+        "help": "Reference ellipsoid. See Section 22.3."
+    },
+    "transform.ref_body": {
+        "help": "Meaning of enu_origin: \"ellipsoid\" = geodetic latitude, longitude and height, \"sphere\" = spherical latitude, longitude and h is the radius from the Earth centre. Conversions between GEOD and ENU always use the ellipsoid."
+    },
+    "transform.confidence_level": {
+        "help": "Probability that the point lies inside the error ellipse."
+    },
+    "transform.enu_origin.lat": {
+        "help": "Geodetic latitude of the ENU origin [deg]. Required when one of the systems is ENU."
+    },
+    "transform.enu_origin.lon": {
+        "help": "Geodetic longitude of the ENU origin [deg]."
+    },
+    "transform.enu_origin.h": {
+        "help": "Ellipsoidal height of the ENU origin [m]."
+    },
+    "transform.monte_carlo.points": {
+        "help": "How many points, from the first one, are simulated and get a covariance panel. 0 = none."
+    },
+    "transform.monte_carlo.samples": {
+        "help": "Simulated coordinates of each point, at least 100."
+    },
+    "transform.monte_carlo.seed": {
+        "help": "Seed of the random numbers. The same seed gives the same result."
+    },
+    "transform.monte_carlo.significance": {
+        "help": "Significance level of the tests: probability of a false alarm."
+    },
+    "transform.input.file": {
+        "help": "Input file name, relative to workspace/INPUT/. Required."
+    },
+    "transform.input.delimiter": {
+        "help": "Column delimiter."
+    },
+    "transform.input.coord_system": {
+        "help": "Input coordinate system. See Section 25.4."
+    },
+    "transform.input.state_size": {
+        "help": "3 = coordinates, 6 = coordinates and velocity."
+    },
+    "transform.input.accuracy_format": {
+        "help": "Meaning of the columns after the coordinates: \"covariance\" or \"sigma_correlation\"."
+    },
+    "transform.input.length_unit": {
+        "help": "Unit of the accuracy columns: \"m\", \"cm\" or \"mm\". Coordinates are always in metres."
+    },
+    "transform.input.angle_unit": {
+        "help": "Unit of the accuracy of latitude and longitude: \"deg\", \"arcsec\" or \"length\" (a length on the ground, in length_unit)."
+    }
+}

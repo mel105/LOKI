@@ -333,18 +333,22 @@ def program_tables() -> dict:
              {"root": [1], "eigenvalue": [2], "channel": ["X", "Y"], "mean_1": [1, -1],
               "mean_2": [0, 1], "wilks_lambda": [0.5], "wilks_p": [0.01]}, ["manova"])],
         "geodesy": [
-            ("geodesy_T_points.csv",
-             {"point": [1, 2], "out_1": [48, 49], "out_2": [17, 18], "out_3": [200, 300],
-              "sigma_out_1": [1, 2], "sigma_out_2": [1, 2], "sigma_out_3": [1, 2],
-              "input_system": ["ecef"], "output_system": ["geod"]}, ["points", "accuracy"]),
             ("geodesy_T_distances.csv", {"pair": [1], "distance_m": [90000],
                                          "azimuth_fwd_deg": [359], "method": ["vincenty"]},
-             ["distances"]),
-            ("geodesy_T_montecarlo.csv",
-             {"point": one, "sample_1": a, "sample_2": b, "sample_3": c, "cov_point": [1] * 9,
-              "cov_row": [1, 1, 1, 2, 2, 2, 3, 3, 3], "cov_col": [1, 2, 3] * 3,
-              "cov": [1, 0, 0, 0, 1, 0, 0, 0, 1], "input_system": ["ecef"],
-              "output_system": ["enu"]}, ["montecarlo"])],
+             ["distances"])],
+        "transform": [
+            ("transform_T_points.csv",
+             {"point": [1, 2], "out_1": [48, 49], "out_2": [17, 18], "out_3": [200, 300],
+              "sigma_m_1": [1, 2], "sigma_m_2": [1, 2], "sigma_m_3": [1, 2],
+              "ellipse_a_m": [3, 5], "ellipse_b_m": [2, 4], "ellipse_azimuth_deg": [10, 120],
+              "confidence": [0.95], "input_system": ["ECEF"], "output_system": ["GEOD"]},
+             ["points", "accuracy"]),
+            ("transform_T_covariance.csv",
+             {"point": one[:6] + [3] * (N - 6), "sample_m_1": a, "sample_m_2": b, "sample_m_3": c,
+              "cov_point": [1] * 9 + [3] * 9, "cov_row": [1, 1, 1, 2, 2, 2, 3, 3, 3] * 2,
+              "cov_col": [1, 2, 3] * 6, "cov_m2": [1, 0, 0, 0, 1, 0, 0, 0, 0] * 2,
+              "confidence": [0.95], "input_system": ["ECEF"], "output_system": ["ENU"]},
+             ["covariance_1", "covariance_3"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -396,7 +400,8 @@ class AllProgramsTest(unittest.TestCase):
                     self.assertEqual(plots.is_input(program, name), expected is not None, name)
                     if expected is None:
                         continue
-                    series = "T" if program in ("multivariate", "geodesy", "gnss") else "T_c"
+                    series = "T" if program in ("multivariate", "geodesy", "transform",
+                                                 "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -435,6 +440,14 @@ class AllProgramsTest(unittest.TestCase):
         pacf = series._pacf(0.8 ** np.arange(6))
         self.assertAlmostEqual(pacf[1], 0.8)
         self.assertTrue(np.allclose(pacf[2:], 0))
+
+    def test_helmert_curve(self):
+        import numpy as np
+        from studio.plots import transform
+        x, y = transform.helmert_curve(np.diag([25.0, 4.0]), 2.0,
+                                       np.array([0, np.pi / 2, np.pi / 4]))
+        # Along the axes twice the standard deviations 5 and 2, between them sqrt((25 + 4) / 2).
+        self.assertTrue(np.allclose(np.hypot(x, y), [10, 4, 2 * np.sqrt(14.5)]))
 
     def test_chi_square_quantiles(self):
         import numpy as np
@@ -494,7 +507,8 @@ class GnuplotOffTest(unittest.TestCase):
         """Flags come from the C++ config loaders, so a new one cannot be forgotten."""
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
-            path = os.path.join(libs, f"loki_{program}", "src", f"{program}ConfigLoader.cpp")
+            library = "geodesy" if program == "transform" else program
+            path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
             if program == "gnss":
@@ -507,7 +521,7 @@ class GnuplotOffTest(unittest.TestCase):
                 parts = re.split(r"\w+PlotConfig \w+::parsePlots\(", source)[1:]
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
-                self.assertTrue(found or program == "stationarity", program)
+                self.assertTrue(found or program in ("stationarity", "transform"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

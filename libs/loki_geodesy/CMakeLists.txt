@@ -1,8 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 
 add_library(loki_geodesy STATIC
+    src/geodesyJson.cpp
     src/geodesyConfigLoader.cpp
+    src/transformConfigLoader.cpp
     src/coordTransform.cpp
+    src/coordConverter.cpp
+    src/propagationCheck.cpp
+    src/transformAnalyzer.cpp
     src/geodesicLine.cpp
     src/geodesyAnalyzer.cpp
     src/plotGeodesy.cpp

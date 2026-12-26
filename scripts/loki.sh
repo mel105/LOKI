@@ -30,6 +30,7 @@
 #   spline           apps/loki_spline/loki_spline.exe
 #   spatial          apps/loki_spatial/loki_spatial.exe
 #   geodesy          apps/loki_geodesy/loki_geodesy.exe
+#   transform        apps/loki_transform/loki_transform.exe
 #   multivariate     apps/loki_multivariate/loki_multivariate.exe
 #   gnss             apps/loki_gnss/loki_gnss.exe
 #
@@ -110,6 +111,7 @@ declare -A APP_EXE=(
     [spline]="apps/loki_spline/loki_spline.exe"
     [spatial]="apps/loki_spatial/loki_spatial.exe"
     [geodesy]="apps/loki_geodesy/loki_geodesy.exe"
+    [transform]="apps/loki_transform/loki_transform.exe"
     [multivariate]="apps/loki_multivariate/loki_multivariate.exe"     
     [gnss]="apps/loki_gnss/loki_gnss.exe"      
     [demo_sampling]="tests/demo/demo_sampling.exe"
@@ -136,6 +138,7 @@ declare -A APP_CONFIG=(
     [spline]="config/spline.json"
     [spatial]="config/spatial.json"
     [geodesy]="config/geodesy.json"
+    [transform]="config/transform.json"
     [multivariate]="config/multivariate.json"
     [gnss]="config/gnss.json"
     [demo_sampling]=""
@@ -170,7 +173,7 @@ ARGS=("$@")
 for (( i=0; i<${#ARGS[@]}; i++ )); do
     arg="${ARGS[$i]}"
     case "${arg}" in
-        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|multivariate|gnss|all|demo_sampling|demo_bootstrap|demo_permutation)
+        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|transform|multivariate|gnss|all|demo_sampling|demo_bootstrap|demo_permutation)
             APP="${arg}" ;;
         debug|release)
             PRESET="${arg}" ;;

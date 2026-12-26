@@ -84,8 +84,11 @@ MODULES: List[Module] = [
     Module("multivariate", "Multivariate", "multivariate", "loki_multivariate",
            "loki_multivariate", "multivariate.json", "PCA, MSSA, CCA, LDA, VAR, factor analysis.",
            input_key=""),
-    Module("geodesy", "Geodesy", "geodesy", "loki_geodesy", "loki_geodesy", "geodesy.json",
-           "Coordinate transformations (ECEF, geodetic, ENU, sphere), distances.",
+    Module("transform", "Transform", "geodesy", "loki_transform", "loki_transform",
+           "transform.json", "Coordinates between ECEF, geodetic, ENU and sphere, "
+           "with covariance and error ellipses.", input_key="transform.input.file"),
+    Module("geodesy", "Geodetic problems", "geodesy", "loki_geodesy", "loki_geodesy",
+           "geodesy.json", "Distances and azimuths between points on the ellipsoid or sphere.",
            input_key="geodesy.input.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",

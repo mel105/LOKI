@@ -33,6 +33,7 @@ target_link_libraries(loki
     PRIVATE loki_spline_app_cmd
     PRIVATE loki_ssa_app_cmd
     PRIVATE loki_stationarity_app_cmd
+    PRIVATE loki_transform_app_cmd
 )
 
 install(TARGETS loki RUNTIME DESTINATION bin)

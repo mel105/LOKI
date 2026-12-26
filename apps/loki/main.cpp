@@ -29,7 +29,7 @@ const std::array COMMANDS{
     Command{"decomposition", "loki_decomposition", "classical and STL decomposition", &loki::cmd::decomposition},
     Command{"evt", "loki_evt", "extreme value theory (GPD/GEV, return levels)", &loki::cmd::evt},
     Command{"filter", "loki_filter", "signal filtering", &loki::cmd::filter},
-    Command{"geodesy", "loki_geodesy", "geodetic coordinate transformations", &loki::cmd::geodesy},
+    Command{"geodesy", "loki_geodesy", "geodesic distances and azimuths", &loki::cmd::geodesy},
     Command{"gnss", "loki_gnss", "GNSS processing (SPP, PPP, product download)", &loki::cmd::gnss},
     Command{"homogeneity", "homogenization", "homogeneity analysis (change points)", &loki::cmd::homogeneity},
     Command{"kalman", "loki_kalman", "Kalman filter and RTS smoother", &loki::cmd::kalman},
@@ -43,7 +43,8 @@ const std::array COMMANDS{
     Command{"spectral", "loki_spectral", "spectral analysis (FFT, Lomb-Scargle)", &loki::cmd::spectral},
     Command{"spline", "loki_spline", "B-spline approximation", &loki::cmd::spline},
     Command{"ssa", "loki_ssa", "singular spectrum analysis", &loki::cmd::ssa},
-    Command{"stationarity", "loki_stationarity", "stationarity tests (ADF, KPSS, PP)", &loki::cmd::stationarity}
+    Command{"stationarity", "loki_stationarity", "stationarity tests (ADF, KPSS, PP)", &loki::cmd::stationarity},
+    Command{"transform", "loki_transform", "coordinate transformations with accuracy", &loki::cmd::transform}
 };
 
 const Command* findCommand(std::string_view name)
