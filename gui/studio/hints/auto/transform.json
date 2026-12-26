@@ -29,6 +29,42 @@
     "transform.enu_origin.h": {
         "help": "Ellipsoidal height of the ENU origin [m]."
     },
+    "transform.utm.zone": {
+        "help": "UTM zone 1 - 60. 0 = zone and hemisphere of the first point, used for all points; not possible for input in UTM."
+    },
+    "transform.utm.hemisphere": {
+        "help": "\"north\" or \"south\", used with a given zone. South adds 10 000 km to the northing."
+    },
+    "transform.laea.lat_0": {
+        "help": "Latitude of the map origin [deg]. The defaults of laea are ETRS89-LAEA Europe (EPSG:3035)."
+    },
+    "transform.laea.lon_0": {
+        "help": "Longitude of the map origin [deg]."
+    },
+    "transform.laea.false_easting": {
+        "help": "Easting of the origin [m]."
+    },
+    "transform.laea.false_northing": {
+        "help": "Northing of the origin [m]."
+    },
+    "transform.lcc.lat_1": {
+        "help": "First standard parallel [deg], the scale is 1 there. The defaults of lcc are ETRS89-LCC Europe (EPSG:3034)."
+    },
+    "transform.lcc.lat_2": {
+        "help": "Second standard parallel [deg]. Equal to lcc.lat_1 for a cone that touches the ellipsoid."
+    },
+    "transform.lcc.lat_0": {
+        "help": "Latitude of the map origin [deg]."
+    },
+    "transform.lcc.lon_0": {
+        "help": "Longitude of the map origin [deg]."
+    },
+    "transform.lcc.false_easting": {
+        "help": "Easting of the origin [m]."
+    },
+    "transform.lcc.false_northing": {
+        "help": "Northing of the origin [m]."
+    },
     "transform.monte_carlo.points": {
         "help": "How many points, from the first one, are simulated and get a covariance panel. 0 = none."
     },

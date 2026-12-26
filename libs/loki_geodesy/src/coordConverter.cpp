@@ -1,8 +1,12 @@
 #include <loki/geodesy/coordConverter.hpp>
 
+#include <loki/core/exceptions.hpp>
+
 #include <cmath>
 #include <numbers>
+#include <utility>
 
+using namespace loki;
 using namespace loki::math;
 
 namespace loki::geodesy {
@@ -10,6 +14,24 @@ namespace loki::geodesy {
 namespace {
 
 constexpr double DEG2RAD = std::numbers::pi / 180.0;
+
+/// Jacobian of (easting, northing, h) by (latitude [deg], longitude [deg], h).
+Eigen::Matrix3d degreesJacobian(const MapProjection& projection, const GeodPoint& point)
+{
+    Eigen::Matrix3d j     = Eigen::Matrix3d::Identity();
+    j.topLeftCorner<2, 2>() = projection.jacobian(point.lat, point.lon) * DEG2RAD;
+    return j;
+}
+
+/// Converts the covariance and the velocity (if any); the position stays as it is.
+void applyJacobian(StateWithCovariance& state, const Eigen::Matrix3d& j)
+{
+    const Eigen::Index n    = state.position.size();
+    Eigen::MatrixXd    full = Eigen::MatrixXd::Zero(n, n);
+    for (Eigen::Index i = 0; i < n; i += 3) full.block<3, 3>(i, i) = j;
+    if (n > 3) state.position.tail<3>() = (j * state.position.tail<3>()).eval();
+    state.covariance = full * state.covariance * full.transpose();
+}
 
 } // namespace
 
@@ -20,54 +42,91 @@ std::string systemName(InputCoordSystem system)
         case InputCoordSystem::GEOD:   return "GEOD";
         case InputCoordSystem::SPHERE: return "SPHERE";
         case InputCoordSystem::ENU:    return "ENU";
+        case InputCoordSystem::UTM:    return "UTM";
+        case InputCoordSystem::LAEA:   return "LAEA";
+        case InputCoordSystem::LCC:    return "LCC";
     }
     return "UNKNOWN";
 }
 
 CoordConverter::CoordConverter(InputCoordSystem input, InputCoordSystem output,
                                const Ellipsoid& ellipsoid,
-                               const GeodPoint& origin, RefBody refBody)
+                               const GeodPoint& origin, RefBody refBody,
+                               std::optional<MapProjection> inputProjection,
+                               std::optional<MapProjection> outputProjection)
     : m_input(input)
     , m_output(output)
     , m_ell(ellipsoid)
     , m_origin(origin)
     , m_refBody(refBody)
-{}
+    , m_inputProjection(std::move(inputProjection))
+    , m_outputProjection(std::move(outputProjection))
+{
+    if ((isProjected(m_input) && !m_inputProjection)
+        || (isProjected(m_output) && !m_outputProjection)) {
+        throw ConfigException("CoordConverter: the parameters of the map projection are missing.");
+    }
+}
 
 StateWithCovariance CoordConverter::convert(const Eigen::VectorXd& position,
                                             const Eigen::MatrixXd& covariance) const
 {
-    if (m_input == m_output) return { position, covariance };
+    StateWithCovariance state{position, covariance};
+    if (m_input == m_output) return state;
 
-    StateWithCovariance out;
+    InputCoordSystem from = m_input;
+    if (isProjected(from)) {
+        const GeodPoint g = m_inputProjection->inverse(position(0), position(1));
+        applyJacobian(state, degreesJacobian(*m_inputProjection, g).inverse());
+        state.position.head<2>() << g.lat, g.lon;
+        from = InputCoordSystem::GEOD;
+    }
+    if (!isProjected(m_output)) return _convertSpatial(from, m_output, state);
 
-    if (m_input == InputCoordSystem::ECEF) {
-        if      (m_output == InputCoordSystem::GEOD)
+    state = _convertSpatial(from, InputCoordSystem::GEOD, state);
+    const GeodPoint g{state.position(0), state.position(1), 0.0};
+    const MapPoint  m = m_outputProjection->forward(g.lat, g.lon);
+    applyJacobian(state, degreesJacobian(*m_outputProjection, g));
+    state.position.head<2>() << m.easting, m.northing;
+    return state;
+}
+
+StateWithCovariance CoordConverter::_convertSpatial(InputCoordSystem from, InputCoordSystem to,
+                                                    const StateWithCovariance& state) const
+{
+    if (from == to) return state;
+
+    const Eigen::VectorXd& position   = state.position;
+    const Eigen::MatrixXd& covariance = state.covariance;
+    StateWithCovariance    out;
+
+    if (from == InputCoordSystem::ECEF) {
+        if      (to == InputCoordSystem::GEOD)
             trEcef2Geod  (position, covariance, m_ell,      out.position, out.covariance);
-        else if (m_output == InputCoordSystem::ENU)
+        else if (to == InputCoordSystem::ENU)
             trEcef2Enu   (position, covariance, m_origin, m_refBody, m_ell, out.position, out.covariance);
-        else if (m_output == InputCoordSystem::SPHERE)
+        else if (to == InputCoordSystem::SPHERE)
             trEcef2Sphere(position, covariance,             out.position, out.covariance);
-    } else if (m_input == InputCoordSystem::GEOD) {
-        if      (m_output == InputCoordSystem::ECEF)
+    } else if (from == InputCoordSystem::GEOD) {
+        if      (to == InputCoordSystem::ECEF)
             trGeod2Ecef  (position, covariance, m_ell,      out.position, out.covariance);
-        else if (m_output == InputCoordSystem::ENU)
+        else if (to == InputCoordSystem::ENU)
             trGeod2Enu   (position, covariance, m_origin, m_ell, out.position, out.covariance);
-        else if (m_output == InputCoordSystem::SPHERE)
+        else if (to == InputCoordSystem::SPHERE)
             trGeod2Sphere(position, covariance, m_ell,      out.position, out.covariance);
-    } else if (m_input == InputCoordSystem::ENU) {
-        if      (m_output == InputCoordSystem::ECEF)
+    } else if (from == InputCoordSystem::ENU) {
+        if      (to == InputCoordSystem::ECEF)
             trEnu2Ecef   (position, covariance, m_origin, m_refBody, m_ell, out.position, out.covariance);
-        else if (m_output == InputCoordSystem::GEOD)
+        else if (to == InputCoordSystem::GEOD)
             trEnu2Geod   (position, covariance, m_origin, m_ell, out.position, out.covariance);
-        else if (m_output == InputCoordSystem::SPHERE)
+        else if (to == InputCoordSystem::SPHERE)
             trEnu2Sphere (position, covariance, m_origin, m_refBody, m_ell, out.position, out.covariance);
-    } else if (m_input == InputCoordSystem::SPHERE) {
-        if      (m_output == InputCoordSystem::ECEF)
+    } else if (from == InputCoordSystem::SPHERE) {
+        if      (to == InputCoordSystem::ECEF)
             trSphere2Ecef(position, covariance,             out.position, out.covariance);
-        else if (m_output == InputCoordSystem::GEOD)
+        else if (to == InputCoordSystem::GEOD)
             trSphere2Geod(position, covariance, m_ell,      out.position, out.covariance);
-        else if (m_output == InputCoordSystem::ENU)
+        else if (to == InputCoordSystem::ENU)
             trSphere2Enu (position, covariance, m_origin, m_refBody, m_ell, out.position, out.covariance);
     }
     return out;
@@ -85,6 +144,9 @@ Eigen::Vector3d metresPerUnit(InputCoordSystem system, const Eigen::VectorXd& po
             return { position(2) * DEG2RAD, position(2) * std::cos(lat) * DEG2RAD, 1.0 };
         case InputCoordSystem::ECEF:
         case InputCoordSystem::ENU:
+        case InputCoordSystem::UTM:
+        case InputCoordSystem::LAEA:
+        case InputCoordSystem::LCC:
             break;
     }
     return Eigen::Vector3d::Ones();

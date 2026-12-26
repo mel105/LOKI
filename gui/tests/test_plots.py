@@ -410,6 +410,19 @@ class AllProgramsTest(unittest.TestCase):
                 # Two tables of one run must not write the same image.
                 self.assertEqual(len(drawn), len(set(drawn)))
 
+    def test_map_distortion(self):
+        base = {"point": [1, 2], "out_1": [5e5, 6e5], "out_2": [5.3e6, 5.4e6], "out_3": [200, 300],
+                "scale_max": [1.001, 1.002], "area_scale": [1, 1],
+                "angular_distortion_deg": [0.1, 0.2], "convergence_deg": [0, 1],
+                "height_factor": [0.9999, 0.9999], "input_system": ["GEOD"],
+                "output_system": ["LAEA"], "output_projection": ["LAEA"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "transform_M_points.csv")
+            for smallest in ([0.999, 0.998], base["scale_max"]):      # LAEA, then conformal
+                write_table(path, {**base, "scale_min": smallest})
+                images = [os.path.basename(p) for p in plots.render("transform", path, tmp)]
+                self.assertEqual(images, ["transform_M_points.png", "transform_M_distortion.png"])
+
     def test_wrong_table_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "multivariate_T_pca.csv")

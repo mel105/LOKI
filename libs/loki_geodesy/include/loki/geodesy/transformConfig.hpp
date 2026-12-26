@@ -8,6 +8,30 @@
 
 namespace loki {
 
+/// UTM zone (JSON "utm").
+struct TransformUtmConfig {
+    int         zone{ 0 };               ///< 1 - 60; 0 = zone and hemisphere of the first point
+    std::string hemisphere{ "north" };   ///< "north" | "south", used with a given zone
+};
+
+/// Lambert azimuthal equal-area (JSON "laea"), default ETRS89-LAEA Europe, EPSG:3035.
+struct TransformLaeaConfig {
+    double lat0{ 52.0 };                 ///< [deg]
+    double lon0{ 10.0 };                 ///< [deg]
+    double falseEasting{ 4321000.0 };    ///< [m]
+    double falseNorthing{ 3210000.0 };   ///< [m]
+};
+
+/// Lambert conformal conic (JSON "lcc"), default ETRS89-LCC Europe, EPSG:3034.
+struct TransformLccConfig {
+    double lat1{ 35.0 };                 ///< First standard parallel [deg]
+    double lat2{ 65.0 };                 ///< Second standard parallel [deg]
+    double lat0{ 52.0 };                 ///< [deg]
+    double lon0{ 10.0 };                 ///< [deg]
+    double falseEasting{ 4000000.0 };    ///< [m]
+    double falseNorthing{ 2800000.0 };   ///< [m]
+};
+
 /**
  * @brief Settings of loki_transform (JSON section "transform").
  *
@@ -15,7 +39,7 @@ namespace loki {
  * are always in metres and degrees.
  */
 struct TransformConfig {
-    std::string            outputSystem{ "geod" };   ///< "ecef" | "geod" | "sphere" | "enu"
+    std::string            outputSystem{ "geod" };   ///< "ecef" | "geod" | "sphere" | "enu" | "utm" | "laea" | "lcc"
     std::string            ellipsoid{ "WGS84" };     ///< Ellipsoid model name
     std::string            refBody{ "ellipsoid" };   ///< ENU origin: "ellipsoid" | "sphere"
     std::string            lengthUnit{ "m" };        ///< "m" | "cm" | "mm"
@@ -26,6 +50,9 @@ struct TransformConfig {
     std::uint32_t          mcSeed{ 42 };             ///< Same seed gives the same simulation
     double                 mcSignificance{ 0.001 };  ///< Significance level of the simulation tests
     GeodesyEnuOriginConfig enuOrigin{};
+    TransformUtmConfig     utm{};
+    TransformLaeaConfig    laea{};
+    TransformLccConfig     lcc{};
     GeodesyInputConfig     input{};
 };
 

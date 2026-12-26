@@ -19,6 +19,11 @@ const loki::app::AppSpec SPEC{
         "  geod   -- Geodetic: lat [deg], lon [deg], h [m].\n"
         "  sphere -- Spherical: lat [deg], lon [deg], radius [m].\n"
         "  enu    -- Local topocentric: E [m], N [m], U [m] from transform.enu_origin.\n"
+        "  utm    -- UTM: easting, northing, h [m]; zone in transform.utm.\n"
+        "  laea   -- Lambert azimuthal equal-area: easting, northing, h [m]; transform.laea,\n"
+        "            default ETRS89-LAEA Europe (EPSG:3035).\n"
+        "  lcc    -- Lambert conformal conic: easting, northing, h [m]; transform.lcc,\n"
+        "            default ETRS89-LCC Europe (EPSG:3034).\n"
         "\nAccuracy: columns after the coordinates hold the covariance matrix or the\n"
         "standard deviations with correlations. It is propagated to the output system\n"
         "and the first points are checked by a Monte Carlo simulation.\n"
@@ -31,7 +36,9 @@ int loki::cmd::transform(int argc, char* argv[])
     return loki::app::run(argc, argv, SPEC, loki::TransformConfigLoader::load,
         [](loki::TransformAppConfig& cfg) {
             const loki::io::GeodesyLoader loader(cfg, cfg.transform.input);
-            loki::geodesy::TransformAnalyzer(cfg).run(loader.load());
+            const loki::io::GeodesyLoadResult points = loader.load();
+            loki::geodesy::resolveUtmZone(cfg.transform, points);
+            loki::geodesy::TransformAnalyzer(cfg).run(points);
             return EXIT_SUCCESS;
         });
 }

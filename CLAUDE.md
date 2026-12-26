@@ -299,9 +299,11 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 ### Geodesy programs
 - The Geodesy group has several programs over one library `loki_geodesy`:
   `loki_transform` (coordinates with covariance, `TransformAnalyzer`) and `loki_geodesy`
-  (geodetic problems: distances and azimuths). Next: datum shifts and projections in
+  (geodetic problems: distances and azimuths). Next: ITRF/ETRF and S-JTSK in
   `loki_transform`, then the first geodetic problem in `loki_geodesy`.
 - Convert points with `CoordConverter`; a new coordinate system is added there.
+  Projections (UTM, LAEA, LCC) with Jacobian and distortion are in `MapProjection`,
+  checked against PROJ to better than 0.001 mm.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
 - `loki_transform` has no gnuplot plots, only `gui/studio/plots/transform.py`.

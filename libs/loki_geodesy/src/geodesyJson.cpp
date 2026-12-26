@@ -23,6 +23,11 @@ void requireSystem(const std::string& key, const std::string& value)
     requireOneOf(key, value, {"ecef", "geod", "geodetic", "sphere", "enu"});
 }
 
+void requireSystemOrProjection(const std::string& key, const std::string& value)
+{
+    requireOneOf(key, value, {"ecef", "geod", "geodetic", "sphere", "enu", "utm", "laea", "lcc"});
+}
+
 void requireEllipsoid(const std::string& key, const std::string& value)
 {
     requireOneOf(key, value, {"WGS84", "WGS-84", "GRS80", "GRS-80", "Bessel", "Krasovsky",

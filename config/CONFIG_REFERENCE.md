@@ -8232,7 +8232,8 @@ product on all days.
 # 25. loki_transform
 
 `loki_transform` converts points between the coordinate systems ECEF, GEOD, ENU
-and SPHERE. When the file also holds the accuracy of the points, the covariance
+and SPHERE and the map projections UTM, LAEA and LCC. For a map it also computes
+the distortion of lengths, areas and angles. When the file also holds the accuracy of the points, the covariance
 matrix is propagated to the output system, error ellipses are computed and the
 result is checked by a Monte Carlo simulation.
 
@@ -8273,6 +8274,18 @@ and the program only shows the given accuracy: ellipses and the covariance panel
 | `enu_origin.lat` | double | — | Geodetic latitude of the ENU origin [deg]. Required when one of the systems is ENU. |
 | `enu_origin.lon` | double | — | Geodetic longitude of the ENU origin [deg]. |
 | `enu_origin.h` | double | — | Ellipsoidal height of the ENU origin [m]. |
+| `utm.zone` | int | `0` | UTM zone 1 - 60. 0 = zone and hemisphere of the first point, used for all points; not possible for input in UTM. |
+| `utm.hemisphere` | string | `"north"` | `"north"` or `"south"`, used with a given zone. South adds 10 000 km to the northing. |
+| `laea.lat_0` | double | `52` | Latitude of the map origin [deg]. The defaults of `laea` are ETRS89-LAEA Europe (EPSG:3035). |
+| `laea.lon_0` | double | `10` | Longitude of the map origin [deg]. |
+| `laea.false_easting` | double | `4321000` | Easting of the origin [m]. |
+| `laea.false_northing` | double | `3210000` | Northing of the origin [m]. |
+| `lcc.lat_1` | double | `35` | First standard parallel [deg], the scale is 1 there. The defaults of `lcc` are ETRS89-LCC Europe (EPSG:3034). |
+| `lcc.lat_2` | double | `65` | Second standard parallel [deg]. Equal to `lcc.lat_1` for a cone that touches the ellipsoid. |
+| `lcc.lat_0` | double | `52` | Latitude of the map origin [deg]. |
+| `lcc.lon_0` | double | `10` | Longitude of the map origin [deg]. |
+| `lcc.false_easting` | double | `4000000` | Easting of the origin [m]. |
+| `lcc.false_northing` | double | `2800000` | Northing of the origin [m]. |
 | `monte_carlo.points` | int | `4` | How many points, from the first one, are simulated and get a covariance panel. 0 = none. |
 | `monte_carlo.samples` | int | `5000` | Simulated coordinates of each point, at least 100. |
 | `monte_carlo.seed` | int | `42` | Seed of the random numbers. The same seed gives the same result. |
@@ -8314,6 +8327,15 @@ semi-definite is refused with the number of the point.
 | `"geod"` | lat, lon, h | degrees, degrees, metres |
 | `"enu"` | E, N, U | metres, from `enu_origin` |
 | `"sphere"` | lat, lon, R | degrees, degrees, metres |
+| `"utm"` | E, N, h | metres, Universal Transverse Mercator |
+| `"laea"` | E, N, h | metres, Lambert azimuthal equal-area |
+| `"lcc"` | E, N, h | metres, Lambert conformal conic |
+
+A projection does not change the datum. The third coordinate of a map is the
+ellipsoidal height, not a height above sea level. UTM is usable up to 40 degrees
+from the central meridian; no projection takes points closer than 0.01 degree to
+a pole. EPSG:3035 and EPSG:3034 are defined on `"GRS80"`; with `"WGS84"` the
+coordinates differ by less than a millimetre.
 
 ---
 
@@ -8322,10 +8344,11 @@ semi-definite is refused with the number of the point.
 | File | Location | Description |
 |------|----------|-------------|
 | `transform_[dataset]_protocol.txt` | `PROTOCOLS/` | Input and output coordinates, covariance, ellipses, Monte Carlo check. |
-| `transform_[dataset]_points.csv` | `CSV/` | Coordinates, standard deviations in output units and in metres, ellipses. |
+| `transform_[dataset]_points.csv` | `CSV/` | Coordinates, standard deviations in output units and in metres, ellipses, distortion of a map. |
 | `transform_[dataset]_covariance.csv` | `CSV/` | Simulated differences and propagated covariance of the simulated points [m]. |
 
-The plots are drawn by LOKI Studio (`points`, `accuracy`, `covariance_[n]`). The
+The plots are drawn by LOKI Studio (`points`, `accuracy`,
+`distortion`, `covariance_[n]`). The
 program itself needs no gnuplot.
 
 ---
@@ -8348,3 +8371,22 @@ real accuracy of the measurement.
 In the protocol and the plots, `[m]` of latitude and longitude is the length
 along the meridian and the parallel. The Helmert curve shows the standard
 deviation in each direction, multiplied by the same factor as the ellipse.
+
+---
+
+## 25.7 Distortion of a map
+
+Computed when `output_system` is a projection, for every point:
+
+| CSV column | Protocol | Meaning |
+|------------|----------|---------|
+| `scale_max`, `scale_min` | max, min [ppm] | Length on the map / length on the ellipsoid, in the directions where it is largest and smallest. |
+| `area_scale` | area [ppm] | Area on the map / area on the ellipsoid. |
+| `angular_distortion_deg` | angle [arcsec] | Largest change of an angle between two directions. |
+| `convergence_deg` | convergence [deg] | Bearing of the grid north from the true north, clockwise positive. |
+| `height_factor` | height [ppm] | Length on the ellipsoid / length at the height of the point. |
+
+1 ppm is 1 mm per kilometre: 400 ppm changes a distance of 1 km by 40 cm. A
+distance measured in the terrain is multiplied by the scale and by
+`height_factor` to get the distance on the map. UTM and LCC keep angles
+(`scale_max` = `scale_min`), LAEA keeps areas.

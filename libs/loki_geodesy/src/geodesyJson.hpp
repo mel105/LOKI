@@ -19,8 +19,11 @@ namespace loki::geodesyjson {
 void requireOneOf(const std::string& key, const std::string& value,
                   const std::vector<std::string>& valid);
 
-/// Throws ConfigException unless value names a coordinate system.
+/// Throws ConfigException unless value names a coordinate system that is not a projection.
 void requireSystem(const std::string& key, const std::string& value);
+
+/// Same as requireSystem(), map projections are accepted too.
+void requireSystemOrProjection(const std::string& key, const std::string& value);
 
 /// Throws ConfigException unless value names a reference ellipsoid.
 void requireEllipsoid(const std::string& key, const std::string& value);

@@ -38,6 +38,9 @@ std::array<std::string, 3> axisNames(InputCoordSystem s)
         case InputCoordSystem::GEOD:   return {"Lat [deg]", "Lon [deg]", "h [m]"};
         case InputCoordSystem::SPHERE: return {"Lat [deg]", "Lon [deg]", "R [m]"};
         case InputCoordSystem::ENU:    return {"E [m]", "N [m]", "U [m]"};
+        case InputCoordSystem::UTM:
+        case InputCoordSystem::LAEA:
+        case InputCoordSystem::LCC:    return {"E [m]", "N [m]", "h [m]"};
         case InputCoordSystem::ECEF:   break;
     }
     return {"X [m]", "Y [m]", "Z [m]"};
@@ -68,6 +71,71 @@ void writeCoordinates(std::ostream& f, InputCoordSystem s, const Eigen::VectorXd
     f << "\n";
 }
 
+GeodPoint enuOrigin(const TransformConfig& c)
+{
+    return {c.enuOrigin.lat, c.enuOrigin.lon, c.enuOrigin.h};
+}
+
+RefBody refBody(const TransformConfig& c)
+{
+    return c.refBody == "sphere" ? RefBody::SPHERE : RefBody::ELLIPSOID;
+}
+
+/// Projection of a system with the parameters of the config, nothing for other systems.
+std::optional<MapProjection> projectionOf(const std::string& system, const TransformConfig& c,
+                                          const Ellipsoid& ell)
+{
+    ProjectionParameters p;
+    if (system == "utm") {
+        p = utmParameters(c.utm.zone, c.utm.hemisphere == "south");
+    } else if (system == "laea") {
+        p.type          = ProjectionType::LAMBERT_AZIMUTHAL;
+        p.name          = "LAEA";
+        p.lat0          = c.laea.lat0;
+        p.lon0          = c.laea.lon0;
+        p.falseEasting  = c.laea.falseEasting;
+        p.falseNorthing = c.laea.falseNorthing;
+    } else if (system == "lcc") {
+        p.type          = ProjectionType::LAMBERT_CONIC;
+        p.name          = "LCC";
+        p.lat0          = c.lcc.lat0;
+        p.lon0          = c.lcc.lon0;
+        p.lat1          = c.lcc.lat1;
+        p.lat2          = c.lcc.lat2;
+        p.falseEasting  = c.lcc.falseEasting;
+        p.falseNorthing = c.lcc.falseNorthing;
+    } else {
+        return std::nullopt;
+    }
+    return MapProjection(p, ell);
+}
+
+/// "UTM 33N" for a projection, otherwise the name of the system.
+std::string label(InputCoordSystem system, const std::optional<MapProjection>& projection)
+{
+    return isProjected(system) ? projection->parameters().name : systemName(system);
+}
+
+/// Parameters of a projection for the protocol.
+std::string describe(const ProjectionParameters& p)
+{
+    std::string s = p.name + ": ";
+    if (p.type == ProjectionType::LAMBERT_CONIC) {
+        s += "parallels " + fixed(p.lat1, 4) + " and " + fixed(p.lat2, 4) + " deg, ";
+    }
+    if (p.type == ProjectionType::TRANSVERSE_MERCATOR) {
+        s += "central meridian " + fixed(p.lon0, 4) + " deg, scale " + fixed(p.k0, 4);
+    } else {
+        s += "origin " + fixed(p.lat0, 4) + ", " + fixed(p.lon0, 4) + " deg";
+    }
+    return s + ", false E " + fixed(p.falseEasting, 0) + ", N " + fixed(p.falseNorthing, 0) + " m";
+}
+
+double ppm(double scale)
+{
+    return (scale - 1.0) * 1.0e6;
+}
+
 Eigen::VectorXd sigmas(const Eigen::MatrixXd& covariance)
 {
     return covariance.diagonal().cwiseMax(0.0).cwiseSqrt();
@@ -80,14 +148,30 @@ Eigen::Matrix2d block2(const Eigen::MatrixXd& m)
 
 } // namespace
 
+void resolveUtmZone(TransformConfig& cfg, const loki::io::GeodesyLoadResult& points)
+{
+    if (cfg.outputSystem != "utm" || cfg.utm.zone != 0 || points.positions.empty()) return;
+    const Ellipsoid        ell    = makeEllipsoid(cfg.ellipsoid);
+    const InputCoordSystem system = inputCoordSystemFromString(cfg.input.coordSystem);
+    const CoordConverter   toGeod(system, InputCoordSystem::GEOD, ell, enuOrigin(cfg), refBody(cfg),
+                                  projectionOf(cfg.input.coordSystem, cfg, ell));
+    const Eigen::VectorXd& first = points.positions.front();
+    const Eigen::VectorXd  g     =
+        toGeod.convert(first, Eigen::MatrixXd::Zero(first.size(), first.size())).position;
+    cfg.utm.zone       = utmZone(g(0), g(1));
+    cfg.utm.hemisphere = g(0) < 0.0 ? "south" : "north";
+    LOKI_INFO("TransformAnalyzer: UTM zone " + std::to_string(cfg.utm.zone) + " "
+              + cfg.utm.hemisphere + " of the first point is used for all points.");
+}
+
 TransformAnalyzer::TransformAnalyzer(const TransformAppConfig& cfg)
     : m_cfg(cfg)
     , m_ell(makeEllipsoid(cfg.transform.ellipsoid))
     , m_converter(inputCoordSystemFromString(cfg.transform.input.coordSystem),
                   inputCoordSystemFromString(cfg.transform.outputSystem), m_ell,
-                  GeodPoint{cfg.transform.enuOrigin.lat, cfg.transform.enuOrigin.lon,
-                            cfg.transform.enuOrigin.h},
-                  cfg.transform.refBody == "sphere" ? RefBody::SPHERE : RefBody::ELLIPSOID)
+                  enuOrigin(cfg.transform), refBody(cfg.transform),
+                  projectionOf(cfg.transform.input.coordSystem, cfg.transform, m_ell),
+                  projectionOf(cfg.transform.outputSystem, cfg.transform, m_ell))
 {}
 
 // -----------------------------------------------------------------------------
@@ -118,14 +202,22 @@ Eigen::MatrixXd TransformAnalyzer::_toPositionUnits(const Eigen::MatrixXd& covar
     return d.asDiagonal() * covariance * d.asDiagonal();
 }
 
+PointDistortion TransformAnalyzer::_distortion(const Eigen::VectorXd& mapPosition) const
+{
+    const MapProjection& map = *m_converter.outputProjection();
+    const GeodPoint      g   = map.inverse(mapPosition(0), mapPosition(1));
+    const double         R   = m_ell.R(g.lat * std::numbers::pi / 180.0);
+    return {map.distortion(g.lat, g.lon), R / (R + mapPosition(2))};
+}
+
 PlanEllipse TransformAnalyzer::_planEllipse(const Eigen::MatrixXd& covarianceM) const
 {
     const ErrorEllipse e = errorEllipse(block2(covarianceM));
     const double       k = confidenceScale(m_cfg.transform.confidenceLevel, 2);
 
-    // GEOD and SPHERE start with the northern axis, ENU with the eastern one.
+    // GEOD and SPHERE start with the northern axis, ENU and maps with the eastern one.
     double azimuth = e.angleRad * RAD2DEG;
-    if (m_converter.output() == InputCoordSystem::ENU) azimuth = 90.0 - azimuth;
+    if (!hasAngles(m_converter.output())) azimuth = 90.0 - azimuth;
     azimuth = std::fmod(azimuth + 360.0, 180.0);
     return {k * e.a, k * e.b, azimuth};
 }
@@ -148,6 +240,7 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
         if (!result.hasAccuracy) {
             p.outputPosition =
                 m_converter.convert(p.inputPosition, Eigen::MatrixXd::Zero(n, n)).position;
+            if (isProjected(m_converter.output())) p.distortion = _distortion(p.outputPosition);
             result.points.push_back(std::move(p));
             continue;
         }
@@ -158,6 +251,7 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
             StateWithCovariance out = m_converter.convert(p.inputPosition, p.inputCovariance);
             p.outputPosition    = std::move(out.position);
             p.outputCovariance  = std::move(out.covariance);
+            if (isProjected(m_converter.output())) p.distortion = _distortion(p.outputPosition);
             p.outputCovarianceM = covarianceInMetres(p.outputCovariance, m_converter.output(),
                                                      p.outputPosition, m_ell);
             if (m_converter.output() != InputCoordSystem::ECEF) {
@@ -180,7 +274,8 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
 TransformResult TransformAnalyzer::run(const loki::io::GeodesyLoadResult& points) const
 {
     LOKI_INFO("TransformAnalyzer: " + std::to_string(points.positions.size()) + " points, "
-              + systemName(m_converter.input()) + " to " + systemName(m_converter.output()));
+              + label(m_converter.input(), m_converter.inputProjection()) + " to "
+              + label(m_converter.output(), m_converter.outputProjection()));
 
     TransformResult result = convert(points);
     if (!result.hasAccuracy) {
@@ -220,14 +315,17 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
 
     f << std::left << rule << "\n  LOKI TRANSFORM PROTOCOL\n" << rule << "\n"
       << "  Dataset      : " << dataset << "\n"
-      << "  Input system : " << systemName(in) << "\n"
-      << "  Output system: " << systemName(out) << "\n"
+      << "  Input system : " << label(in, m_converter.inputProjection()) << "\n"
+      << "  Output system: " << label(out, m_converter.outputProjection()) << "\n"
       << "  Ellipsoid    : " << c.ellipsoid << "\n";
     if (in == InputCoordSystem::ENU || out == InputCoordSystem::ENU) {
         f << "  ENU origin   : lat " << fixed(c.enuOrigin.lat, DEG_DECIMALS) << " deg, lon "
           << fixed(c.enuOrigin.lon, DEG_DECIMALS) << " deg, "
           << (c.refBody == "sphere" ? "radius " : "h ") << fixed(c.enuOrigin.h, M_DECIMALS)
           << " m (" << c.refBody << ")\n";
+    }
+    for (const auto* p : {&m_converter.inputProjection(), &m_converter.outputProjection()}) {
+        if (*p) f << "  Projection   : " << describe((*p)->parameters()) << "\n";
     }
     f << "  Points       : " << result.points.size() << "\n";
 
@@ -246,14 +344,39 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
             }
         }
     };
-    coordinates("INPUT COORDINATES, " + systemName(in), in, false);
-    coordinates("OUTPUT COORDINATES, " + systemName(out), out, true);
+    coordinates("INPUT COORDINATES, " + label(in, m_converter.inputProjection()), in, false);
+    coordinates("OUTPUT COORDINATES, " + label(out, m_converter.outputProjection()), out, true);
+
+    if (isProjected(out)) {
+        f << "\nDISTORTION OF THE MAP\n"
+          << "  1 ppm = 1 mm per km. Length: ellipsoid to map, in the directions with the largest\n"
+          << "  and the smallest scale. Height: ground to ellipsoid, the same in all directions;\n"
+          << "  add it to the length distortion to compare a map with a distance measured in the\n"
+          << "  terrain. Convergence: grid north from true north, clockwise positive.\n\n  "
+          << std::setw(8) << "point" << std::setw(12) << "max [ppm]" << std::setw(12)
+          << "min [ppm]" << std::setw(12) << "area [ppm]" << std::setw(14) << "angle [arcsec]"
+          << "  " << std::setw(14) << "height [ppm]" << "convergence [deg]\n  "
+          << std::string(91, '-') << "\n";
+        for (std::size_t i = 0; i < result.points.size(); ++i) {
+            const PointDistortion& d = *result.points[i].distortion;
+            f << "  " << std::setw(8) << i + 1
+              << std::setw(12) << fixed(ppm(d.projection.scaleMax), 1)
+              << std::setw(12) << fixed(ppm(d.projection.scaleMin), 1)
+              << std::setw(12) << fixed(ppm(d.projection.areaScale), 1)
+              << std::setw(14) << fixed(d.projection.angularDeg / ARCSEC2DEG, 2) << "  "
+              << std::setw(14) << fixed(ppm(d.heightFactor), 1)
+              << fixed(d.projection.convergenceDeg, 6) << "\n";
+        }
+    }
 
     if (result.hasAccuracy) {
         f << "\nACCURACY OF THE OUTPUT COORDINATES\n"
           << "  Covariance propagated with the Jacobian: S_out = J * S_in * J^T.\n";
         if (hasAngles(out)) {
             f << "  [m]: angles as lengths along the meridian and the parallel.\n";
+        }
+        if (isProjected(out)) {
+            f << "  E and N in metres on the map; the azimuth of an ellipse is from grid north.\n";
         }
         for (std::size_t i = 0; i < result.points.size(); ++i) {
             const TransformedPoint& p     = result.points[i];
@@ -315,6 +438,12 @@ void TransformAnalyzer::_writeCsv(const TransformResult& result, const std::stri
     const auto addSystems = [&](loki::io::CsvTable& table) {
         table.addText("input_system", {systemName(m_converter.input())});
         table.addText("output_system", {systemName(m_converter.output())});
+        if (isProjected(m_converter.input())) {
+            table.addText("input_projection", {m_converter.inputProjection()->parameters().name});
+        }
+        if (isProjected(m_converter.output())) {
+            table.addText("output_projection", {m_converter.outputProjection()->parameters().name});
+        }
     };
     if (result.points.empty()) return;
     const Eigen::Index n = result.points.front().inputPosition.size();
@@ -341,6 +470,20 @@ void TransformAnalyzer::_writeCsv(const TransformResult& result, const std::stri
                        [](const TransformedPoint& p) { return sigmas(p.outputCovariance); });
             addColumns(table, "sigma_m_",
                        [](const TransformedPoint& p) { return sigmas(p.outputCovarianceM); });
+        }
+        if (result.points.front().distortion) {
+            const auto add = [&](const std::string& name, auto value) {
+                std::vector<double> column;
+                for (const TransformedPoint& p : result.points) column.push_back(value(*p.distortion));
+                table.add(name, column);
+            };
+            using D = PointDistortion;
+            add("scale_max", [](const D& d) { return d.projection.scaleMax; });
+            add("scale_min", [](const D& d) { return d.projection.scaleMin; });
+            add("area_scale", [](const D& d) { return d.projection.areaScale; });
+            add("angular_distortion_deg", [](const D& d) { return d.projection.angularDeg; });
+            add("convergence_deg", [](const D& d) { return d.projection.convergenceDeg; });
+            add("height_factor", [](const D& d) { return d.heightFactor; });
         }
         if (result.points.front().ellipse) {
             std::vector<double> a, b, azimuth;

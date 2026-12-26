@@ -4,18 +4,24 @@
             "ecef",
             "geod",
             "sphere",
-            "enu"
+            "enu",
+            "utm",
+            "laea",
+            "lcc"
         ],
-        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
+        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc."
     },
     "transform.input.coord_system": {
         "options": [
             "ecef",
             "geod",
             "sphere",
-            "enu"
+            "enu",
+            "utm",
+            "laea",
+            "lcc"
         ],
-        "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin."
+        "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc."
     },
     "transform.ellipsoid": {
         "options": [
@@ -63,6 +69,12 @@
             ",",
             " ",
             "\t"
+        ]
+    },
+    "transform.utm.hemisphere": {
+        "options": [
+            "north",
+            "south"
         ]
     }
 }

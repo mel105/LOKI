@@ -18,3 +18,9 @@ loki_add_test_exe(
     SOURCES test_transform.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_mapProjection
+    SOURCES test_mapProjection.cpp
+    LIBS    loki_geodesy loki_core
+)

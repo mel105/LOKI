@@ -5,6 +5,7 @@ transform_[dataset]_points.csv:
     points       plan view and height of the converted points, with the error
                  ellipses enlarged when the accuracy is known
     accuracy     standard deviation of the converted coordinates
+    distortion   scale, area, angles and convergence of a map projection
 transform_[dataset]_covariance.csv, for each simulated point:
     covariance_[n]   3 x 3 panel: histograms on the diagonal, error ellipses with
                      the Helmert curve below it, regression lines above it
@@ -32,6 +33,8 @@ SYSTEMS = {
     "geod": ((f"Latitude [{DEG}]", f"Longitude [{DEG}]", "Height [m]"), (1, 0)),
     "sphere": ((f"Latitude [{DEG}]", f"Longitude [{DEG}]", "Radius [m]"), (1, 0)),
 }
+for _map in ("utm", "laea", "lcc"):
+    SYSTEMS[_map] = (("Easting [m]", "Northing [m]", "Height [m]"), (0, 1))
 UNITS = ((1.0, "m"), (1e-2, "cm"), (1e-3, "mm"))
 MAX_LABELS = 25
 MAX_DRAWN = 2500            # samples drawn in one scatter plot, all are used in the numbers
@@ -50,6 +53,8 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     yield "points", points(name, t)
     if "sigma_m_1" in t:
         yield "accuracy", accuracy(name, t)
+    if "scale_max" in t:
+        yield "distortion", distortion(name, t)
 
 
 def _system(t: Table) -> Tuple[Tuple[str, str, str], Tuple[int, int]]:
@@ -57,7 +62,8 @@ def _system(t: Table) -> Tuple[Tuple[str, str, str], Tuple[int, int]]:
 
 
 def _change(t: Table) -> str:
-    a, b = t.label("input_system").upper(), t.label("output_system").upper()
+    a, b = (t.label(f"{k}_projection") or t.label(f"{k}_system").upper()
+            for k in ("input", "output"))
     return a if a == b else f"{a} converted to {b}"
 
 
@@ -115,7 +121,7 @@ def points(name: str, t: Table) -> Figure:
 def _ellipses(ax, t: Table, x: np.ndarray, y: np.ndarray) -> None:
     """Horizontal error ellipses, all enlarged by the same round factor."""
     major, minor = t["ellipse_a_m"], t["ellipse_b_m"]
-    if t.label("output_system").lower() == "enu":
+    if t.label("output_system").lower() not in ("geod", "sphere"):
         kx = ky = 1.0
     else:                                                  # metres in one degree
         ky = math.radians(6371008.8)
@@ -154,6 +160,44 @@ def accuracy(name: str, t: Table) -> Figure:
             ax.set_xticks(np.arange(1, n + 1), [f"{p:.0f}" for p in t["point"]])
         if k == 0:
             ax.set_ylabel(f"Standard deviation [{label}]")
+    return fig
+
+
+def distortion(name: str, t: Table) -> Figure:
+    """Distortion of the map at each point; 1 ppm is 1 mm per km."""
+    ppm = {k: (t[k] - 1) * 1e6 for k in ("scale_max", "scale_min", "area_scale", "height_factor")}
+    n = len(ppm["scale_max"])
+    conformal = np.allclose(ppm["scale_max"], ppm["scale_min"], atol=1e-3)
+    fig = style.figure(f"Map distortion: {name}",
+                       f"{_change(t)}, {series.plural(n, 'point')}, 1 ppm = 1 mm per km", 7.2)
+    axes = fig.subplots(2, 2, sharex=True).flat
+    # One entry for each panel: title, unit and the lines in it.
+    length = ([("in all directions", ppm["scale_max"], style.BLUE)] if conformal else
+              [("largest", ppm["scale_max"], style.BLUE), ("smallest", ppm["scale_min"], style.ORANGE)])
+    panels = (("Length on the map", "ppm", length + [("effect of the height",
+                                                      ppm["height_factor"], style.INK_SOFT)]),
+              ("Area", "ppm", [("", ppm["area_scale"], style.BLUE)]),
+              ("Largest change of an angle", "arcsec",
+               [("", t["angular_distortion_deg"] * 3600, style.BLUE)]),
+              ("Meridian convergence", DEG, [("", t["convergence_deg"], style.BLUE)]))
+    x = np.arange(1, n + 1)
+    for ax, (title, unit, lines) in zip(axes, panels):
+        ax.axhline(0, color=style.INK_SOFT, lw=0.8)
+        for label, v, color in lines:
+            v = np.where(np.abs(v) < 1e-9, 0.0, v)         # rounding noise of an exact zero
+            ax.plot(x, v, ls="none", marker="o", ms=7 if n < 200 else 3, mfc=color, mec="white",
+                    mew=0.6, label=label)
+            if not np.any(v):
+                ax.set_ylim(-1, 1)
+        ax.set_title(f"{title} [{unit}]")
+        ax.margins(0.08, 0.15)
+        _full_numbers(ax)
+        if len(lines) > 1:
+            ax.legend(loc="best", fontsize=9)
+        if n <= MAX_LABELS:
+            ax.set_xticks(x, [f"{p:.0f}" for p in t["point"]])
+        if ax.get_subplotspec().is_last_row():
+            ax.set_xlabel("Point")
     return fig
 
 

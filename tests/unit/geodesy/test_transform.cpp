@@ -24,7 +24,7 @@ using loki::math::makeEllipsoid;
 
 namespace {
 
-const std::vector<std::string> SYSTEMS{"ecef", "geod", "sphere", "enu"};
+const std::vector<std::string> SYSTEMS{"ecef", "geod", "sphere", "enu", "utm", "laea", "lcc"};
 const GeodPoint                ORIGIN{49.0, 16.0, 250.0};
 
 loki::TransformAppConfig config(const std::string& in, const std::string& out)
@@ -32,6 +32,7 @@ loki::TransformAppConfig config(const std::string& in, const std::string& out)
     loki::TransformAppConfig cfg;
     cfg.transform.input.coordSystem = in;
     cfg.transform.outputSystem      = out;
+    cfg.transform.utm.zone          = 33;
     cfg.transform.enuOrigin         = {ORIGIN.lat, ORIGIN.lon, ORIGIN.h};
     return cfg;
 }
@@ -54,11 +55,9 @@ loki::io::GeodesyLoadResult ecefPoint()
 loki::io::GeodesyLoadResult pointIn(const std::string& system)
 {
     loki::io::GeodesyLoadResult r = ecefPoint();
-    const CoordConverter c(InputCoordSystem::ECEF, inputCoordSystemFromString(system),
-                           makeEllipsoid("WGS84"), ORIGIN);
-    const StateWithCovariance s = c.convert(r.positions[0], r.covariances[0]);
-    r.positions[0]   = s.position;
-    r.covariances[0] = s.covariance;
+    const TransformResult       t = TransformAnalyzer(config("ecef", system)).convert(r);
+    r.positions[0]   = t.points[0].outputPosition;
+    r.covariances[0] = t.points[0].outputCovariance;
     return r;
 }
 
@@ -255,4 +254,77 @@ TEST_CASE("Config: transform section is checked, moved tasks point to it", "[geo
         const json old{{"task", task}, {"input", {{"file", "a.csv"}}}};
         CHECK_THROWS_WITH(loki::GeodesyConfigLoader::parse(old), ContainsSubstring("loki_transform"));
     }
+}
+
+TEST_CASE("transform: every system converts back to the same point", "[geodesy][transform]")
+{
+    const loki::io::GeodesyLoadResult start = ecefPoint();
+    for (const std::string& system : SYSTEMS) {
+        INFO(system);
+        const auto r = TransformAnalyzer(config(system, "ecef")).convert(pointIn(system)).points[0];
+        CHECK((r.outputPosition - start.positions[0]).norm() < 1.0e-6);
+        CHECK((r.outputCovariance - start.covariances[0]).cwiseAbs().maxCoeff() < 1.0e-12);
+    }
+}
+
+TEST_CASE("transform: velocity in a map projection", "[geodesy][transform]")
+{
+    // The velocity must be the limit of the difference of two positions.
+    loki::io::GeodesyLoadResult in;
+    Eigen::VectorXd state(6);
+    state << 48.15, 17.1, 200.0, 1.0e-6, 2.0e-6, 0.01;
+    in.positions.push_back(state);
+    state.head<3>() += state.tail<3>();
+    in.positions.push_back(state);
+    const auto r = TransformAnalyzer(config("geod", "utm")).convert(in);
+    const Eigen::Vector3d moved =
+        r.points[1].outputPosition.head<3>() - r.points[0].outputPosition.head<3>();
+    CHECK((moved - r.points[0].outputPosition.tail<3>()).norm() < 1.0e-6);
+}
+
+TEST_CASE("transform: distortion only for a map, with the height factor", "[geodesy][transform]")
+{
+    loki::io::GeodesyLoadResult in;
+    in.positions.push_back(Eigen::Vector3d(48.15, 17.1, 1000.0));
+    CHECK_FALSE(TransformAnalyzer(config("geod", "enu")).convert(in).points[0].distortion);
+    const auto d = TransformAnalyzer(config("geod", "utm")).convert(in).points[0].distortion;
+    REQUIRE(d);
+    const double radius = makeEllipsoid("WGS84").R(48.15 * std::acos(-1.0) / 180.0);
+    CHECK_THAT(d->heightFactor, WithinAbs(radius / (radius + 1000.0), 1.0e-12));
+}
+
+TEST_CASE("transform: automatic UTM zone comes from the first point", "[geodesy][transform]")
+{
+    loki::io::GeodesyLoadResult in;
+    in.positions.push_back(Eigen::Vector3d(-33.9, 151.2, 0.0));
+    in.positions.push_back(Eigen::Vector3d(-33.9, 149.0, 0.0));
+    auto cfg = config("geod", "utm");
+    cfg.transform.utm.zone = 0;
+    CHECK_THROWS_AS(TransformAnalyzer(cfg), loki::ConfigException);
+    resolveUtmZone(cfg.transform, in);
+    CHECK(cfg.transform.utm.zone == 56);
+    CHECK(cfg.transform.utm.hemisphere == "south");
+
+    cfg.transform.utm.zone = 55;                     // a given zone is kept
+    resolveUtmZone(cfg.transform, in);
+    CHECK(cfg.transform.utm.zone == 55);
+}
+
+TEST_CASE("transform: projection settings of the config", "[geodesy][transform]")
+{
+    using loki::TransformConfigLoader;
+    nlohmann::json j = {{"output_system", "lcc"},
+                        {"lcc", {{"lat_1", 48.0}, {"lat_2", 50.0}}},
+                        {"input", {{"file", "a.csv"}, {"coord_system", "geod"}}}};
+    const auto cfg = TransformConfigLoader::parse(j);
+    CHECK(cfg.lcc.lat1 == 48.0);
+    CHECK(cfg.lcc.lat2 == 50.0);
+    CHECK(cfg.lcc.lon0 == 10.0);
+
+    j["input"]["coord_system"] = "utm";
+    CHECK_THROWS_WITH(TransformConfigLoader::parse(j), ContainsSubstring("utm.zone"));
+    j["utm"] = {{"zone", 61}};
+    CHECK_THROWS_WITH(TransformConfigLoader::parse(j), ContainsSubstring("1 - 60"));
+    j["utm"] = {{"zone", 34}};
+    CHECK(TransformConfigLoader::parse(j).utm.zone == 34);
 }
