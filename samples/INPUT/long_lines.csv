@@ -1,0 +1,7 @@
+# LOKI sample data -- rounded positions of Bratislava, Tokyo, San Francisco, Santiago
+# lat[deg];lon[deg];h[m]
+48.15;17.11;0
+35.68;139.69;0
+37.77;-122.42;0
+-33.45;-70.67;0
+48.15;17.11;0

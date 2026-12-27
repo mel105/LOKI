@@ -16,6 +16,14 @@
         "distance_method": "karney",
         "confidence_level": 0.95,
 
+        "line": {
+            "points": 101
+        },
+
+        "polygon": {
+            "plane": "utm"
+        },
+
         "enu_origin": {
             "lat":  50.024884,
             "lon":  15.802715,

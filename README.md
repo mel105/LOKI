@@ -86,6 +86,9 @@ cmake --preset release
 cmake --build --preset release
 ```
 
+Limit the number of parallel compilations, e.g. `cmake --build build/release -j 4`. With
+MinGW Makefiles `-j` without a number starts all of them at once and the memory runs out.
+
 Build output lands in `build/debug/` or `build/release/`.
 
 On Windows, copy the required UCRT64 runtime DLLs alongside the executables if running
@@ -206,7 +209,7 @@ For a full description of all configuration options, see [`CONFIG_REFERENCE.md`]
 | [`loki_evt`](libs/loki_evt) | Extreme Value Theory: GPD/POT, GEV/block maxima, profile likelihood CI |
 | [`loki_kriging`](libs/loki_kriging) | Temporal Kriging: Simple, Ordinary, Universal; variogram fitting, LOO CV |
 | [`loki_spline`](libs/loki_spline) | B-spline approximation with k-fold CV for automatic control point selection |
-| [`loki_geodesy`](libs/loki_geodesy) | Both geodetic problems (distances, azimuths, end points) with accuracy, and coordinate conversion with covariance propagation: maps, S-JTSK, Bpv heights, ITRF and ETRF (program `loki_transform`) |
+| [`loki_geodesy`](libs/loki_geodesy) | Both geodetic problems (distances, azimuths, end points) with accuracy, loxodromes, areas of polygons, and coordinate conversion with covariance propagation: maps, S-JTSK, Bpv heights, ITRF and ETRF (program `loki_transform`) |
 
 All modules share a common [`loki_core`](libs/loki_core) library providing the `TimeSeries`
 and `TimeStamp` types, data loading, logging, mathematical primitives (LSQ, SVD, Kriging

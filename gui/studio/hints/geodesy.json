@@ -2,9 +2,25 @@
     "geodesy.task": {
         "options": [
             "inverse",
-            "direct"
+            "direct",
+            "line",
+            "polygon"
         ],
-        "help": "inverse = distance and azimuths between consecutive points; direct = end point from a point, azimuth [deg] and distance [m]. Each row for direct: 3 coordinates, azimuth, distance, then optionally their standard deviations [arcsec; length_unit] and the accuracy of the point."
+        "help": "inverse = distance and azimuths between consecutive points; direct = end point from a point, azimuth [deg] and distance [m]; line = shortest line and loxodrome between consecutive points; polygon = area and perimeter, the points are the vertices in their order. Each row for direct: 3 coordinates, azimuth, distance, then optionally their standard deviations [arcsec; length_unit] and the accuracy of the point."
+    },
+    "geodesy.line.points": {
+        "help": "Task line: number of points computed along each line, with both ends."
+    },
+    "geodesy.polygon.plane": {
+        "options": [
+            "none",
+            "utm",
+            "laea",
+            "jtsk_sk",
+            "jtsk_sk03",
+            "jtsk_cz"
+        ],
+        "help": "Task polygon: map whose area is compared with the area on the ellipsoid. utm = zone of the first vertex; laea = equal-area map of Europe; jtsk_sk = S-JTSK of Slovakia, jtsk_sk03 = its realisation JTSK03, jtsk_cz = S-JTSK of Czechia. S-JTSK needs ETRS89 coordinates and the ellipsoid GRS80 or WGS84."
     },
     "geodesy.input.accuracy_format": {
         "options": [

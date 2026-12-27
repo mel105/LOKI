@@ -4,18 +4,15 @@
 #include <loki/core/logger.hpp>
 #include <loki/geodesy/coordConverter.hpp>
 #include <loki/geodesy/geodesicAccuracy.hpp>
+#include <loki/geodesy/loxodrome.hpp>
 #include <loki/geodesy/propagationCheck.hpp>
-#include <loki/io/csvTable.hpp>
+#include <loki/geodesy/transformConfig.hpp>
 #include <loki/math/errorEllipse.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
 #include <limits>
 #include <numbers>
-#include <sstream>
 
 using namespace loki;
 using namespace loki::math;
@@ -26,27 +23,8 @@ namespace {
 
 constexpr double RAD2DEG       = 180.0 / std::numbers::pi;
 constexpr double DEG2ARCSEC    = 3600.0;
+constexpr std::size_t MAX_CROSSING_TEST = 5000;   // the test compares all pairs of sides
 constexpr double MAX_SIGMA_DEG = 1.0;   // larger errors of an azimuth are not linear any more
-constexpr int    DEG_DECIMALS  = 10;    // 0.01 mm on the Earth surface
-constexpr int    M_DECIMALS    = 4;
-
-std::string fixed(double v, int decimals)
-{
-    if (std::isnan(v)) return "-";
-    std::ostringstream o;
-    o << std::fixed << std::setprecision(decimals) << v;
-    return o.str();
-}
-
-/// Column of a CSV table, one value from each item.
-template <typename Item, typename Value>
-std::vector<double> column(const std::vector<Item>& items, Value value)
-{
-    std::vector<double> v;
-    v.reserve(items.size());
-    for (const Item& item : items) v.push_back(value(item));
-    return v;
-}
 
 } // namespace
 
@@ -145,6 +123,90 @@ DirectPointResult GeodesyAnalyzer::_end(const GeodesyPoint& start, const Eigen::
     return r;
 }
 
+LineComparison GeodesyAnalyzer::_comparison(const GeodesyPoint& a, const GeodesyPoint& b) const
+{
+    LineComparison r;
+    r.geodesic = _line(a, b, false).geodesic;
+    const Loxodrome loxodrome(a.position.lat, a.position.lon, b.position.lat, b.position.lon,
+                              m_body);
+    r.loxodromeLength  = loxodrome.length();
+    r.loxodromeAzimuth = loxodrome.azimuthDeg();
+
+    const int last = m_cfg.geodesy.linePoints - 1;
+    r.points.reserve(static_cast<std::size_t>(last) + 1);
+    for (int i = 0; i <= last; ++i) {
+        const double         share = static_cast<double>(i) / last;
+        const DirectResult   g     = geodesicDirect(a.position.lat, a.position.lon,
+                                                    r.geodesic.azimuthFwd,
+                                                    share * r.geodesic.distance, m_body);
+        const LoxodromePoint l     = loxodrome.point(share);
+        r.points.push_back({share, g.lat2, g.lon2, std::fmod(g.azimuthRev + 180.0, 360.0),
+                            l.lat, l.lon});
+    }
+    return r;
+}
+
+PolygonComparison GeodesyAnalyzer::_polygon(const std::vector<GeodesyPoint>& points,
+                                            bool hasAccuracy) const
+{
+    std::vector<GeodPoint> vertices;
+    vertices.reserve(points.size());
+    for (const GeodesyPoint& p : points) vertices.push_back(p.position);
+
+    PolygonComparison r;
+    r.polygon = geodesicPolygon(vertices, m_body);
+    if (hasAccuracy) {
+        const auto j            = polygonJacobian(r.polygon, vertices, m_body);
+        double     areaVariance = 0.0, lengthVariance = 0.0;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto            row = j.row(static_cast<Eigen::Index>(i));
+            const Eigen::Vector2d area(row(0), row(1)), length(row(2), row(3));
+            areaVariance   += area.dot(points[i].covariance * area);
+            lengthVariance += length.dot(points[i].covariance * length);
+        }
+        r.sigmaArea      = std::sqrt(std::max(areaVariance, 0.0));
+        r.sigmaPerimeter = std::sqrt(std::max(lengthVariance, 0.0));
+    }
+
+    const std::string& plane = m_cfg.geodesy.polygonPlane;
+    if (plane == "none") return r;
+    SystemDefinition map;
+    InputCoordSystem system = InputCoordSystem::JTSK;
+    if (plane == "utm") {
+        system = InputCoordSystem::UTM;
+        const GeodPoint& first = vertices.front();
+        map.projection.emplace(utmParameters(utmZone(first.lat, first.lon), first.lat < 0.0), m_ell);
+    } else if (plane == "laea") {
+        system = InputCoordSystem::LAEA;
+        ProjectionParameters p;                       // ETRS89-LAEA Europe, EPSG:3035
+        const TransformLaeaConfig europe;
+        p.type          = ProjectionType::LAMBERT_AZIMUTHAL;
+        p.name          = "LAEA Europe";
+        p.lat0          = europe.lat0;
+        p.lon0          = europe.lon0;
+        p.falseEasting  = europe.falseEasting;
+        p.falseNorthing = europe.falseNorthing;
+        map.projection.emplace(p, m_ell);
+    } else {
+        map.jtsk.emplace(jtskRealisationFromString(plane == "jtsk_sk"     ? "sk"
+                                                   : plane == "jtsk_sk03" ? "sk_jtsk03"
+                                                                          : "cz"), false);
+    }
+    r.planeName = map.jtsk ? map.jtsk->name() : map.projection->parameters().name;
+    const CoordConverter converter(InputCoordSystem::GEOD, system, m_ell, {}, RefBody::ELLIPSOID,
+                                   {}, map);
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        const Eigen::Vector3d g(vertices[i].lat, vertices[i].lon, vertices[i].h);
+        try {
+            r.plane.push_back(converter.convert(g, Eigen::Matrix3d::Zero()).position.head<2>());
+        } catch (const DataException& ex) {
+            throw DataException("Point " + std::to_string(i + 1) + ": " + ex.what());
+        }
+    }
+    r.planeArea = planeArea(r.plane);
+    return r;
+}
+
 GeodesyResult GeodesyAnalyzer::compute(const loki::io::GeodesyLoadResult& loadResult) const
 {
     GeodesyResult result;
@@ -168,8 +230,27 @@ GeodesyResult GeodesyAnalyzer::compute(const loki::io::GeodesyLoadResult& loadRe
         }
         return result;
     }
+    if (m_cfg.geodesy.task == "polygon") {
+        // A file may repeat the first vertex at the end.
+        const auto same = [](const GeodPoint& a, const GeodPoint& b) {
+            return a.lat == b.lat && a.lon == b.lon;
+        };
+        if (result.points.size() > 1
+            && same(result.points.front().position, result.points.back().position)) {
+            result.points.pop_back();
+        }
+        result.polygon = _polygon(result.points, result.hasAccuracy);
+        return result;
+    }
     if (result.points.size() < 2) {
         throw DataException("GeodesyAnalyzer: a distance needs at least two points.");
+    }
+    if (m_cfg.geodesy.task == "line") {
+        result.hasAccuracy = false;
+        for (std::size_t i = 0; i + 1 < result.points.size(); ++i) {
+            result.comparisons.push_back(_comparison(result.points[i], result.points[i + 1]));
+        }
+        return result;
     }
     for (std::size_t i = 0; i + 1 < result.points.size(); ++i) {
         result.lines.push_back(_line(result.points[i], result.points[i + 1], result.hasAccuracy));
@@ -192,184 +273,21 @@ GeodesyResult GeodesyAnalyzer::run(const loki::io::GeodesyLoadResult& loadResult
                      "with an error above 1 deg. The points are too close for their errors and "
                      "the accuracy is only approximate; check length_unit and angle_unit.");
     }
+    if (result.polygon && result.points.size() <= MAX_CROSSING_TEST) {
+        std::vector<GeodPoint> vertices;
+        for (const GeodesyPoint& p : result.points) vertices.push_back(p.position);
+        const std::vector<SidePair> crossed = crossedSides(vertices);
+        if (!crossed.empty()) {
+            LOKI_WARNING("GeodesyAnalyzer: the sides from the points "
+                         + std::to_string(crossed.front().first + 1) + " and "
+                         + std::to_string(crossed.front().second + 1) + " cross each other ("
+                         + std::to_string(crossed.size()) + " crossings). The area is not right; "
+                           "check the order of the points.");
+        }
+    }
     _writeProtocol(result);
     _writeCsv(result, loadResult.filePath.stem().string());
     return result;
-}
-
-// -----------------------------------------------------------------------------
-//  Protocol
-// -----------------------------------------------------------------------------
-
-void GeodesyAnalyzer::_writeProtocol(const GeodesyResult& result) const
-{
-    std::filesystem::create_directories(m_cfg.protocolsDir);
-    const std::filesystem::path path = m_cfg.protocolsDir / "geodesy_protocol.txt";
-    std::ofstream f(path);
-    if (!f.is_open()) throw IoException("GeodesyAnalyzer: cannot write " + path.string());
-
-    const GeodesyConfig& c      = m_cfg.geodesy;
-    const bool           direct = c.task == "direct";
-    const std::string    rule(100, '=');
-    const auto cell = [&f](int width, const std::string& text) { f << std::setw(width) << text; };
-
-    f << std::left << rule << "\n  LOKI GEODESY PROTOCOL\n" << rule << "\n"
-      << "  Task         : " << (direct ? "direct (end point from azimuth and distance)"
-                                        : "inverse (distance and azimuths between points)") << "\n"
-      << "  Input system : " << systemName(inputCoordSystemFromString(c.input.coordSystem)) << "\n"
-      << "  Ellipsoid    : " << c.ellipsoid << "\n"
-      << "  Method       : " << (c.distanceMethod == "haversine"
-                                 ? "haversine (great circle on a sphere, R = 6371008.8 m)"
-                                 : "karney (geodesic on the ellipsoid)") << "\n"
-      << "  Points       : " << result.points.size() << "\n"
-      << "  Distances are on the " << (c.distanceMethod == "haversine" ? "sphere" : "ellipsoid")
-      << ", not in the terrain. Azimuths are from the north clockwise.\n";
-
-    f << "\n" << (direct ? "START POINTS" : "POINTS") << "\n\n  ";
-    cell(8, "point"); cell(18, "lat [deg]"); cell(18, "lon [deg]"); cell(14, "h [m]");
-    if (result.hasAccuracy) { cell(14, "sigma N [m]"); cell(14, "sigma E [m]"); }
-    f << "\n  " << std::string(result.hasAccuracy ? 86 : 58, '-') << "\n";
-    for (std::size_t i = 0; i < result.points.size(); ++i) {
-        const GeodesyPoint& p = result.points[i];
-        f << "  ";
-        cell(8, std::to_string(i + 1));
-        cell(18, fixed(p.position.lat, DEG_DECIMALS));
-        cell(18, fixed(p.position.lon, DEG_DECIMALS));
-        cell(14, fixed(p.position.h, M_DECIMALS));
-        if (result.hasAccuracy) {
-            cell(14, fixed(std::sqrt(p.covariance(0, 0)), M_DECIMALS));
-            cell(14, fixed(std::sqrt(p.covariance(1, 1)), M_DECIMALS));
-        }
-        f << "\n";
-    }
-
-    if (direct) {
-        f << "\nEND POINTS\n\n  ";
-        cell(8, "point"); cell(18, "azimuth [deg]"); cell(18, "distance [m]");
-        cell(18, "lat [deg]"); cell(18, "lon [deg]"); f << "azimuth back [deg]\n  "
-          << std::string(98, '-') << "\n";
-        for (std::size_t i = 0; i < result.ends.size(); ++i) {
-            const DirectPointResult& r = result.ends[i];
-            f << "  ";
-            cell(8, std::to_string(i + 1));
-            cell(18, fixed(r.azimuthDeg, DEG_DECIMALS));
-            cell(18, fixed(r.distance, M_DECIMALS));
-            cell(18, fixed(r.end.lat2, DEG_DECIMALS));
-            cell(18, fixed(r.end.lon2, DEG_DECIMALS));
-            f << fixed(r.end.azimuthRev, DEG_DECIMALS) << "\n";
-        }
-        if (result.hasAccuracy) {
-            f << "\nACCURACY OF THE END POINTS\n"
-              << "  Error ellipse at " << fixed(100.0 * c.confidenceLevel, 1)
-              << " %: semi-axes a, b and the azimuth of a.\n\n  ";
-            cell(8, "point"); cell(16, "sigma az [\"]"); cell(16, "sigma dist [m]");
-            cell(14, "sigma N [m]"); cell(14, "sigma E [m]"); cell(12, "a [m]"); cell(12, "b [m]");
-            f << "az. of a\n  " << std::string(98, '-') << "\n";
-            for (std::size_t i = 0; i < result.ends.size(); ++i) {
-                const DirectPointResult& r = result.ends[i];
-                f << "  ";
-                cell(8, std::to_string(i + 1));
-                cell(16, fixed(r.sigmaAzimuth * DEG2ARCSEC, 3));
-                cell(16, fixed(r.sigmaDistance, M_DECIMALS));
-                cell(14, fixed(std::sqrt(r.covariance(0, 0)), M_DECIMALS));
-                cell(14, fixed(std::sqrt(r.covariance(1, 1)), M_DECIMALS));
-                cell(12, fixed(r.ellipseA, M_DECIMALS));
-                cell(12, fixed(r.ellipseB, M_DECIMALS));
-                f << fixed(r.ellipseAzimuthDeg, 2) << "\n";
-            }
-        }
-    } else {
-        const auto pair = [](std::size_t i) {
-            return std::to_string(i + 1) + " - " + std::to_string(i + 2);
-        };
-        f << "\nDISTANCES AND AZIMUTHS\n\n  ";
-        cell(14, "from - to"); cell(18, "distance [m]"); cell(18, "azimuth [deg]");
-        f << "azimuth back [deg]\n  " << std::string(68, '-') << "\n";
-        for (std::size_t i = 0; i < result.lines.size(); ++i) {
-            const GeodesicResult& g = result.lines[i].geodesic;
-            f << "  ";
-            cell(14, pair(i));
-            cell(18, fixed(g.distance, M_DECIMALS));
-            cell(18, fixed(g.azimuthFwd, DEG_DECIMALS));
-            f << fixed(g.azimuthRev, DEG_DECIMALS) << "\n";
-        }
-        if (result.hasAccuracy) {
-            f << "\nACCURACY OF THE DISTANCES AND AZIMUTHS\n"
-              << "  Standard deviations. The errors of the two points are taken as independent.\n\n  ";
-            cell(14, "from - to"); cell(18, "distance [m]"); cell(18, "azimuth [\"]");
-            f << "azimuth back [\"]\n  " << std::string(68, '-') << "\n";
-            for (std::size_t i = 0; i < result.lines.size(); ++i) {
-                const GeodLineResult& l = result.lines[i];
-                f << "  ";
-                cell(14, pair(i));
-                cell(18, fixed(l.sigmaDistance, M_DECIMALS));
-                cell(18, fixed(l.sigmaAzimuthFwd * DEG2ARCSEC, 3));
-                f << fixed(l.sigmaAzimuthRev * DEG2ARCSEC, 3) << "\n";
-            }
-        }
-    }
-    f << "\n" << rule << "\n";
-    LOKI_INFO("GeodesyAnalyzer: protocol written to " + path.string());
-}
-
-// -----------------------------------------------------------------------------
-//  CSV
-// -----------------------------------------------------------------------------
-
-void GeodesyAnalyzer::_writeCsv(const GeodesyResult& result, const std::string& dataset) const
-{
-    const std::string  base = "geodesy_" + dataset + "_";
-    loki::io::CsvTable table;
-    std::vector<double> id;
-    for (std::size_t i = 0; i < std::max(result.lines.size(), result.ends.size()); ++i) {
-        id.push_back(static_cast<double>(i + 1));
-    }
-
-    if (m_cfg.geodesy.task == "direct") {
-        using P = GeodesyPoint;
-        using D = DirectPointResult;
-        const auto& ends = result.ends;
-        table.add("point", id);
-        table.add("start_lat_deg", column(result.points, [](const P& p) { return p.position.lat; }));
-        table.add("start_lon_deg", column(result.points, [](const P& p) { return p.position.lon; }));
-        table.add("azimuth_deg", column(ends, [](const D& d) { return d.azimuthDeg; }));
-        table.add("distance_m", column(ends, [](const D& d) { return d.distance; }));
-        table.add("end_lat_deg", column(ends, [](const D& d) { return d.end.lat2; }));
-        table.add("end_lon_deg", column(ends, [](const D& d) { return d.end.lon2; }));
-        table.add("azimuth_rev_deg", column(ends, [](const D& d) { return d.end.azimuthRev; }));
-        if (result.hasAccuracy) {
-            table.add("sigma_north_m",
-                      column(ends, [](const D& d) { return std::sqrt(d.covariance(0, 0)); }));
-            table.add("sigma_east_m",
-                      column(ends, [](const D& d) { return std::sqrt(d.covariance(1, 1)); }));
-            table.add("cov_north_east_m2",
-                      column(ends, [](const D& d) { return d.covariance(0, 1); }));
-            table.add("ellipse_a_m", column(ends, [](const D& d) { return d.ellipseA; }));
-            table.add("ellipse_b_m", column(ends, [](const D& d) { return d.ellipseB; }));
-            table.add("ellipse_azimuth_deg",
-                      column(ends, [](const D& d) { return d.ellipseAzimuthDeg; }));
-            table.add("confidence", m_cfg.geodesy.confidenceLevel);
-        }
-    } else {
-        using L = GeodLineResult;
-        const auto& lines = result.lines;
-        table.add("pair", id);
-        table.add("distance_m", column(lines, [](const L& l) { return l.geodesic.distance; }));
-        table.add("azimuth_fwd_deg",
-                  column(lines, [](const L& l) { return l.geodesic.azimuthFwd; }));
-        table.add("azimuth_rev_deg",
-                  column(lines, [](const L& l) { return l.geodesic.azimuthRev; }));
-        if (result.hasAccuracy) {
-            table.add("sigma_distance_m", column(lines, [](const L& l) { return l.sigmaDistance; }));
-            table.add("sigma_azimuth_fwd_arcsec",
-                      column(lines, [](const L& l) { return l.sigmaAzimuthFwd * DEG2ARCSEC; }));
-            table.add("sigma_azimuth_rev_arcsec",
-                      column(lines, [](const L& l) { return l.sigmaAzimuthRev * DEG2ARCSEC; }));
-        }
-    }
-    table.addText("method", {m_cfg.geodesy.distanceMethod});
-    table.write(m_cfg.csvDir
-                / (base + (m_cfg.geodesy.task == "direct" ? "direct.csv" : "distances.csv")));
 }
 
 } // namespace loki::geodesy

@@ -299,8 +299,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 ### Geodesy programs
 - The Geodesy group has several programs over one library `loki_geodesy`:
   `loki_transform` (coordinates with covariance, `TransformAnalyzer`) and `loki_geodesy`
-  (geodetic problems: tasks `inverse` and `direct`). Next in `loki_geodesy`: loxodrome,
-  points along a line, area of a polygon.
+  (`GeodesyAnalyzer`, tasks `inverse`, `direct`, `line`, `polygon`; its protocol and CSV
+  are in `geodesyReport.cpp`). `Loxodrome` keeps its digits close to a parallel;
+  `geodesicPolygon()` gives the area on the ellipsoid, `polygonJacobian()` its accuracy.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).

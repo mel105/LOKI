@@ -15,12 +15,14 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_geodesy",
-    .description   = "geodetic problems: distances and azimuths, end points",
+    .description   = "geodetic problems: distances, end points, lines, areas",
     .defaultConfig = "config/geodesy.json",
     .extraHelp     =
         "\nTasks (geodesy.task), with the accuracy if the file has it:\n"
         "  inverse -- distance and azimuths between consecutive points of the file.\n"
         "  direct  -- end point from the start point, azimuth [deg] and distance [m].\n"
+        "  line    -- geodesic and loxodrome between consecutive points, without accuracy.\n"
+        "  polygon -- area and perimeter, compared with the area on a map.\n"
         "Conversion between coordinate systems, with accuracy: program loki_transform.\n"
         "\nCoordinate systems (geodesy.input.coord_system):\n"
         "  ecef   -- Earth-Centred Earth-Fixed: X, Y, Z [m].\n"
