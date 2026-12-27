@@ -4,8 +4,10 @@
 
 #include "loki/core/configLoader.hpp"
 #include "loki/core/exceptions.hpp"
+#include "loki/geodesy/referenceFrame.hpp"
 
 #include <string>
+#include <vector>
 
 using namespace loki;
 
@@ -15,6 +17,43 @@ namespace {
 
 constexpr int MIN_SAMPLES = 100;
 constexpr int UTM_ZONES   = 60;
+
+// Epochs outside are typing errors or a modified Julian date.
+constexpr double MIN_EPOCH = 1980.0;
+constexpr double MAX_EPOCH = 2100.0;
+
+/// Section "frame"; the state size must be known already.
+void parseFrame(const nlohmann::json& j, TransformConfig& cfg)
+{
+    if (!j.contains("frame")) return;
+    const nlohmann::json& f = j["frame"];
+    cfg.frame.input       = f.value("input", cfg.frame.input);
+    cfg.frame.output      = f.value("output", cfg.frame.output);
+    cfg.frame.epoch       = f.value("epoch", cfg.frame.epoch);
+    cfg.frame.outputEpoch = f.value("output_epoch", cfg.frame.outputEpoch);
+
+    std::vector<std::string> names = geodesy::referenceFrameNames();
+    names.insert(names.begin(), "none");
+    geodesyjson::requireOneOf("transform.frame.input", cfg.frame.input, names);
+    geodesyjson::requireOneOf("transform.frame.output", cfg.frame.output, names);
+    if ((cfg.frame.input == "none") != (cfg.frame.output == "none")) {
+        throw ConfigException("ConfigLoader: transform.frame needs both input and output, or "
+                              "\"none\" in both.");
+    }
+    if (cfg.frame.input == "none") return;
+
+    if (cfg.frame.outputEpoch == 0.0) cfg.frame.outputEpoch = cfg.frame.epoch;
+    for (const double epoch : {cfg.frame.epoch, cfg.frame.outputEpoch}) {
+        if (!(epoch >= MIN_EPOCH && epoch <= MAX_EPOCH)) {
+            throw ConfigException("ConfigLoader: transform.frame.epoch and output_epoch must be "
+                                  "decimal years 1980 - 2100, e.g. 2024.2.");
+        }
+    }
+    if (cfg.frame.epoch != cfg.frame.outputEpoch && cfg.input.stateSize != 6) {
+        throw ConfigException("ConfigLoader: transform.frame.output_epoch differs from epoch: the "
+                              "points need velocities (input.state_size = 6).");
+    }
+}
 
 /// Sections "utm", "laea" and "lcc". Their geometry is checked by MapProjection.
 void parseProjections(const nlohmann::json& j, TransformConfig& cfg)
@@ -91,6 +130,7 @@ TransformConfig TransformConfigLoader::parse(const nlohmann::json& j)
 
     cfg.outputSystem = j.value("output_system", cfg.outputSystem);
     requireSystemOrProjection("transform.output_system", cfg.outputSystem);
+    parseFrame(j, cfg);
     parseProjections(j, cfg);
     cfg.ellipsoid = j.value("ellipsoid", cfg.ellipsoid);
     requireEllipsoid("transform.ellipsoid", cfg.ellipsoid);

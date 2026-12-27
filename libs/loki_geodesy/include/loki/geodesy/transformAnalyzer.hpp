@@ -36,6 +36,7 @@ struct TransformedPoint {
     Eigen::MatrixXd                 outputCovarianceM;   ///< In metres, see metresPerUnit().
     std::optional<PlanEllipse>      ellipse;             ///< Not for ECEF: it has no plan view.
     std::optional<PropagationCheck> check;               ///< Only the simulated points.
+    std::optional<Eigen::Vector3d>  frameShift;          ///< East, north, up [m] between frames.
     std::optional<PointDistortion>  distortion;          ///< Only when the output is a map.
 };
 

@@ -410,6 +410,18 @@ class AllProgramsTest(unittest.TestCase):
                 # Two tables of one run must not write the same image.
                 self.assertEqual(len(drawn), len(set(drawn)))
 
+    def test_frame_shift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "transform_F_points.csv")
+            write_table(path, {"point": [1, 2], "out_1": [4e6, 4.1e6], "out_2": [1e6, 1.1e6],
+                               "out_3": [4.8e6, 4.7e6], "frame_shift_e_m": [-0.6, -0.61],
+                               "frame_shift_n_m": [-0.5, -0.49], "frame_shift_u_m": [0, 0.01],
+                               "input_system": ["ECEF"], "output_system": ["ECEF"],
+                               "input_frame": ["ITRF2020"], "output_frame": ["ETRF2000"],
+                               "input_epoch": [2024.2], "output_epoch": [2024.2]})
+            images = [os.path.basename(p) for p in plots.render("transform", path, tmp)]
+            self.assertEqual(images, ["transform_F_points.png", "transform_F_frame_shift.png"])
+
     def test_map_distortion(self):
         base = {"point": [1, 2], "out_1": [5e5, 6e5], "out_2": [5.3e6, 5.4e6], "out_3": [200, 300],
                 "scale_max": [1.001, 1.002], "area_scale": [1, 1],

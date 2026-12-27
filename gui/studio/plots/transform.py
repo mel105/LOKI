@@ -5,6 +5,7 @@ transform_[dataset]_points.csv:
     points       plan view and height of the converted points, with the error
                  ellipses enlarged when the accuracy is known
     accuracy     standard deviation of the converted coordinates
+    frame_shift  change of the coordinates between two reference frames
     distortion   scale, area, angles and convergence of a map projection
 transform_[dataset]_covariance.csv, for each simulated point:
     covariance_[n]   3 x 3 panel: histograms on the diagonal, error ellipses with
@@ -53,6 +54,8 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     yield "points", points(name, t)
     if "sigma_m_1" in t:
         yield "accuracy", accuracy(name, t)
+    if "frame_shift_e_m" in t:
+        yield "frame_shift", frame_shift(name, t)
     if "scale_max" in t:
         yield "distortion", distortion(name, t)
 
@@ -160,6 +163,29 @@ def accuracy(name: str, t: Table) -> Figure:
             ax.set_xticks(np.arange(1, n + 1), [f"{p:.0f}" for p in t["point"]])
         if k == 0:
             ax.set_ylabel(f"Standard deviation [{label}]")
+    return fig
+
+
+def frame_shift(name: str, t: Table) -> Figure:
+    """Output minus input coordinates of the same point in two reference frames."""
+    d = np.array([t[f"frame_shift_{k}_m"] for k in "enu"])
+    n = d.shape[1]
+    unit, label = _unit(float(np.abs(d).max()))
+    frames = [f"{t.label(f'{k}_frame')} at {t.scalar(f'{k}_epoch'):g}" for k in ("input", "output")]
+    fig = style.figure(f"Change of the reference frame: {name}",
+                       f"{frames[1]} minus {frames[0]}, {series.plural(n, 'point')}", 4.0)
+    for k, ax in enumerate(fig.subplots(1, 3)):
+        v = d[k] / unit
+        ax.plot(np.arange(1, n + 1), v, ls="none", marker="o", ms=7 if n < 200 else 3,
+                mfc=style.BLUE, mec="white", mew=0.6)
+        ax.set_title(("East", "North", "Up")[k])
+        ax.set_xlabel("Point")
+        ax.margins(0.08, 0.15)
+        _full_numbers(ax)
+        if n <= 12:
+            ax.set_xticks(np.arange(1, n + 1), [f"{p:.0f}" for p in t["point"]])
+        if k == 0:
+            ax.set_ylabel(f"Difference [{label}]")
     return fig
 
 

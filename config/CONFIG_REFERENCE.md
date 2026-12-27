@@ -8274,6 +8274,10 @@ and the program only shows the given accuracy: ellipses and the covariance panel
 | `enu_origin.lat` | double | — | Geodetic latitude of the ENU origin [deg]. Required when one of the systems is ENU. |
 | `enu_origin.lon` | double | — | Geodetic longitude of the ENU origin [deg]. |
 | `enu_origin.h` | double | — | Ellipsoidal height of the ENU origin [m]. |
+| `frame.input` | string | `"none"` | Reference frame of the input points. See Section 25.8. `"none"` in both = no change of the frame. |
+| `frame.output` | string | `"none"` | Reference frame of the results. |
+| `frame.epoch` | double | — | Epoch of the input coordinates as a decimal year, e.g. `2024.2`. Required with a frame. |
+| `frame.output_epoch` | double | `0` | Epoch of the results. 0 = the same epoch. Another epoch needs velocities in the file (`state_size` 6). |
 | `utm.zone` | int | `0` | UTM zone 1 - 60. 0 = zone and hemisphere of the first point, used for all points; not possible for input in UTM. |
 | `utm.hemisphere` | string | `"north"` | `"north"` or `"south"`, used with a given zone. South adds 10 000 km to the northing. |
 | `laea.lat_0` | double | `52` | Latitude of the map origin [deg]. The defaults of `laea` are ETRS89-LAEA Europe (EPSG:3035). |
@@ -8300,7 +8304,7 @@ and the program only shows the given accuracy: ellipses and the covariance panel
 | `file` | string | — | Input file name, relative to `workspace/INPUT/`. Required. |
 | `delimiter` | string | `";"` | Column delimiter. |
 | `coord_system` | string | `"ecef"` | Input coordinate system. See Section 25.4. |
-| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. |
+| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. With a change of the frame the velocity is per year. |
 | `accuracy_format` | string | `"covariance"` | Meaning of the columns after the coordinates: `"covariance"` or `"sigma_correlation"`. |
 | `length_unit` | string | `"m"` | Unit of the accuracy columns: `"m"`, `"cm"` or `"mm"`. Coordinates are always in metres. |
 | `angle_unit` | string | `"deg"` | Unit of the accuracy of latitude and longitude: `"deg"`, `"arcsec"` or `"length"` (a length on the ground, in `length_unit`). |
@@ -8331,7 +8335,7 @@ semi-definite is refused with the number of the point.
 | `"laea"` | E, N, h | metres, Lambert azimuthal equal-area |
 | `"lcc"` | E, N, h | metres, Lambert conformal conic |
 
-A projection does not change the datum. The third coordinate of a map is the
+A projection does not change the datum; for ITRF and ETRF see Section 25.8. The third coordinate of a map is the
 ellipsoidal height, not a height above sea level. UTM is usable up to 40 degrees
 from the central meridian; no projection takes points closer than 0.01 degree to
 a pole. EPSG:3035 and EPSG:3034 are defined on `"GRS80"`; with `"WGS84"` the
@@ -8344,11 +8348,11 @@ coordinates differ by less than a millimetre.
 | File | Location | Description |
 |------|----------|-------------|
 | `transform_[dataset]_protocol.txt` | `PROTOCOLS/` | Input and output coordinates, covariance, ellipses, Monte Carlo check. |
-| `transform_[dataset]_points.csv` | `CSV/` | Coordinates, standard deviations in output units and in metres, ellipses, distortion of a map. |
+| `transform_[dataset]_points.csv` | `CSV/` | Coordinates, standard deviations in output units and in metres, ellipses, distortion of a map, difference between the frames. |
 | `transform_[dataset]_covariance.csv` | `CSV/` | Simulated differences and propagated covariance of the simulated points [m]. |
 
 The plots are drawn by LOKI Studio (`points`, `accuracy`,
-`distortion`, `covariance_[n]`). The
+`frame_shift`, `distortion`, `covariance_[n]`). The
 program itself needs no gnuplot.
 
 ---
@@ -8390,3 +8394,36 @@ Computed when `output_system` is a projection, for every point:
 distance measured in the terrain is multiplied by the scale and by
 `height_factor` to get the distance on the map. UTM and LCC keep angles
 (`scale_max` = `scale_min`), LAEA keeps areas.
+
+---
+
+## 25.8 Reference frames
+
+`"ITRF2020"`, `"ITRF2014"`, `"ITRF2008"`, `"ITRF2005"`, `"ITRF2000"`,
+`"ETRF2020"`, `"ETRF2014"`, `"ETRF2000"`
+
+```json
+"frame": { "input": "ITRF2020", "output": "ETRF2000", "epoch": 2024.2 }
+```
+
+ITRF belongs to the whole Earth, so points in Europe move in it by about 2.5 cm a
+year. ETRF (ETRS89) moves with the European plate. The two agreed in 1989.0 and
+the difference grows every year, therefore the epoch of the coordinates is needed.
+
+- The transformation has 7 parameters and their yearly rates (14 in total), as
+  published by EUREF for each ITRF to ETRF2000, ETRF2014 and ETRF2020.
+  Two ITRF or two ETRF are connected through a common frame.
+- It is made at one epoch and does not move the point in time. The point is moved
+  to `output_epoch` only with its velocity from the file (m/yr, or deg/yr).
+- The result in ETRF belongs to the same epoch as the input. Within the stable
+  part of Europe it changes only by millimetres in several years.
+- Velocities are transformed too, so ITRF velocities become ETRF velocities.
+- The covariance does not include the uncertainty of the parameters.
+- Results of GNSS processing are in the frame of the satellite orbits: IGS20 is
+  aligned to ITRF2020, IGS14 to ITRF2014, IGS08 to ITRF2008.
+- National realisations of ETRS89 can differ from an ETRF by centimetres.
+- Use the ellipsoid `"GRS80"` for ETRS89. With an ENU system, `enu_origin` is in
+  the frame of the ENU coordinates.
+
+The protocol, the CSV (`frame_shift_e_m`, `frame_shift_n_m`, `frame_shift_u_m`)
+and the plot `frame_shift` show output minus input for each point.

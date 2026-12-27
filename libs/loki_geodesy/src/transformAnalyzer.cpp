@@ -110,6 +110,15 @@ std::optional<MapProjection> projectionOf(const std::string& system, const Trans
     return MapProjection(p, ell);
 }
 
+/// Change of the frame with the parameters of the config, if there is one.
+std::optional<FrameTransform> frameOf(const TransformConfig& c)
+{
+    if (c.frame.input == "none") return std::nullopt;
+    return FrameTransform(referenceFrameFromString(c.frame.input),
+                          referenceFrameFromString(c.frame.output), c.frame.epoch,
+                          c.frame.outputEpoch);
+}
+
 /// "UTM 33N" for a projection, otherwise the name of the system.
 std::string label(InputCoordSystem system, const std::optional<MapProjection>& projection)
 {
@@ -171,7 +180,8 @@ TransformAnalyzer::TransformAnalyzer(const TransformAppConfig& cfg)
                   inputCoordSystemFromString(cfg.transform.outputSystem), m_ell,
                   enuOrigin(cfg.transform), refBody(cfg.transform),
                   projectionOf(cfg.transform.input.coordSystem, cfg.transform, m_ell),
-                  projectionOf(cfg.transform.outputSystem, cfg.transform, m_ell))
+                  projectionOf(cfg.transform.outputSystem, cfg.transform, m_ell),
+                  frameOf(cfg.transform))
 {}
 
 // -----------------------------------------------------------------------------
@@ -237,6 +247,7 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
         TransformedPoint p;
         p.inputPosition = points.positions[i];
         const Eigen::Index n = p.inputPosition.size();
+        if (m_converter.frame()) p.frameShift = m_converter.frameShift(p.inputPosition);
         if (!result.hasAccuracy) {
             p.outputPosition =
                 m_converter.convert(p.inputPosition, Eigen::MatrixXd::Zero(n, n)).position;
@@ -324,6 +335,11 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
           << (c.refBody == "sphere" ? "radius " : "h ") << fixed(c.enuOrigin.h, M_DECIMALS)
           << " m (" << c.refBody << ")\n";
     }
+    if (const auto& frame = m_converter.frame()) {
+        f << "  Frame        : " << referenceFrameName(frame->input()) << " at "
+          << fixed(frame->inputEpoch(), 3) << " to " << referenceFrameName(frame->output())
+          << " at " << fixed(frame->outputEpoch(), 3) << "\n";
+    }
     for (const auto* p : {&m_converter.inputProjection(), &m_converter.outputProjection()}) {
         if (*p) f << "  Projection   : " << describe((*p)->parameters()) << "\n";
     }
@@ -339,13 +355,29 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
             f << "  " << std::setw(8) << i + 1;
             writeCoordinates(f, system, pos);
             if (pos.size() > 3) {
-                f << "  " << std::setw(8) << "  per s";
+                f << "  " << std::setw(8) << (m_converter.frame() ? "per yr" : "per s");
                 writeCoordinates(f, system, pos, 3);
             }
         }
     };
     coordinates("INPUT COORDINATES, " + label(in, m_converter.inputProjection()), in, false);
     coordinates("OUTPUT COORDINATES, " + label(out, m_converter.outputProjection()), out, true);
+
+    if (m_converter.frame()) {
+        f << "\nDIFFERENCE BETWEEN THE FRAMES\n"
+          << "  Output minus input coordinates of the same point"
+          << (m_converter.frame()->inputEpoch() == m_converter.frame()->outputEpoch()
+                  ? ".\n\n  " : ", with its motion between the epochs.\n\n  ")
+          << std::setw(8) << "point" << std::setw(COL) << "east [m]" << std::setw(COL)
+          << "north [m]" << std::setw(COL) << "up [m]" << "\n  " << std::string(68, '-') << "\n";
+        for (std::size_t i = 0; i < result.points.size(); ++i) {
+            f << "  " << std::setw(8) << i + 1;
+            for (const double v : *result.points[i].frameShift) {
+                f << std::setw(COL) << fixed(v, M_DECIMALS);
+            }
+            f << "\n";
+        }
+    }
 
     if (isProjected(out)) {
         f << "\nDISTORTION OF THE MAP\n"
@@ -385,7 +417,7 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
             const Eigen::Index      n     = s.size();
             f << "\n  Point " << i + 1 << "\n    " << std::setw(16) << "";
             for (Eigen::Index k = 0; k < n; ++k) {
-                f << std::setw(14) << names[static_cast<std::size_t>(k % 3)] + (k < 3 ? "" : "/s");
+                f << std::setw(14) << names[static_cast<std::size_t>(k % 3)] + (k < 3 ? "" : m_converter.frame() ? "/yr" : "/s");
             }
             f << "\n    " << std::setw(16) << "sigma";
             for (Eigen::Index k = 0; k < n; ++k) f << std::setw(14) << scientific(s(k));
@@ -438,6 +470,12 @@ void TransformAnalyzer::_writeCsv(const TransformResult& result, const std::stri
     const auto addSystems = [&](loki::io::CsvTable& table) {
         table.addText("input_system", {systemName(m_converter.input())});
         table.addText("output_system", {systemName(m_converter.output())});
+        if (const auto& frame = m_converter.frame()) {
+            table.addText("input_frame", {referenceFrameName(frame->input())});
+            table.addText("output_frame", {referenceFrameName(frame->output())});
+            table.add("input_epoch", frame->inputEpoch());
+            table.add("output_epoch", frame->outputEpoch());
+        }
         if (isProjected(m_converter.input())) {
             table.addText("input_projection", {m_converter.inputProjection()->parameters().name});
         }
@@ -470,6 +508,13 @@ void TransformAnalyzer::_writeCsv(const TransformResult& result, const std::stri
                        [](const TransformedPoint& p) { return sigmas(p.outputCovariance); });
             addColumns(table, "sigma_m_",
                        [](const TransformedPoint& p) { return sigmas(p.outputCovarianceM); });
+        }
+        if (result.points.front().frameShift) {
+            for (int k = 0; k < 3; ++k) {
+                std::vector<double> column;
+                for (const TransformedPoint& p : result.points) column.push_back((*p.frameShift)(k));
+                table.add(std::string("frame_shift_") + "enu"[k] + "_m", column);
+            }
         }
         if (result.points.front().distortion) {
             const auto add = [&](const std::string& name, auto value) {
