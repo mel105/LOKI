@@ -20,6 +20,12 @@ loki_add_test_exe(
 )
 
 loki_add_test_exe(
+    NAME    test_referenceFrame
+    SOURCES test_referenceFrame.cpp
+    LIBS    loki_geodesy loki_core
+)
+
+loki_add_test_exe(
     NAME    test_mapProjection
     SOURCES test_mapProjection.cpp
     LIBS    loki_geodesy loki_core

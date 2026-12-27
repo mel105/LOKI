@@ -24,6 +24,8 @@ const loki::app::AppSpec SPEC{
         "            default ETRS89-LAEA Europe (EPSG:3035).\n"
         "  lcc    -- Lambert conformal conic: easting, northing, h [m]; transform.lcc,\n"
         "            default ETRS89-LCC Europe (EPSG:3034).\n"
+        "\nReference frames (transform.frame): ITRF2020, 2014, 2008, 2005, 2000 and ETRF2020,\n"
+        "2014, 2000 at a given epoch; with velocities also to another epoch.\n"
         "\nAccuracy: columns after the coordinates hold the covariance matrix or the\n"
         "standard deviations with correlations. It is propagated to the output system\n"
         "and the first points are checked by a Monte Carlo simulation.\n"

@@ -76,5 +76,33 @@
             "north",
             "south"
         ]
+    },
+    "transform.frame.input": {
+        "options": [
+            "none",
+            "ITRF2020",
+            "ITRF2014",
+            "ITRF2008",
+            "ITRF2005",
+            "ITRF2000",
+            "ETRF2020",
+            "ETRF2014",
+            "ETRF2000"
+        ],
+        "help": "Reference frame of the input points. GNSS results are in the ITRF of the satellite orbits: IGS20 = ITRF2020, IGS14 = ITRF2014. none in both input and output = no change of the frame."
+    },
+    "transform.frame.output": {
+        "options": [
+            "none",
+            "ITRF2020",
+            "ITRF2014",
+            "ITRF2008",
+            "ITRF2005",
+            "ITRF2000",
+            "ETRF2020",
+            "ETRF2014",
+            "ETRF2000"
+        ],
+        "help": "Reference frame of the results. ETRF2000 is the usual realisation of ETRS89 in Europe."
     }
 }

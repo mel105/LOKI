@@ -53,7 +53,8 @@ CoordConverter::CoordConverter(InputCoordSystem input, InputCoordSystem output,
                                const Ellipsoid& ellipsoid,
                                const GeodPoint& origin, RefBody refBody,
                                std::optional<MapProjection> inputProjection,
-                               std::optional<MapProjection> outputProjection)
+                               std::optional<MapProjection> outputProjection,
+                               std::optional<FrameTransform> frame)
     : m_input(input)
     , m_output(output)
     , m_ell(ellipsoid)
@@ -61,6 +62,7 @@ CoordConverter::CoordConverter(InputCoordSystem input, InputCoordSystem output,
     , m_refBody(refBody)
     , m_inputProjection(std::move(inputProjection))
     , m_outputProjection(std::move(outputProjection))
+    , m_frame(std::move(frame))
 {
     if ((isProjected(m_input) && !m_inputProjection)
         || (isProjected(m_output) && !m_outputProjection)) {
@@ -72,17 +74,43 @@ StateWithCovariance CoordConverter::convert(const Eigen::VectorXd& position,
                                             const Eigen::MatrixXd& covariance) const
 {
     StateWithCovariance state{position, covariance};
-    if (m_input == m_output) return state;
-
-    InputCoordSystem from = m_input;
-    if (isProjected(from)) {
-        const GeodPoint g = m_inputProjection->inverse(position(0), position(1));
-        applyJacobian(state, degreesJacobian(*m_inputProjection, g).inverse());
-        state.position.head<2>() << g.lat, g.lon;
-        from = InputCoordSystem::GEOD;
+    if (m_frame) {
+        state = _inputTo(InputCoordSystem::ECEF, std::move(state));
+        const AffineMap map = m_frame->map(position.size());
+        state.position      = (map.matrix * state.position + map.offset).eval();
+        state.covariance    = (map.matrix * state.covariance * map.matrix.transpose()).eval();
+        return _toOutput(InputCoordSystem::ECEF, std::move(state));
     }
-    if (!isProjected(m_output)) return _convertSpatial(from, m_output, state);
+    if (m_input == m_output) return state;
+    if (!isProjected(m_input)) return _toOutput(m_input, std::move(state));
+    return _toOutput(InputCoordSystem::GEOD, _inputTo(InputCoordSystem::GEOD, std::move(state)));
+}
 
+Eigen::Vector3d CoordConverter::frameShift(const Eigen::VectorXd& position) const
+{
+    if (!m_frame) return Eigen::Vector3d::Zero();
+    const Eigen::Index        n     = position.size();
+    const StateWithCovariance ecef  =
+        _inputTo(InputCoordSystem::ECEF, {position, Eigen::MatrixXd::Zero(n, n)});
+    const AffineMap           map   = m_frame->map(n);
+    const Eigen::VectorXd     moved = map.matrix * ecef.position + map.offset;
+    const Eigen::Vector3d     x     = ecef.position.head<3>();
+    const GeodPoint           g     = ecef2geod({x(0), x(1), x(2)}, m_ell);
+    return ecefEnuRotMat(g.lat, g.lon) * (moved.head<3>() - x);
+}
+
+StateWithCovariance CoordConverter::_inputTo(InputCoordSystem to, StateWithCovariance state) const
+{
+    if (!isProjected(m_input)) return _convertSpatial(m_input, to, state);
+    const GeodPoint g = m_inputProjection->inverse(state.position(0), state.position(1));
+    applyJacobian(state, degreesJacobian(*m_inputProjection, g).inverse());
+    state.position.head<2>() << g.lat, g.lon;
+    return _convertSpatial(InputCoordSystem::GEOD, to, state);
+}
+
+StateWithCovariance CoordConverter::_toOutput(InputCoordSystem from, StateWithCovariance state) const
+{
+    if (!isProjected(m_output)) return _convertSpatial(from, m_output, state);
     state = _convertSpatial(from, InputCoordSystem::GEOD, state);
     const GeodPoint g{state.position(0), state.position(1), 0.0};
     const MapPoint  m = m_outputProjection->forward(g.lat, g.lon);

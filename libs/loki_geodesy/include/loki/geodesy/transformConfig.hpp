@@ -8,6 +8,14 @@
 
 namespace loki {
 
+/// Change of the reference frame (JSON "frame"). "none" in both = the frame does not change.
+struct TransformFrameConfig {
+    std::string input{ "none" };         ///< e.g. "ITRF2020"
+    std::string output{ "none" };        ///< e.g. "ETRF2000"
+    double      epoch{ 0.0 };            ///< Epoch of the input coordinates, decimal year
+    double      outputEpoch{ 0.0 };      ///< Epoch of the results; 0 = the same epoch
+};
+
 /// UTM zone (JSON "utm").
 struct TransformUtmConfig {
     int         zone{ 0 };               ///< 1 - 60; 0 = zone and hemisphere of the first point
@@ -50,6 +58,7 @@ struct TransformConfig {
     std::uint32_t          mcSeed{ 42 };             ///< Same seed gives the same simulation
     double                 mcSignificance{ 0.001 };  ///< Significance level of the simulation tests
     GeodesyEnuOriginConfig enuOrigin{};
+    TransformFrameConfig   frame{};
     TransformUtmConfig     utm{};
     TransformLaeaConfig    laea{};
     TransformLccConfig     lcc{};

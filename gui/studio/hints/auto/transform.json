@@ -29,6 +29,18 @@
     "transform.enu_origin.h": {
         "help": "Ellipsoidal height of the ENU origin [m]."
     },
+    "transform.frame.input": {
+        "help": "Reference frame of the input points. See Section 25.8. \"none\" in both = no change of the frame."
+    },
+    "transform.frame.output": {
+        "help": "Reference frame of the results."
+    },
+    "transform.frame.epoch": {
+        "help": "Epoch of the input coordinates as a decimal year, e.g. 2024.2. Required with a frame."
+    },
+    "transform.frame.output_epoch": {
+        "help": "Epoch of the results. 0 = the same epoch. Another epoch needs velocities in the file (state_size 6)."
+    },
     "transform.utm.zone": {
         "help": "UTM zone 1 - 60. 0 = zone and hemisphere of the first point, used for all points; not possible for input in UTM."
     },
@@ -87,7 +99,7 @@
         "help": "Input coordinate system. See Section 25.4."
     },
     "transform.input.state_size": {
-        "help": "3 = coordinates, 6 = coordinates and velocity."
+        "help": "3 = coordinates, 6 = coordinates and velocity. With a change of the frame the velocity is per year."
     },
     "transform.input.accuracy_format": {
         "help": "Meaning of the columns after the coordinates: \"covariance\" or \"sigma_correlation\"."

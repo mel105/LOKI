@@ -17,6 +17,13 @@
             "h": 234.0
         },
 
+        "frame": {
+            "input": "none",
+            "output": "none",
+            "epoch": 0.0,
+            "output_epoch": 0.0
+        },
+
         "utm": {
             "zone": 0,
             "hemisphere": "north"
