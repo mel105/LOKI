@@ -8,6 +8,9 @@
             "error"
         ]
     },
+    "helmert.model": {
+        "help": "\"similarity_3d\", \"congruent_2d\", \"similarity_2d\" or \"affine_2d\", see 26.5."
+    },
     "helmert.source.file": {
         "help": "Points, relative to INPUT/."
     },
@@ -15,7 +18,7 @@
         "help": "Column separator."
     },
     "helmert.source.coord_system": {
-        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]."
+        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]. Not used by the 2D models."
     },
     "helmert.source.ellipsoid": {
         "help": "Ellipsoid of geodetic coordinates."
@@ -36,7 +39,7 @@
         "help": "Column separator."
     },
     "helmert.target.coord_system": {
-        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]."
+        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]. Not used by the 2D models."
     },
     "helmert.target.ellipsoid": {
         "help": "Ellipsoid of geodetic coordinates."
@@ -51,7 +54,7 @@
         "help": "Unit of the accuracy of angles: \"deg\", \"arcsec\", \"length\"."
     },
     "helmert.estimate.tx": {
-        "help": "Estimate the shift along X; false = fixed to zero."
+        "help": "Estimate the shift along X; false = fixed to zero. All estimate keys only for \"similarity_3d\"."
     },
     "helmert.estimate.ty": {
         "help": "Estimate the shift along Y."
@@ -73,6 +76,9 @@
     },
     "helmert.rotation_convention": {
         "help": "Sign of the angles in the results: \"position_vector\" or \"coordinate_frame\"."
+    },
+    "helmert.plane_axes": {
+        "help": "Axes of the 2D target, only for the map: \"en\" = east, north, \"yx\" = Y to the west, X to the south (S-JTSK)."
     },
     "helmert.variance": {
         "help": "Accuracy of the results: \"a_posteriori\" = multiplied by sigma0, \"a_priori\" = from the given accuracy only."

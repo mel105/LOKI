@@ -443,6 +443,23 @@ class AllProgramsTest(unittest.TestCase):
                 # Two tables of one run must not write the same image.
                 self.assertEqual(len(drawn), len(set(drawn)))
 
+    def test_helmert_in_a_plane(self):
+        from studio.plots import helmert
+        with tempfile.TemporaryDirectory() as tmp:
+            for axes in ("en", "yx"):
+                path = os.path.join(tmp, f"helmert_{axes}_points.csv")
+                write_table(path, {"point": ["A", "B", "C"], "role": ["identical"] * 3,
+                                   "x_m": [480000, 480100, 480050],
+                                   "y_m": [1230000, 1230020, 1230100],
+                                   **{f"{s}residual_{k}_m": [0.01, -0.02, 0.01]
+                                      for s in ("", "sigma_") for k in "xy"},
+                                   "axes": [axes]})
+                figures = dict(helmert.figures(path))
+                ax = figures["residual_map"].axes[0]
+                self.assertEqual((ax.xaxis_inverted(), ax.yaxis_inverted()),
+                                 (axes == "yx", axes == "yx"))
+                self.assertEqual(len(figures["residuals"].axes), 2)
+
     def test_frame_shift(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "transform_F_points.csv")

@@ -99,9 +99,9 @@ GeodesyLoader::GeodesyLoader(const AppConfig& cfg, const GeodesyInputConfig& inp
     , m_input(input)
 {
     int ss = m_input.stateSize;
-    if (ss != 3 && ss != 6)
+    if (ss != 2 && ss != 3 && ss != 6)
         throw loki::ConfigException(
-            "GeodesyLoader: stateSize must be 3 or 6, got "
+            "GeodesyLoader: stateSize must be 2, 3 or 6, got "
             + std::to_string(ss));
     if (m_input.measurementColumns < 0)
         throw loki::ConfigException("GeodesyLoader: measurementColumns must not be negative");
@@ -168,6 +168,14 @@ GeodesyLoadResult GeodesyLoader::load() const
 
         std::vector<double> vals = _tokenise(line, delim);
         if (vals.empty()) { ++res.linesSkipped; continue; }
+
+        // A height without accuracy may follow the plane coordinates, nothing else.
+        if (N == 2 && vals.size() != 2 && vals.size() != 3
+            && static_cast<int>(vals.size()) != fullCols)
+            throw loki::ParseException(
+                "GeodesyLoader: line " + std::to_string(lineNo) + " has "
+                + std::to_string(vals.size()) + " columns, a point in a plane needs 2 coordinates, "
+                  "then nothing, the height or 3 columns of accuracy");
 
         // Detect covariance columns from first data line
         if (!covKnown) {

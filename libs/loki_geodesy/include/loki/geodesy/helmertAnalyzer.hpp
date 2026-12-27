@@ -6,8 +6,6 @@
 #include <loki/io/geodesyLoader.hpp>
 #include <loki/math/ellipsoid.hpp>
 
-#include <Eigen/Dense>
-
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -18,9 +16,9 @@ namespace loki::geodesy {
 /// @brief Point of the source file with the estimated transformation applied.
 struct HelmertPoint {
     std::string                    id;
-    Eigen::Vector3d                source;       ///< Cartesian [m].
-    Eigen::Vector3d                transformed;  ///< Cartesian in the target system [m].
-    std::optional<Eigen::Matrix3d> covariance;   ///< [m^2], only points not in the target file.
+    CoordVector                    source;       ///< Cartesian or plane [m].
+    CoordVector                    transformed;  ///< In the target system [m].
+    std::optional<CoordMatrix>     covariance;   ///< [m^2], only points not in the target file.
     std::optional<GeodPoint>       geodetic;     ///< Of transformed, only points on the Earth.
     std::optional<std::size_t>     residual;     ///< Index in HelmertEstimate::points.
 };

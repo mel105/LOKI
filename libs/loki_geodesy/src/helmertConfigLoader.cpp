@@ -60,6 +60,13 @@ HelmertConfig HelmertConfigLoader::parse(const nlohmann::json& j)
     HelmertConfig cfg;
     cfg.source = parseSystem(j, "source");
     cfg.target = parseSystem(j, "target");
+    cfg.model  = j.value("model", cfg.model);
+    requireOneOf("helmert.model", cfg.model,
+                 {"similarity_3d", "congruent_2d", "similarity_2d", "affine_2d"});
+    if (cfg.model != "similarity_3d") {
+        cfg.source.input.stateSize = 2;
+        cfg.target.input.stateSize = 2;
+    }
 
     const nlohmann::json estimate = j.value("estimate", nlohmann::json::object());
     const std::array     names{"tx", "ty", "tz", "rx", "ry", "rz", "scale"};
@@ -73,11 +80,13 @@ HelmertConfig HelmertConfigLoader::parse(const nlohmann::json& j)
                               "parameter.");
     }
     cfg.rotationConvention = j.value("rotation_convention", cfg.rotationConvention);
+    cfg.planeAxes          = j.value("plane_axes", cfg.planeAxes);
     cfg.variance           = j.value("variance", cfg.variance);
     cfg.outliers           = j.value("outliers", cfg.outliers);
     cfg.significance       = j.value("significance", cfg.significance);
     requireOneOf("helmert.rotation_convention", cfg.rotationConvention,
                  {"position_vector", "coordinate_frame"});
+    requireOneOf("helmert.plane_axes", cfg.planeAxes, {"en", "yx"});
     requireOneOf("helmert.variance", cfg.variance, {"a_posteriori", "a_priori"});
     requireOneOf("helmert.outliers", cfg.outliers, {"report", "remove"});
     if (!(cfg.significance > 0.0 && cfg.significance < 1.0)) {

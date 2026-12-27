@@ -18,10 +18,10 @@ namespace {
 
 constexpr double MAX_HEIGHT_M = 1.0e5;    // higher or lower points are not on the Earth surface
 
-/// Cartesian coordinates of a file with their covariances, empty without the accuracy.
+/// Cartesian or plane coordinates of a file with their covariances, empty without the accuracy.
 struct CartesianPoints {
-    std::vector<Eigen::Vector3d> positions;
-    std::vector<Eigen::Matrix3d> covariances;
+    std::vector<CoordVector> positions;
+    std::vector<CoordMatrix> covariances;
 };
 
 CartesianPoints cartesian(const loki::io::GeodesyLoadResult& file, const HelmertSystemConfig& c)
@@ -32,6 +32,18 @@ CartesianPoints cartesian(const loki::io::GeodesyLoadResult& file, const Helmert
     CartesianPoints        out;
     for (std::size_t i = 0; i < file.positions.size(); ++i) {
         const Eigen::VectorXd& p = file.positions[i];
+        if (p.size() == 2) {
+            out.positions.emplace_back(p);
+            if (file.covariances.empty()) continue;
+            const double unit = metresPerLengthUnit(c.lengthUnit);
+            out.covariances.emplace_back(unit * unit * file.covariances[i]);
+            try {
+                (void)covarianceFactor(out.covariances.back());
+            } catch (const DataException& ex) {
+                throw DataException("Point '" + file.names[i] + "': " + ex.what());
+            }
+            continue;
+        }
         Eigen::MatrixXd        s = Eigen::MatrixXd::Zero(3, 3);
         try {
             if (!file.covariances.empty()) {
@@ -65,9 +77,19 @@ std::unordered_map<std::string, std::size_t> indexOf(const loki::io::GeodesyLoad
     return index;
 }
 
-Eigen::Matrix3d covarianceOf(const CartesianPoints& p, std::size_t i)
+CoordMatrix covarianceOf(const CartesianPoints& p, std::size_t i)
 {
-    return p.covariances.empty() ? Eigen::Matrix3d::Zero() : p.covariances[i];
+    const Eigen::Index n = p.positions[i].size();
+    return p.covariances.empty() ? CoordMatrix::Zero(n, n) : p.covariances[i];
+}
+
+TransformModel modelFromString(const std::string& name)
+{
+    if (name == "similarity_3d") return TransformModel::SIMILARITY_3D;
+    if (name == "congruent_2d")  return TransformModel::CONGRUENT_2D;
+    if (name == "similarity_2d") return TransformModel::SIMILARITY_2D;
+    if (name == "affine_2d")     return TransformModel::AFFINE_2D;
+    throw ConfigException("HelmertAnalyzer: unknown model '" + name + "'.");
 }
 
 } // namespace
@@ -108,6 +130,7 @@ HelmertResult HelmertAnalyzer::estimate(const loki::io::GeodesyLoadResult& sourc
     }
 
     HelmertSettings settings;
+    settings.model          = modelFromString(c.model);
     settings.estimated      = c.estimated;
     settings.knownAccuracy  = result.knownAccuracy;
     settings.scaleBySigma0  = c.variance == "a_posteriori";
@@ -123,7 +146,7 @@ HelmertResult HelmertAnalyzer::estimate(const loki::io::GeodesyLoadResult& sourc
             p.covariance = result.estimate.transformedCovariance(p.source, covarianceOf(from, i));
         }
         // The centre of the Earth has no latitude; local coordinates end here.
-        if (p.transformed.norm() > 0.5 * m_targetEllipsoid.b) {
+        if (p.transformed.size() == 3 && p.transformed.norm() > 0.5 * m_targetEllipsoid.b) {
             p.geodetic = ecef2geod({p.transformed.x(), p.transformed.y(), p.transformed.z()},
                                    m_targetEllipsoid);
         }
@@ -145,6 +168,10 @@ HelmertResult HelmertAnalyzer::run(const loki::io::GeodesyLoadResult& source,
               + " points to transform, " + std::to_string(e.iterations) + " iterations");
     if (!result.knownAccuracy) {
         LOKI_INFO("HelmertAnalyzer: the files have no accuracy, all points have the same weight.");
+    }
+    if (e.mirrored) {
+        LOKI_WARNING("HelmertAnalyzer: the points fit much better after a reflection. Two axes are "
+                     "swapped or one has the opposite direction in one of the files.");
     }
     if (result.targetOnly > 0) {
         LOKI_INFO("HelmertAnalyzer: " + std::to_string(result.targetOnly)

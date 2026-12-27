@@ -1,0 +1,43 @@
+{
+    "workspace": "../samples",
+
+    "output": {
+        "log_level": "info"
+    },
+
+    "helmert": {
+        "model": "similarity_2d",
+        "source": {
+            "file": "site_local.csv",
+            "delimiter": ";",
+            "coord_system": "ecef",
+            "ellipsoid": "GRS80",
+            "accuracy_format": "sigma_correlation",
+            "length_unit": "mm",
+            "angle_unit": "length"
+        },
+        "target": {
+            "file": "site_map.csv",
+            "delimiter": ";",
+            "coord_system": "ecef",
+            "ellipsoid": "GRS80",
+            "accuracy_format": "sigma_correlation",
+            "length_unit": "mm",
+            "angle_unit": "length"
+        },
+        "estimate": {
+            "tx": true,
+            "ty": true,
+            "tz": true,
+            "rx": true,
+            "ry": true,
+            "rz": true,
+            "scale": true
+        },
+        "rotation_convention": "position_vector",
+        "plane_axes": "yx",
+        "variance": "a_posteriori",
+        "outliers": "remove",
+        "significance": 0.001
+    }
+}

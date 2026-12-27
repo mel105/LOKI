@@ -8,102 +8,137 @@
 
 namespace loki::geodesy {
 
-/// @brief Point with Cartesian coordinates in both systems.
-struct IdenticalPoint {
-    std::string     id;
-    Eigen::Vector3d source;            ///< [m]
-    Eigen::Vector3d target;            ///< [m]
-    Eigen::Matrix3d sourceCovariance;  ///< [m^2], zero = exact coordinates.
-    Eigen::Matrix3d targetCovariance;  ///< [m^2], zero = exact coordinates.
+/// @brief Vector with two or three coordinates.
+using CoordVector = Eigen::Matrix<double, Eigen::Dynamic, 1, 0, 3, 1>;
+
+/// @brief Square matrix for two or three coordinates.
+using CoordMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, 0, 3, 3>;
+
+/// @brief Relation between the two systems and its parameters.
+enum class TransformModel {
+    SIMILARITY_3D,  ///< TX, TY, TZ, RX, RY, RZ, scale; each of them can be fixed to zero.
+    CONGRUENT_2D,   ///< TX, TY, R: shapes and sizes do not change.
+    SIMILARITY_2D,  ///< TX, TY, R, scale: shapes do not change.
+    AFFINE_2D       ///< TX, TY, A11, A12, A21, A22: straight and parallel lines stay so.
 };
 
-/// @brief Number of parameters: three shifts, three rotations and the scale.
-inline constexpr int HELMERT_PARAMETERS = 7;
+/// @brief Number of coordinates of a point: 2 or 3.
+[[nodiscard]] int dimensionOf(TransformModel model) noexcept;
 
-/// @brief Covariance of the parameters in the order TX, TY, TZ, RX, RY, RZ, scale.
-using HelmertCovariance = Eigen::Matrix<double, HELMERT_PARAMETERS, HELMERT_PARAMETERS>;
+/// @brief Names of the parameters in the order of HelmertEstimate::parameters.
+[[nodiscard]] std::vector<std::string> parameterNames(TransformModel model);
+
+/// @brief Point with Cartesian coordinates in both systems.
+struct IdenticalPoint {
+    std::string id;
+    CoordVector source;            ///< [m]
+    CoordVector target;            ///< [m]
+    CoordMatrix sourceCovariance;  ///< [m^2], zero = exact coordinates.
+    CoordMatrix targetCovariance;  ///< [m^2], zero = exact coordinates.
+};
 
 /// @brief What to estimate and how to test it.
 struct HelmertSettings {
-    /// Estimated parameters TX, TY, TZ, RX, RY, RZ, scale. The others stay zero.
-    std::array<bool, HELMERT_PARAMETERS> estimated{true, true, true, true, true, true, true};
+    TransformModel model{TransformModel::SIMILARITY_3D};
+    /// Estimated parameters TX, TY, TZ, RX, RY, RZ, scale of SIMILARITY_3D, the others stay
+    /// zero. The other models always estimate all their parameters.
+    std::array<bool, 7> estimated{true, true, true, true, true, true, true};
     bool   knownAccuracy{true};      ///< False = the points have no accuracy, all weigh the same.
     bool   scaleBySigma0{true};      ///< Multiply the accuracy by the estimated sigma0.
     bool   removeOutliers{false};    ///< Leave out points that fail the test, one after another.
     double significance{0.001};      ///< Of the test of one point.
 };
 
+/// @brief target = translation + matrix * source.
+struct LinearTransform {
+    CoordVector translation;  ///< [m]
+    CoordMatrix matrix;
+
+    /// @brief Transformed point.
+    [[nodiscard]] CoordVector apply(const CoordVector& source) const;
+};
+
 /**
- * @brief Similarity transformation target = translation + (1 + scale) * R * source.
+ * @brief Similarity transformation with the matrix (1 + scale) * R.
  *
  * R = Rz(rz) * Ry(ry) * Rx(rx), a positive angle turns the point counter-clockwise when
  * looking against the axis (position vector convention). The coordinate frame convention
  * has the same matrix with all three angles of the opposite sign.
+ *
+ * @param translation [m]
+ * @param rotation    About X, Y, Z [rad].
+ * @param scale       Scale minus one.
  */
-struct SimilarityTransform {
-    Eigen::Vector3d translation{Eigen::Vector3d::Zero()};  ///< [m]
-    Eigen::Vector3d rotation   {Eigen::Vector3d::Zero()};  ///< About X, Y, Z [rad].
-    double          scale      {0.0};                      ///< Scale minus one.
+[[nodiscard]] LinearTransform similarity3d(const Eigen::Vector3d& translation,
+                                           const Eigen::Vector3d& rotation, double scale);
 
-    /// @brief Matrix (1 + scale) * R.
-    [[nodiscard]] Eigen::Matrix3d matrix() const;
-
-    /// @brief Transformed point.
-    [[nodiscard]] Eigen::Vector3d apply(const Eigen::Vector3d& source) const;
-};
+/**
+ * @brief Similarity transformation in a plane.
+ * @param translation [m]
+ * @param rotation    From the first axis towards the second one [rad].
+ * @param scale       Scale minus one.
+ */
+[[nodiscard]] LinearTransform similarity2d(const Eigen::Vector2d& translation, double rotation,
+                                           double scale);
 
 /// @brief Fit of one identical point.
 struct HelmertResidual {
-    Eigen::Vector3d residual;          ///< Target minus transformed source [m].
-    Eigen::Matrix3d covariance;        ///< Of the residual [m^2].
-    double          redundancy{0.0};   ///< Share of an error seen in the residual, 0 - 1.
-    double          statistic{0.0};    ///< Squared weighted residual; NaN = cannot be tested.
-    double          pValue{1.0};       ///< Of the test for a gross error; NaN = cannot be tested.
-    bool            used{true};        ///< False = left out as an outlier.
-    bool            suspicious{false}; ///< pValue below the significance level.
+    CoordVector residual;          ///< Target minus transformed source [m].
+    CoordMatrix covariance;        ///< Of the residual [m^2].
+    double      redundancy{0.0};   ///< Share of an error seen in the residual, 0 - 1.
+    double      statistic{0.0};    ///< Squared weighted residual; NaN = cannot be tested.
+    double      pValue{1.0};       ///< Of the test for a gross error; NaN = cannot be tested.
+    bool        used{true};        ///< False = left out as an outlier.
+    bool        suspicious{false}; ///< pValue below the significance level.
 };
 
 /// @brief Result of estimateHelmert().
 struct HelmertEstimate {
-    SimilarityTransform transform;
-    HelmertCovariance   covariance{HelmertCovariance::Zero()};  ///< [m, rad, 1]; zero if fixed.
-    Eigen::Vector3d     centroid{Eigen::Vector3d::Zero()};      ///< Of the used source points [m].
-    Eigen::Vector3d     centroidShift{Eigen::Vector3d::Zero()}; ///< Transformed minus source there.
-    Eigen::Matrix3d     centroidCovariance{Eigen::Matrix3d::Zero()};  ///< Of centroidShift [m^2].
-    double              sigma0{0.0};        ///< A posteriori; NaN without redundancy.
-    double              varianceFactor{1.0};///< The covariances were multiplied by this.
-    double              globalPValue{1.0};  ///< Test that sigma0 is 1; NaN if there is none.
-    int                 dof{0};
-    int                 iterations{0};
-    std::vector<HelmertResidual> points;    ///< One for each identical point, same order.
+    TransformModel  model{TransformModel::SIMILARITY_3D};
+    LinearTransform transform;
+    Eigen::VectorXd parameters;        ///< See parameterNames() [m, rad, 1]; scale minus one.
+    Eigen::MatrixXd covariance;        ///< Of the parameters; zero for the fixed ones.
+    CoordVector     centroid;          ///< Of the used source points [m].
+    CoordVector     centroidShift;     ///< Transformed minus source there [m].
+    CoordMatrix     centroidCovariance;///< Of centroidShift [m^2].
+    double          sigma0{0.0};       ///< A posteriori; NaN without redundancy.
+    double          varianceFactor{1.0};   ///< The covariances were multiplied by this.
+    double          globalPValue{1.0}; ///< Test that sigma0 is 1; NaN if there is none.
+    int             dof{0};
+    int             iterations{0};
+    /// The points fit much better after a reflection: the axes are swapped or have another
+    /// direction in one of the files.
+    bool            mirrored{false};
+    std::vector<HelmertResidual> points;   ///< One for each identical point, same order.
 
     /**
      * @brief Covariance of a point transformed with the estimated parameters.
      * @param source           Point that was not used for the estimation.
      * @param sourceCovariance Its accuracy [m^2].
      */
-    [[nodiscard]] Eigen::Matrix3d transformedCovariance(
-        const Eigen::Vector3d& source, const Eigen::Matrix3d& sourceCovariance) const;
+    [[nodiscard]] CoordMatrix transformedCovariance(const CoordVector& source,
+                                                    const CoordMatrix& sourceCovariance) const;
 
 private:
     friend HelmertEstimate estimateHelmert(const std::vector<IdenticalPoint>&,
                                            const HelmertSettings&);
     /// Parameters with the shifts at the centroid: numerically safe for a small network.
-    HelmertCovariance m_reducedCovariance{HelmertCovariance::Zero()};
-    Eigen::Matrix3d   m_basePoints{Eigen::Matrix3d::Zero()};
+    Eigen::MatrixXd m_reducedCovariance;
+    CoordMatrix     m_basePoints;
 };
 
 /**
- * @brief Estimates a similarity transformation from identical points.
+ * @brief Estimates a transformation from identical points.
  *
  * Least squares with errors in both systems (Gauss-Helmert model), iterated from a closed
  * solution, so rotations may be of any size.
  *
- * A point is tested for a gross error in its three coordinates: with sigma0 from the other
+ * A point is tested for a gross error in all its coordinates: with sigma0 from the other
  * points (F test), or with the given accuracy (chi-square test) if scaleBySigma0 is false.
  *
- * @param points   Identical points; at least 3 not on one line for all seven parameters.
- * @param settings Estimated parameters and tests.
+ * @param points   Identical points; at least 3 not on one line for SIMILARITY_3D and AFFINE_2D,
+ *                 2 for the other models.
+ * @param settings Model, estimated parameters and tests.
  * @throws DataException            for too few points, or a point exact in both systems.
  * @throws SingularMatrixException  if the points do not determine the parameters.
  * @throws ConvergenceException     if the iterations do not converge.
