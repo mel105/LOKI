@@ -21,6 +21,12 @@ struct PlanEllipse {
     double azimuthDeg{0.0};  ///< Major axis, clockwise from north, [0, 180).
 };
 
+/// @brief Distortion of the map at a point, see ProjectionDistortion.
+struct PointDistortion {
+    ProjectionDistortion projection;
+    double               heightFactor{1.0};  ///< Length on the ellipsoid / length at height h.
+};
+
 /// @brief One converted point. The covariances are empty when the file has no accuracy.
 struct TransformedPoint {
     Eigen::VectorXd                 inputPosition;
@@ -30,6 +36,7 @@ struct TransformedPoint {
     Eigen::MatrixXd                 outputCovarianceM;   ///< In metres, see metresPerUnit().
     std::optional<PlanEllipse>      ellipse;             ///< Not for ECEF: it has no plan view.
     std::optional<PropagationCheck> check;               ///< Only the simulated points.
+    std::optional<PointDistortion>  distortion;          ///< Only when the output is a map.
 };
 
 /// @brief Result of TransformAnalyzer::run().
@@ -38,6 +45,14 @@ struct TransformResult {
     bool                          hasAccuracy{false};
     int                           checksFailed{0};
 };
+
+/**
+ * @brief Fills an automatic UTM zone (0) with the zone and hemisphere of the first point.
+ *
+ * All points of a file get the same zone, otherwise their coordinates could not
+ * be compared. Call it before the constructor of TransformAnalyzer.
+ */
+void resolveUtmZone(TransformConfig& cfg, const loki::io::GeodesyLoadResult& points);
 
 /**
  * @brief Converts points between coordinate systems together with their accuracy.
@@ -52,7 +67,7 @@ public:
     /**
      * @brief Sets up the conversion.
      * @param cfg Complete configuration; the output directories are used by run().
-     * @throws ConfigException for an unknown system.
+     * @throws ConfigException for an unknown system, a wrong projection or an open UTM zone.
      */
     explicit TransformAnalyzer(const TransformAppConfig& cfg);
 
@@ -74,6 +89,7 @@ private:
     /// Covariance of the file converted to the units of the position.
     Eigen::MatrixXd _toPositionUnits(const Eigen::MatrixXd& covariance,
                                      const Eigen::VectorXd& position) const;
+    PointDistortion _distortion(const Eigen::VectorXd& mapPosition) const;
     PlanEllipse     _planEllipse(const Eigen::MatrixXd& covarianceM) const;
     bool            _passed(const PropagationCheck& check) const noexcept;
 

@@ -17,6 +17,27 @@
             "h": 250.0
         },
 
+        "utm": {
+            "zone": 0,
+            "hemisphere": "north"
+        },
+
+        "laea": {
+            "lat_0": 52.0,
+            "lon_0": 10.0,
+            "false_easting": 4321000.0,
+            "false_northing": 3210000.0
+        },
+
+        "lcc": {
+            "lat_1": 35.0,
+            "lat_2": 65.0,
+            "lat_0": 52.0,
+            "lon_0": 10.0,
+            "false_easting": 4000000.0,
+            "false_northing": 2800000.0
+        },
+
         "monte_carlo": {
             "points": 4,
             "samples": 5000,

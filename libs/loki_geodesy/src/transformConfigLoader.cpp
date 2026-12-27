@@ -14,6 +14,41 @@ namespace loki {
 namespace {
 
 constexpr int MIN_SAMPLES = 100;
+constexpr int UTM_ZONES   = 60;
+
+/// Sections "utm", "laea" and "lcc". Their geometry is checked by MapProjection.
+void parseProjections(const nlohmann::json& j, TransformConfig& cfg)
+{
+    if (j.contains("utm")) {
+        const nlohmann::json& u = j["utm"];
+        cfg.utm.zone       = u.value("zone", cfg.utm.zone);
+        cfg.utm.hemisphere = u.value("hemisphere", cfg.utm.hemisphere);
+    }
+    if (cfg.utm.zone < 0 || cfg.utm.zone > UTM_ZONES) {
+        throw ConfigException("ConfigLoader: transform.utm.zone must be 1 - 60, or 0 for the zone "
+                              "of the first point.");
+    }
+    geodesyjson::requireOneOf("transform.utm.hemisphere", cfg.utm.hemisphere, {"north", "south"});
+    if (cfg.input.coordSystem == "utm" && cfg.utm.zone == 0) {
+        throw ConfigException("ConfigLoader: transform.utm.zone is required for points in UTM.");
+    }
+    if (j.contains("laea")) {
+        const nlohmann::json& p = j["laea"];
+        cfg.laea.lat0          = p.value("lat_0", cfg.laea.lat0);
+        cfg.laea.lon0          = p.value("lon_0", cfg.laea.lon0);
+        cfg.laea.falseEasting  = p.value("false_easting", cfg.laea.falseEasting);
+        cfg.laea.falseNorthing = p.value("false_northing", cfg.laea.falseNorthing);
+    }
+    if (j.contains("lcc")) {
+        const nlohmann::json& p = j["lcc"];
+        cfg.lcc.lat1          = p.value("lat_1", cfg.lcc.lat1);
+        cfg.lcc.lat2          = p.value("lat_2", cfg.lcc.lat2);
+        cfg.lcc.lat0          = p.value("lat_0", cfg.lcc.lat0);
+        cfg.lcc.lon0          = p.value("lon_0", cfg.lcc.lon0);
+        cfg.lcc.falseEasting  = p.value("false_easting", cfg.lcc.falseEasting);
+        cfg.lcc.falseNorthing = p.value("false_northing", cfg.lcc.falseNorthing);
+    }
+}
 
 } // namespace
 
@@ -48,14 +83,15 @@ TransformConfig TransformConfigLoader::parse(const nlohmann::json& j)
     if (cfg.input.file.empty()) {
         throw ConfigException("ConfigLoader: transform.input.file must not be empty.");
     }
-    requireSystem("transform.input.coord_system", cfg.input.coordSystem);
+    requireSystemOrProjection("transform.input.coord_system", cfg.input.coordSystem);
     requireOneOf("transform.input.accuracy_format", cfg.input.accuracyFormat,
                  {"covariance", "sigma_correlation"});
     requireOneOf("transform.input.length_unit", cfg.lengthUnit, {"m", "cm", "mm"});
     requireOneOf("transform.input.angle_unit", cfg.angleUnit, {"deg", "arcsec", "length"});
 
     cfg.outputSystem = j.value("output_system", cfg.outputSystem);
-    requireSystem("transform.output_system", cfg.outputSystem);
+    requireSystemOrProjection("transform.output_system", cfg.outputSystem);
+    parseProjections(j, cfg);
     cfg.ellipsoid = j.value("ellipsoid", cfg.ellipsoid);
     requireEllipsoid("transform.ellipsoid", cfg.ellipsoid);
     cfg.refBody = j.value("ref_body", cfg.refBody);

@@ -20,6 +20,9 @@ InputCoordSystem inputCoordSystemFromString(const std::string& s)
     if (s == "geod" || s == "geodetic") return InputCoordSystem::GEOD;
     if (s == "sphere")                  return InputCoordSystem::SPHERE;
     if (s == "enu")                     return InputCoordSystem::ENU;
+    if (s == "utm")                     return InputCoordSystem::UTM;
+    if (s == "laea")                    return InputCoordSystem::LAEA;
+    if (s == "lcc")                     return InputCoordSystem::LCC;
     throw loki::ConfigException(
         "inputCoordSystemFromString: unknown system '" + s + "'");
 }

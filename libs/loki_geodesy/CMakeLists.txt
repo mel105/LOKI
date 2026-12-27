@@ -5,6 +5,7 @@ add_library(loki_geodesy STATIC
     src/geodesyConfigLoader.cpp
     src/transformConfigLoader.cpp
     src/coordTransform.cpp
+    src/mapProjection.cpp
     src/coordConverter.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
