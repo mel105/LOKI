@@ -6303,12 +6303,19 @@ hull fall back to the nearest observed value with a logged warning.
 
 # 22. loki_geodesy
 
-`loki_geodesy` solves the two geodetic problems on the ellipsoid (or on a sphere):
+`loki_geodesy` solves the geodetic problems on the ellipsoid (or on a sphere):
 
 - **inverse** (second problem): distance and azimuths between consecutive points,
-- **direct** (first problem): end point from the start point, azimuth and distance.
+- **direct** (first problem): end point from the start point, azimuth and distance,
 
-If the input file has accuracy columns, the accuracy of the results is computed too.
+and two related tasks:
+
+- **line**: the geodesic (shortest line) and the loxodrome (line with a constant
+  azimuth) between consecutive points, their lengths and points along them,
+- **polygon**: area and perimeter on the ellipsoid, compared with the area on a map.
+
+If the input file has accuracy columns, the accuracy of the results is computed too
+(not for the task `line`).
 Conversion between coordinate systems is the job of `loki_transform` (Section 25).
 
 ---
@@ -6337,10 +6344,17 @@ Conversion between coordinate systems is the job of `loki_transform` (Section 25
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"inverse"` | `"inverse"` = distances and azimuths between consecutive points, `"direct"` = end points from azimuths and distances. |
+| `task` | string | `"inverse"` | `"inverse"` = distances and azimuths between consecutive points, `"direct"` = end points from azimuths and distances, `"line"` = geodesics and loxodromes, `"polygon"` = area and perimeter. |
 | `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.3. |
 | `distance_method` | string | `"karney"` | `"karney"` (shortest line on the ellipsoid, error below 0.001 mm) or `"haversine"` (great circle on a sphere, error up to about 0.5 %). |
 | `confidence_level` | double | `0.95` | Probability of the error ellipses of the end points, task `"direct"`. |
+| `line.points` | int | `101` | Task `"line"`: points computed along each line, with both ends (2 - 100000). |
+| `polygon.plane` | string | `"none"` | Task `"polygon"`: map whose area is compared with the ellipsoid: `"none"`, `"utm"` (zone of the first vertex), `"laea"` (equal-area map of Europe, EPSG:3035), `"jtsk_sk"`, `"jtsk_sk03"`, `"jtsk_cz"`. S-JTSK needs ETRS89 coordinates and the ellipsoid GRS80 or WGS84. |
+
+**Polygon.** The points are the vertices in their order around the polygon; the last one
+is joined to the first one. The program warns if two sides cross. The area is on the
+ellipsoid; in the terrain at the height `h` it is larger by `2 h / R`, i.e. 31 ppm for
+each 100 m. The area on the map uses straight sides between the projected vertices.
 
 `"karney"` is the method of C. F. F. Karney (2013) from the library GeographicLib. It
 replaced Vincenty's formulas, which fail for points nearly opposite on the Earth. The
@@ -6395,7 +6409,7 @@ Lines starting with `#` are skipped. Columns of one row, accuracy is optional:
 
 | Task | Columns |
 |------|---------|
-| `"inverse"` | 3 coordinates, [6 accuracy columns] |
+| `"inverse"`, `"line"`, `"polygon"` | 3 coordinates, [6 accuracy columns] |
 | `"direct"` | 3 coordinates, azimuth [deg], distance [m], [standard deviation of the azimuth in arcsec, of the distance in `length_unit`, [6 accuracy columns of the point]] |
 
 Azimuths are measured from the north clockwise. The program treats the errors of
@@ -6410,6 +6424,9 @@ different points, and of an azimuth and a distance, as independent.
 | `geodesy_protocol.txt` | `PROTOCOLS/` | Input points and all results with their accuracy. |
 | `geodesy_[dataset]_distances.csv` | `CSV/` | Task `"inverse"`: one row for each pair of consecutive points. |
 | `geodesy_[dataset]_direct.csv` | `CSV/` | Task `"direct"`: one row for each measured line, with the error ellipse of its end. |
+| `geodesy_[dataset]_lines.csv` | `CSV/` | Task `"line"`: lengths and azimuths of both lines of each pair. |
+| `geodesy_[dataset]_line_points.csv` | `CSV/` | Task `"line"`: points along both lines. |
+| `geodesy_[dataset]_polygon.csv` | `CSV/` | Task `"polygon"`: vertices, sides, area and perimeter. |
 | `geodesy_[dataset]_pairs_distances.png` | `IMG/` | Task `"inverse"`: bar chart of the distances (gnuplot, command line only). |
 
 The accuracy of a line between two identical points does not exist; it is written as

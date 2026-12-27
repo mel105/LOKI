@@ -19,6 +19,13 @@ namespace loki {
 using json = nlohmann::json;
 using configutil::getOrDefault;
 
+namespace {
+
+constexpr int MIN_LINE_POINTS = 2;
+constexpr int MAX_LINE_POINTS = 100000;
+
+} // namespace
+
 // -----------------------------------------------------------------------------
 //  GeodesyConfigLoader::load
 // -----------------------------------------------------------------------------
@@ -51,7 +58,8 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
             "loki_transform (config/transform.json, tile Transform in LOKI Studio).");
     }
     if (cfg.task == "distance") cfg.task = "inverse";                 // name in older configs
-    geodesyjson::requireOneOf("geodesy.task", cfg.task, {"inverse", "direct"});
+    geodesyjson::requireOneOf("geodesy.task", cfg.task,
+                              {"inverse", "direct", "line", "polygon"});
 
     cfg.ellipsoid = j.value("ellipsoid", cfg.ellipsoid);
     geodesyjson::requireEllipsoid("geodesy.ellipsoid", cfg.ellipsoid);
@@ -68,6 +76,21 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
     cfg.confidenceLevel = j.value("confidence_level", cfg.confidenceLevel);
     if (!(cfg.confidenceLevel > 0.0 && cfg.confidenceLevel < 1.0)) {
         throw ConfigException("ConfigLoader: geodesy.confidence_level must be in (0, 1).");
+    }
+
+    if (j.contains("line")) cfg.linePoints = j["line"].value("points", cfg.linePoints);
+    if (cfg.linePoints < MIN_LINE_POINTS || cfg.linePoints > MAX_LINE_POINTS) {
+        throw ConfigException("ConfigLoader: geodesy.line.points must be between "
+                              + std::to_string(MIN_LINE_POINTS) + " and "
+                              + std::to_string(MAX_LINE_POINTS) + ".");
+    }
+    if (j.contains("polygon")) cfg.polygonPlane = j["polygon"].value("plane", cfg.polygonPlane);
+    geodesyjson::requireOneOf("geodesy.polygon.plane", cfg.polygonPlane,
+                              {"none", "utm", "laea", "jtsk_sk", "jtsk_sk03", "jtsk_cz"});
+    if (cfg.task == "polygon" && cfg.polygonPlane.starts_with("jtsk") && cfg.ellipsoid != "GRS80"
+        && cfg.ellipsoid != "GRS-80" && cfg.ellipsoid != "WGS84" && cfg.ellipsoid != "WGS-84") {
+        throw ConfigException("ConfigLoader: S-JTSK is connected to ETRS89, geodesy.ellipsoid must "
+                              "be GRS80 or WGS84.");
     }
 
     if (j.contains("enu_origin")) {

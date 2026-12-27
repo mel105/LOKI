@@ -11,10 +11,12 @@
 namespace loki::geodesy {
 
 /**
- * @brief The two geodetic problems on the ellipsoid or on a sphere, with accuracy.
+ * @brief Geodetic problems on the ellipsoid or on a sphere, with accuracy.
  *
  * Task "inverse": length and azimuths of the lines between consecutive points.
  * Task "direct": end points from the start, azimuth and distance.
+ * Task "line": geodesic and loxodrome between consecutive points, without accuracy.
+ * Task "polygon": area and perimeter, compared with the area on a map.
  *
  * The accuracy is propagated by the Jacobians of geodesicAccuracy.hpp. The
  * errors of different points, and of the azimuth and the distance, are taken as
@@ -47,7 +49,11 @@ private:
                                     bool hasAccuracy) const;
     DirectPointResult         _end(const GeodesyPoint& start, const Eigen::VectorXd& measured,
                                    const Eigen::VectorXd& sigma) const;
+    LineComparison            _comparison(const GeodesyPoint& a, const GeodesyPoint& b) const;
+    PolygonComparison         _polygon(const std::vector<GeodesyPoint>& points,
+                                       bool hasAccuracy) const;
 
+    // geodesyReport.cpp
     void _writeProtocol(const GeodesyResult& result) const;
     void _writeCsv(const GeodesyResult& result, const std::string& dataset) const;
 };

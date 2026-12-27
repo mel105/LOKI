@@ -2,8 +2,11 @@
 
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/geodesy/geodesicLine.hpp>
+#include <loki/geodesy/geodesicPolygon.hpp>
 
 #include <Eigen/Dense>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace loki::geodesy {
@@ -37,12 +40,42 @@ struct DirectPointResult {
     double       ellipseAzimuthDeg{ 0.0 };  ///< Of the major axis, [0, 180)
 };
 
+/// @brief Points of the geodesic and of the loxodrome at the same part of their length.
+struct LinePoint {
+    double share;                    ///< Part of the length, 0 - 1.
+    double geodesicLat;              ///< [deg]
+    double geodesicLon;              ///< [deg]
+    double geodesicAzimuth;          ///< Direction of travel [deg, 0..360)
+    double loxodromeLat;             ///< [deg]
+    double loxodromeLon;             ///< [deg]
+};
+
+/// @brief Two lines between consecutive points.
+struct LineComparison {
+    GeodesicResult         geodesic;
+    double                 loxodromeLength{ 0.0 };   ///< [m]
+    double                 loxodromeAzimuth{ 0.0 };  ///< Constant azimuth [deg]
+    std::vector<LinePoint> points;
+};
+
+/// @brief Polygon on the ellipsoid and on a map.
+struct PolygonComparison {
+    PolygonResult                polygon;
+    double                       sigmaArea{ 0.0 };       ///< [m^2], zero without accuracy.
+    double                       sigmaPerimeter{ 0.0 };  ///< [m]
+    std::string                  planeName;              ///< Empty without a map.
+    std::vector<Eigen::Vector2d> plane;                  ///< Vertices on the map [m].
+    double                       planeArea{ 0.0 };       ///< [m^2]
+};
+
 /// @brief Result of GeodesyAnalyzer::run().
 struct GeodesyResult {
     bool                           hasAccuracy{ false };
     std::vector<GeodesyPoint>      points;  ///< Input points in geodetic coordinates.
     std::vector<GeodLineResult>    lines;   ///< Task "inverse": one for each consecutive pair.
     std::vector<DirectPointResult> ends;    ///< Task "direct": one for each input point.
+    std::vector<LineComparison>    comparisons;  ///< Task "line": one for each consecutive pair.
+    std::optional<PolygonComparison> polygon;    ///< Task "polygon": points are its vertices.
 };
 
 } // namespace loki::geodesy

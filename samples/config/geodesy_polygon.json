@@ -1,0 +1,27 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "geod_distance_bar": true
+    },
+    "geodesy": {
+        "task": "polygon",
+        "ellipsoid": "GRS80",
+        "distance_method": "karney",
+        "polygon": {
+            "plane": "utm"
+        },
+        "input": {
+            "file": "polygon_vertices.csv",
+            "delimiter": ";",
+            "coord_system": "geod",
+            "state_size": 3,
+            "accuracy_format": "sigma_correlation",
+            "length_unit": "mm",
+            "angle_unit": "length"
+        }
+    }
+}

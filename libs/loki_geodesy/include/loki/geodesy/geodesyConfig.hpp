@@ -23,12 +23,16 @@ struct GeodesyEnuOriginConfig {
  * and distances are always in metres, angles in degrees.
  */
 struct GeodesyConfig {
-    std::string            task{ "inverse" };     ///< "inverse" | "direct"
+    std::string            task{ "inverse" };     ///< "inverse" | "direct" | "line" | "polygon"
     std::string            ellipsoid{ "WGS84" };  ///< Ellipsoid model name
     std::string            distanceMethod{ "karney" }; ///< "karney" | "haversine"
     std::string            lengthUnit{ "m" };     ///< "m" | "cm" | "mm"
     std::string            angleUnit{ "deg" };    ///< "deg" | "arcsec" | "length"
     double                 confidenceLevel{ 0.95 };  ///< Of the error ellipses, in (0, 1)
+    int                    linePoints{ 101 };     ///< Task "line": points of a line with its ends
+    /// Task "polygon": map to compare the area with, "none" | "utm" | "laea" | "jtsk_sk" |
+    /// "jtsk_sk03" | "jtsk_cz".
+    std::string            polygonPlane{ "none" };
     GeodesyEnuOriginConfig enuOrigin{};
     GeodesyInputConfig     input{};
 };

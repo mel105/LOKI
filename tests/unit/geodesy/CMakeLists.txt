@@ -42,3 +42,9 @@ loki_add_test_exe(
     SOURCES test_geodesyAnalyzer.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_linesAndAreas
+    SOURCES test_linesAndAreas.cpp
+    LIBS    loki_geodesy loki_core
+)

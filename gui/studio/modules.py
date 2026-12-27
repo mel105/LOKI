@@ -88,8 +88,8 @@ MODULES: List[Module] = [
            "transform.json", "Coordinates between ECEF, geodetic, ENU, sphere and maps "
            "(UTM, LAEA, LCC), S-JTSK, Bpv heights, ITRF and ETRF, covariance.", input_key="transform.input.file"),
     Module("geodesy", "Geodetic problems", "geodesy", "loki_geodesy", "loki_geodesy",
-           "geodesy.json", "Distances and azimuths between points, end points from an azimuth and a "
-           "distance, with accuracy.",
+           "geodesy.json", "Distances, azimuths and end points with accuracy, geodesics and "
+           "loxodromes, areas of polygons.",
            input_key="geodesy.input.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",

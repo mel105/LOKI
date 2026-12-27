@@ -34,6 +34,8 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `spatial_points.dat` | 81 scattered points in a 10 x 10 km field, two variables, one no-data value | spatial |
 | `ecef_points.csv` | 8 ECEF points with covariance matrices [mm^2] | geodesy, transform |
 | `direct_lines.csv` | 6 measured lines: start point, azimuth, distance and their accuracy | geodesy (`geodesy_direct.json`) |
+| `long_lines.csv` | Route Bratislava, Tokyo, San Francisco, Santiago and back | geodesy (`geodesy_line.json`) |
+| `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products
 (see `tools/gnss_download/`).

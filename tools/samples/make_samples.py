@@ -193,6 +193,31 @@ def direct_lines(rng: random.Random) -> None:
     ], rows)
 
 
+def long_lines() -> None:
+    """Points far from each other, the geodesic and the loxodrome between them differ."""
+    points = [(48.15, 17.11), (35.68, 139.69), (37.77, -122.42), (-33.45, -70.67), (48.15, 17.11)]
+    write("long_lines.csv", [
+        "# LOKI sample data -- rounded positions of Bratislava, Tokyo, San Francisco, Santiago",
+        "# lat[deg];lon[deg];h[m]",
+    ], [f"{lat:.2f};{lon:.2f};0" for lat, lon in points])
+
+
+def polygon_vertices(rng: random.Random) -> None:
+    """Vertices of a parcel of about 9 ha with standard deviations and correlations."""
+    rows = []
+    for k in range(9):
+        t = 2.0 * math.pi * k / 9.0
+        r = rng.uniform(130.0, 220.0)
+        lat = 48.72 + r * math.sin(t) / 111200.0
+        lon = 19.14 + r * math.cos(t) / (111320.0 * math.cos(math.radians(48.72)))
+        rows.append(f"{lat:.9f};{lon:.9f};400.000;{rng.uniform(15.0, 25.0):.1f};"
+                    f"{rng.uniform(15.0, 25.0):.1f};30.0;0;0;0")
+    write("polygon_vertices.csv", [
+        "# LOKI sample data -- synthetic parcel (not a real one)",
+        "# lat[deg];lon[deg];h[m];s_north[mm];s_east[mm];s_h[mm];r_ne;r_nh;r_eh",
+    ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -202,6 +227,8 @@ def main() -> None:
     spatial_points(rng)
     geodesy_points(rng)
     direct_lines(rng)
+    long_lines()
+    polygon_vertices(rng)
 
 
 if __name__ == "__main__":

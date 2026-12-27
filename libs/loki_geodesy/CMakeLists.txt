@@ -14,7 +14,10 @@ add_library(loki_geodesy STATIC
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp
     src/geodesicAccuracy.cpp
+    src/loxodrome.cpp
+    src/geodesicPolygon.cpp
     src/geodesyAnalyzer.cpp
+    src/geodesyReport.cpp
     src/plotGeodesy.cpp
 )
 

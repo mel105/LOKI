@@ -1,0 +1,24 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "geod_distance_bar": true
+    },
+    "geodesy": {
+        "task": "line",
+        "ellipsoid": "WGS84",
+        "distance_method": "karney",
+        "line": {
+            "points": 101
+        },
+        "input": {
+            "file": "long_lines.csv",
+            "delimiter": ";",
+            "coord_system": "geod",
+            "state_size": 3
+        }
+    }
+}
