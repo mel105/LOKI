@@ -8,8 +8,9 @@
         "geod_distance_bar": true
     },
     "geodesy": {
+        "task": "inverse",
         "ellipsoid": "WGS84",
-        "distance_method": "vincenty",
+        "distance_method": "karney",
         "enu_origin": {
             "lat": 49.0,
             "lon": 16.0,
@@ -19,7 +20,8 @@
             "file": "ecef_points.csv",
             "delimiter": ";",
             "coord_system": "ecef",
-            "state_size": 3
+            "state_size": 3,
+            "length_unit": "mm"
         }
     }
 }

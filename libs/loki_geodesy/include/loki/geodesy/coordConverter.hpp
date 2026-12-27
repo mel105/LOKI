@@ -142,4 +142,26 @@ private:
                                             const Eigen::VectorXd& position,
                                             const loki::math::Ellipsoid& ell);
 
+/// @brief Metres in one "m", "cm" or "mm". @throws ConfigException for another unit.
+[[nodiscard]] double metresPerLengthUnit(const std::string& lengthUnit);
+
+/**
+ * @brief Covariance of an input file in the units of the position (metres, degrees).
+ *
+ * @param covariance Covariance of size 3 or 6 in the units of the file.
+ * @param system     System of the position.
+ * @param position   Position the covariance belongs to.
+ * @param lengthUnit "m" | "cm" | "mm"
+ * @param angleUnit  "deg" | "arcsec" | "length" (angles as lengths in lengthUnit);
+ *                   used only with GEOD and SPHERE.
+ * @param ell        Ellipsoid of geodetic coordinates.
+ * @throws DataException for the angle unit "length" at a pole.
+ */
+[[nodiscard]] Eigen::MatrixXd covarianceInPositionUnits(const Eigen::MatrixXd& covariance,
+                                                        InputCoordSystem system,
+                                                        const Eigen::VectorXd& position,
+                                                        const std::string& lengthUnit,
+                                                        const std::string& angleUnit,
+                                                        const loki::math::Ellipsoid& ell);
+
 } // namespace loki::geodesy

@@ -13,6 +13,7 @@ add_library(loki_geodesy STATIC
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp
+    src/geodesicAccuracy.cpp
     src/geodesyAnalyzer.cpp
     src/plotGeodesy.cpp
 )
@@ -27,6 +28,7 @@ target_link_libraries(loki_geodesy
     PUBLIC
         loki_core
     PRIVATE
+        geodesic         # GeographicLib
         -lz              # compressed grids
 )
 

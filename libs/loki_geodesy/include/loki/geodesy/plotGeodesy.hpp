@@ -1,7 +1,7 @@
 #pragma once
 
+#include <loki/geodesy/geodesyConfig.hpp>
 #include <loki/geodesy/geodesyResult.hpp>
-#include <loki/geodesy/geodesyAnalyzer.hpp>
 
 #include <string>
 #include <vector>
@@ -11,8 +11,8 @@ namespace loki::geodesy {
 /**
  * @brief Gnuplot-based plotter for geodesy results.
  *
- * Produces the bar chart of geodesic distances (distance task). The accuracy
- * plots of loki_accuracy are drawn by LOKI Studio from its CSV files.
+ * Produces the bar chart of geodesic distances (task "inverse"). The other plots
+ * are drawn by LOKI Studio from the CSV files.
  *
  * Output name: geodesy_<dataset>_<tag>_<suffix>.png
  */
@@ -21,10 +21,10 @@ public:
 
     /**
      * @brief Construct with config and dataset identifier.
-     * @param cfg       GeodesyConfig (provides imgDir, ellipsoid name).
+     * @param cfg       Program configuration, the images go to its imgDir.
      * @param datasetId Stem of the input filename, used in output file names.
      */
-    explicit PlotGeodesy(const GeodesyConfig& cfg,
+    explicit PlotGeodesy(const loki::GeodesyAppConfig& cfg,
                          const std::string&    datasetId);
 
     /**
@@ -35,7 +35,6 @@ public:
 
 private:
 
-    GeodesyConfig m_cfg;
     std::string   m_datasetId;
     std::string   m_outDir;
 

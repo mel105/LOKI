@@ -21,7 +21,6 @@ namespace {
 
 constexpr double RAD2DEG       = 180.0 / std::numbers::pi;
 constexpr double ARCSEC2DEG    = 1.0 / 3600.0;
-constexpr double MIN_PARALLEL  = 1.0;    // [m/deg]; below this the point is at a pole
 constexpr int    COL           = 20;
 constexpr int    DEG_DECIMALS  = 10;     // 0.01 mm on the Earth surface
 constexpr int    M_DECIMALS    = 4;
@@ -211,25 +210,8 @@ TransformAnalyzer::TransformAnalyzer(const TransformAppConfig& cfg)
 Eigen::MatrixXd TransformAnalyzer::_toPositionUnits(const Eigen::MatrixXd& covariance,
                                                     const Eigen::VectorXd& position) const
 {
-    const TransformConfig& c = m_cfg.transform;
-    const double length = c.lengthUnit == "mm" ? 1.0e-3 : c.lengthUnit == "cm" ? 1.0e-2 : 1.0;
-
-    Eigen::Vector3d unit = Eigen::Vector3d::Constant(length);
-    if (hasAngles(m_converter.input())) {
-        if (c.angleUnit == "length") {
-            const Eigen::Vector3d metres = metresPerUnit(m_converter.input(), position, m_ell);
-            if (metres(1) < MIN_PARALLEL) {
-                throw DataException("angle_unit \"length\" cannot be used at a pole: "
-                                    "the longitude has no length there.");
-            }
-            unit(0) /= metres(0);
-            unit(1) /= metres(1);
-        } else {
-            unit(0) = unit(1) = c.angleUnit == "arcsec" ? ARCSEC2DEG : 1.0;
-        }
-    }
-    const Eigen::VectorXd d = unit.replicate(position.size() / 3, 1);
-    return d.asDiagonal() * covariance * d.asDiagonal();
+    return covarianceInPositionUnits(covariance, m_converter.input(), position,
+                                     m_cfg.transform.lengthUnit, m_cfg.transform.angleUnit, m_ell);
 }
 
 PointDistortion TransformAnalyzer::_distortion(const Eigen::VectorXd& mapPosition) const

@@ -176,6 +176,23 @@ def geodesy_points(rng: random.Random) -> None:
     ], rows)
 
 
+def direct_lines(rng: random.Random) -> None:
+    """Measured lines: start point, azimuth, distance and their accuracy."""
+    rows = []
+    for k in range(6):
+        lat, lon = 48.6 + rng.uniform(-0.02, 0.02), 19.1 + rng.uniform(-0.03, 0.03)
+        azimuth, distance = 60.0 * k + rng.uniform(0.0, 40.0), rng.uniform(800.0, 3500.0)
+        sn, se = rng.uniform(5.0, 10.0), rng.uniform(5.0, 10.0)
+        rows.append(f"{lat:.9f};{lon:.9f};{rng.uniform(300, 500):.3f};{azimuth:.6f};{distance:.4f};"
+                    f"{rng.uniform(1.0, 5.0):.2f};{2.0 + 2e-3 * distance:.2f};"
+                    f"{sn:.1f};{se:.1f};15.0;{rng.uniform(-0.5, 0.5):.2f};0;0")
+    write("direct_lines.csv", [
+        "# LOKI sample data -- synthetic measured lines (not real points)",
+        "# lat[deg];lon[deg];h[m];azimuth[deg];distance[m];s_azimuth[arcsec];s_distance[mm];"
+        "s_north[mm];s_east[mm];s_h[mm];r_ne;r_nh;r_eh",
+    ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -184,6 +201,7 @@ def main() -> None:
     train_multivariate(rng)
     spatial_points(rng)
     geodesy_points(rng)
+    direct_lines(rng)
 
 
 if __name__ == "__main__":

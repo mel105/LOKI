@@ -19,11 +19,17 @@
     "plots.geod_distance_bar": {
         "help": "Bar chart of geodesic distances."
     },
+    "geodesy.task": {
+        "help": "\"inverse\" = distances and azimuths between consecutive points, \"direct\" = end points from azimuths and distances."
+    },
     "geodesy.ellipsoid": {
         "help": "Reference ellipsoid. See Section 22.3."
     },
     "geodesy.distance_method": {
-        "help": "Distance formula. \"vincenty\" (geodesic on the ellipsoid) or \"haversine\" (great circle on a sphere, error up to about 0.5 %)."
+        "help": "\"karney\" (shortest line on the ellipsoid, error below 0.001 mm) or \"haversine\" (great circle on a sphere, error up to about 0.5 %)."
+    },
+    "geodesy.confidence_level": {
+        "help": "Probability of the error ellipses of the end points, task \"direct\"."
     },
     "geodesy.enu_origin.lat": {
         "help": "Geodetic latitude of the ENU origin."
@@ -44,6 +50,15 @@
         "help": "Input coordinate system. See Section 25.4."
     },
     "geodesy.input.state_size": {
-        "help": "3 = coordinates, 6 = coordinates and velocity."
+        "help": "3 = coordinates, 6 = coordinates and velocity. Task \"direct\" needs 3."
+    },
+    "geodesy.input.accuracy_format": {
+        "help": "\"covariance\" = C11, C12, C13, C22, C23, C33; \"sigma_correlation\" = three standard deviations and the correlations 12, 13, 23."
+    },
+    "geodesy.input.length_unit": {
+        "help": "\"m\", \"cm\" or \"mm\": unit of the accuracy of lengths. A covariance is in its square."
+    },
+    "geodesy.input.angle_unit": {
+        "help": "\"deg\", \"arcsec\" or \"length\": unit of the accuracy of latitude and longitude in the input. \"length\" = as a length on the ground in length_unit."
     }
 }

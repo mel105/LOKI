@@ -16,10 +16,19 @@ struct GeodesyEnuOriginConfig {
 };
 
 
-/// Settings of loki_geodesy (JSON section "geodesy").
+/**
+ * @brief Settings of loki_geodesy (JSON section "geodesy").
+ *
+ * The units belong only to the accuracy columns of the input file. Coordinates
+ * and distances are always in metres, angles in degrees.
+ */
 struct GeodesyConfig {
+    std::string            task{ "inverse" };     ///< "inverse" | "direct"
     std::string            ellipsoid{ "WGS84" };  ///< Ellipsoid model name
-    std::string            distanceMethod{ "vincenty" }; ///< "vincenty" | "haversine"
+    std::string            distanceMethod{ "karney" }; ///< "karney" | "haversine"
+    std::string            lengthUnit{ "m" };     ///< "m" | "cm" | "mm"
+    std::string            angleUnit{ "deg" };    ///< "deg" | "arcsec" | "length"
+    double                 confidenceLevel{ 0.95 };  ///< Of the error ellipses, in (0, 1)
     GeodesyEnuOriginConfig enuOrigin{};
     GeodesyInputConfig     input{};
 };

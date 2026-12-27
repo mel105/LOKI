@@ -4,7 +4,7 @@ project(
     loki
     VERSION 0.3.0
     DESCRIPTION "LOKI — Statistical Analysis Toolkit for Time Series Data"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 # ── Language standard ──────────────────────────────────────────────────────────
