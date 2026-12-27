@@ -44,20 +44,31 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
 
     if (j.empty()) return cfg;
 
-    const std::string task = j.value("task", "distance");
-    if (task == "transform" || task == "monte_carlo") {
+    cfg.task = j.value("task", cfg.task);
+    if (cfg.task == "transform" || cfg.task == "monte_carlo") {
         throw ConfigException(
-            "ConfigLoader: geodesy.task '" + task + "' has moved to the program loki_transform "
-            "(config/transform.json, tile Transform in LOKI Studio).");
+            "ConfigLoader: geodesy.task '" + cfg.task + "' has moved to the program "
+            "loki_transform (config/transform.json, tile Transform in LOKI Studio).");
     }
-    geodesyjson::requireOneOf("geodesy.task", task, {"distance"});
+    if (cfg.task == "distance") cfg.task = "inverse";                 // name in older configs
+    geodesyjson::requireOneOf("geodesy.task", cfg.task, {"inverse", "direct"});
 
-    cfg.ellipsoid = j.value("ellipsoid", "WGS84");
+    cfg.ellipsoid = j.value("ellipsoid", cfg.ellipsoid);
     geodesyjson::requireEllipsoid("geodesy.ellipsoid", cfg.ellipsoid);
 
-    cfg.distanceMethod = j.value("distance_method", "vincenty");
+    cfg.distanceMethod = j.value("distance_method", cfg.distanceMethod);
+    if (cfg.distanceMethod == "vincenty") {
+        LOKI_INFO("ConfigLoader: geodesy.distance_method \"vincenty\" was replaced by the more "
+                  "accurate \"karney\".");
+        cfg.distanceMethod = "karney";
+    }
     geodesyjson::requireOneOf("geodesy.distance_method", cfg.distanceMethod,
-                              {"vincenty", "haversine"});
+                              {"karney", "haversine"});
+
+    cfg.confidenceLevel = j.value("confidence_level", cfg.confidenceLevel);
+    if (!(cfg.confidenceLevel > 0.0 && cfg.confidenceLevel < 1.0)) {
+        throw ConfigException("ConfigLoader: geodesy.confidence_level must be in (0, 1).");
+    }
 
     if (j.contains("enu_origin")) {
         cfg.enuOrigin = geodesyjson::parseEnuOrigin("geodesy.enu_origin", j["enu_origin"]);
@@ -70,6 +81,9 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
         cfg.input.delimiter= i.value("delimiter",   ";");
         cfg.input.coordSystem = i.value("coord_system", "ecef");
         cfg.input.stateSize   = i.value("state_size",   3);
+        cfg.input.accuracyFormat = i.value("accuracy_format", cfg.input.accuracyFormat);
+        cfg.lengthUnit           = i.value("length_unit", cfg.lengthUnit);
+        cfg.angleUnit            = i.value("angle_unit", cfg.angleUnit);
 
         if (cfg.input.file.empty()) {
             throw ConfigException(
@@ -81,6 +95,18 @@ GeodesyConfig GeodesyConfigLoader::parse(const nlohmann::json& j)
                 + std::to_string(cfg.input.stateSize) + ".");
         }
         geodesyjson::requireSystem("geodesy.input.coord_system", cfg.input.coordSystem);
+        geodesyjson::requireOneOf("geodesy.input.accuracy_format", cfg.input.accuracyFormat,
+                                  {"covariance", "sigma_correlation"});
+        geodesyjson::requireOneOf("geodesy.input.length_unit", cfg.lengthUnit, {"m", "cm", "mm"});
+        geodesyjson::requireOneOf("geodesy.input.angle_unit", cfg.angleUnit,
+                                  {"deg", "arcsec", "length"});
+        if (cfg.task == "direct") {
+            if (cfg.input.stateSize != 3) {
+                throw ConfigException("ConfigLoader: geodesy.input.state_size must be 3 for the "
+                                      "task \"direct\".");
+            }
+            cfg.input.measurementColumns = 2;                         // azimuth, distance
+        }
     } else {
         throw ConfigException(
             "ConfigLoader: geodesy.input section is required for loki_geodesy.");

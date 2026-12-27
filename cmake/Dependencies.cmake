@@ -7,6 +7,7 @@
 #   Eigen3         3.4.0    Linear algebra, LSQ, SVD, Kalman
 #   nlohmann_json  3.11.3   Configuration files (loki.json)
 #   Catch2         3.5.2    Unit and integration tests
+#   GeographicLib  2.2      Geodesics (C version, one source file, MIT licence)
 # ─────────────────────────────────────────────────────────────────────────────
 
 include(FetchContent)
@@ -33,6 +34,22 @@ FetchContent_Declare(
 )
 set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(nlohmann_json)
+
+# ── GeographicLib (C version) ─────────────────────────────────────────────────
+# Its own CMakeLists turns on -Werror, tests and documentation for the whole
+# build, so only the sources are fetched (SOURCE_SUBDIR does not exist) and the
+# single file is compiled here.
+FetchContent_Declare(
+    geographiclib_c
+    GIT_REPOSITORY https://github.com/geographiclib/geographiclib-c.git
+    GIT_TAG        v2.2
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  not-built-here
+)
+FetchContent_MakeAvailable(geographiclib_c)
+add_library(geodesic STATIC ${geographiclib_c_SOURCE_DIR}/src/geodesic.c)
+target_include_directories(geodesic SYSTEM PUBLIC ${geographiclib_c_SOURCE_DIR}/src)
+target_compile_features(geodesic PRIVATE c_std_99)
 
 # ── Catch2 (only when tests are enabled) ─────────────────────────────────────
 if(LOKI_BUILD_TESTS)

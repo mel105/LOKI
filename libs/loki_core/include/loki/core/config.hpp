@@ -180,6 +180,9 @@ struct GeodesyInputConfig {
     /// Meaning of the columns after the coordinates: "covariance" = upper triangle of the
     /// matrix, "sigma_correlation" = standard deviations, then correlations (12, 13, 23).
     std::string accuracyFormat{ "covariance" };
+    /// Measured values between the coordinates and their covariance (e.g. azimuth and
+    /// distance), then optionally as many standard deviations. Set by the program, not in JSON.
+    int         measurementColumns{ 0 };
 };
 
 // -----------------------------------------------------------------------------

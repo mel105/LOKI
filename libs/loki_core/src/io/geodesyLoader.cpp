@@ -103,6 +103,8 @@ GeodesyLoader::GeodesyLoader(const AppConfig& cfg, const GeodesyInputConfig& inp
         throw loki::ConfigException(
             "GeodesyLoader: stateSize must be 3 or 6, got "
             + std::to_string(ss));
+    if (m_input.measurementColumns < 0)
+        throw loki::ConfigException("GeodesyLoader: measurementColumns must not be negative");
     if (m_input.accuracyFormat != "covariance"
         && m_input.accuracyFormat != "sigma_correlation")
         throw loki::ConfigException(
@@ -126,7 +128,9 @@ GeodesyLoadResult GeodesyLoader::load() const
     const std::string& delimStr = m_input.delimiter;
     char delim    = delimStr.empty() ? ';' : delimStr[0];
     int  covElems = N * (N + 1) / 2;   // 6 for N=3, 21 for N=6
-    int  fullCols = N + covElems;
+    int  M        = m_input.measurementColumns;
+    int  covStart = N + 2 * M;         // after the measured values and their sigmas
+    int  fullCols = covStart + covElems;
 
     GeodesyLoadResult res;
     res.filePath    = resolvedPath;
@@ -134,6 +138,7 @@ GeodesyLoadResult GeodesyLoader::load() const
     res.stateSize   = N;
 
     bool hasCov   = false;
+    bool hasSigma = false;
     bool covKnown = false;
 
     std::string line;
@@ -157,22 +162,24 @@ GeodesyLoadResult GeodesyLoader::load() const
                 hasCov = true;
                 LOKI_INFO("GeodesyLoader: covariance columns detected (N="
                           + std::to_string(N) + ")");
-            } else if (static_cast<int>(vals.size()) >= N) {
+            } else if (static_cast<int>(vals.size()) >= N + M) {
                 hasCov = false;
             } else {
                 throw loki::ParseException(
                     "GeodesyLoader: line " + std::to_string(lineNo)
                     + " has too few columns (" + std::to_string(vals.size())
-                    + ", expected >= " + std::to_string(N) + ")");
+                    + ", expected >= " + std::to_string(N + M) + ")");
             }
+            hasSigma = M > 0 && static_cast<int>(vals.size()) >= covStart;
             covKnown = true;
         }
 
         // Enforce consistent column count
-        if (hasCov && static_cast<int>(vals.size()) < fullCols)
+        const int needed = hasCov ? fullCols : hasSigma ? covStart : N + M;
+        if (static_cast<int>(vals.size()) < needed)
             throw loki::ParseException(
                 "GeodesyLoader: line " + std::to_string(lineNo)
-                + " expected " + std::to_string(fullCols) + " columns, got "
+                + " expected " + std::to_string(needed) + " columns, got "
                 + std::to_string(vals.size()));
 
         // Parse state vector
@@ -181,12 +188,25 @@ GeodesyLoadResult GeodesyLoader::load() const
             pos(i) = vals[static_cast<std::size_t>(i)];
         res.positions.push_back(pos);
 
+        const auto column = [&](int first) {
+            return Eigen::VectorXd(
+                Eigen::Map<const Eigen::VectorXd>(vals.data() + first, M));
+        };
+        if (M > 0) res.measurements.push_back(column(N));
+        if (hasSigma) {
+            res.measurementSigmas.push_back(column(N + M));
+            if (!(res.measurementSigmas.back().minCoeff() >= 0.0))
+                throw loki::ParseException(
+                    "GeodesyLoader: line " + std::to_string(lineNo)
+                    + ": standard deviation must not be negative");
+        }
+
         // Parse covariance (upper triangle)
         if (hasCov)
             res.covariances.push_back(
                 m_input.accuracyFormat == "sigma_correlation"
-                ? _sigmaCorrelationToMatrix(vals, N, static_cast<std::size_t>(N), lineNo)
-                : _upperTriangleToMatrix(vals, N, static_cast<std::size_t>(N)));
+                ? _sigmaCorrelationToMatrix(vals, N, static_cast<std::size_t>(covStart), lineNo)
+                : _upperTriangleToMatrix(vals, N, static_cast<std::size_t>(covStart)));
 
         ++res.linesRead;
     }

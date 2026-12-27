@@ -13,7 +13,9 @@ namespace loki::geodesy {
 
 namespace {
 
-constexpr double DEG2RAD = std::numbers::pi / 180.0;
+constexpr double DEG2RAD      = std::numbers::pi / 180.0;
+constexpr double ARCSEC2DEG   = 1.0 / 3600.0;
+constexpr double MIN_PARALLEL = 1.0;    // [m/deg]; below this the point is at a pole
 
 /// Jacobian of the map coordinates and h by (latitude [deg], longitude [deg], h).
 Eigen::Matrix3d degreesJacobian(const SystemDefinition& map, const GeodPoint& point)
@@ -229,6 +231,38 @@ Eigen::Vector3d metresPerUnit(InputCoordSystem system, const Eigen::VectorXd& po
             break;
     }
     return Eigen::Vector3d::Ones();
+}
+
+Eigen::MatrixXd covarianceInPositionUnits(const Eigen::MatrixXd& covariance,
+                                          InputCoordSystem system,
+                                          const Eigen::VectorXd& position,
+                                          const std::string& lengthUnit,
+                                          const std::string& angleUnit, const Ellipsoid& ell)
+{
+    Eigen::Vector3d unit = Eigen::Vector3d::Constant(metresPerLengthUnit(lengthUnit));
+    if (system == InputCoordSystem::GEOD || system == InputCoordSystem::SPHERE) {
+        if (angleUnit == "length") {
+            const Eigen::Vector3d metres = metresPerUnit(system, position, ell);
+            if (metres(1) < MIN_PARALLEL) {
+                throw DataException("angle_unit \"length\" cannot be used at a pole: "
+                                    "the longitude has no length there.");
+            }
+            unit(0) /= metres(0);
+            unit(1) /= metres(1);
+        } else {
+            unit(0) = unit(1) = angleUnit == "arcsec" ? ARCSEC2DEG : 1.0;
+        }
+    }
+    const Eigen::VectorXd d = unit.replicate(position.size() / 3, 1);
+    return d.asDiagonal() * covariance * d.asDiagonal();
+}
+
+double metresPerLengthUnit(const std::string& lengthUnit)
+{
+    if (lengthUnit == "m")  return 1.0;
+    if (lengthUnit == "cm") return 1.0e-2;
+    if (lengthUnit == "mm") return 1.0e-3;
+    throw ConfigException("Unknown unit of length: " + lengthUnit);
 }
 
 } // namespace loki::geodesy

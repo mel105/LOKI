@@ -39,10 +39,9 @@ std::string fmt(double v)
 // Constructor
 // ---------------------------------------------------------------------------
 
-PlotGeodesy::PlotGeodesy(const GeodesyConfig& cfg, const std::string& datasetId)
-    : m_cfg(cfg)
-    , m_datasetId(datasetId)
-    , m_outDir(cfg.imgDir)
+PlotGeodesy::PlotGeodesy(const loki::GeodesyAppConfig& cfg, const std::string& datasetId)
+    : m_datasetId(datasetId)
+    , m_outDir(cfg.imgDir.string())
 {
     std::filesystem::create_directories(m_outDir);
 }

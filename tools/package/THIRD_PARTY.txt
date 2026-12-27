@@ -16,6 +16,10 @@ Eigen (compiled into the programs)
 nlohmann/json (compiled into the programs)
   Licence: MIT, see nlohmann_json/. Source: https://github.com/nlohmann/json
 
+GeographicLib, C version 2.2 (compiled into the programs)
+  Copyright (c) 2012-2025 Charles Karney. Licence: MIT, see GeographicLib/.
+  Source: https://github.com/geographiclib/geographiclib-c
+
 CRX2RNX 4.1.0 (tools/hatanaka/)
   RNXCMP software, Copyright (c) 2007 Geospatial Information Authority of Japan.
   Compiled from the unmodified source. Licence: RNXCMP/LICENSE.txt.

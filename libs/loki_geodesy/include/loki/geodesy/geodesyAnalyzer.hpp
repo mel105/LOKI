@@ -1,98 +1,55 @@
 #pragma once
 
+#include <loki/geodesy/geodesyConfig.hpp>
 #include <loki/geodesy/geodesyResult.hpp>
 #include <loki/io/geodesyLoader.hpp>
 #include <loki/math/ellipsoid.hpp>
 
-#include <Eigen/Dense>
 #include <string>
 #include <vector>
 
 namespace loki::geodesy {
 
-/// @brief Distance method.
-enum class DistanceMethod { VINCENTY, HAVERSINE };
-DistanceMethod distanceMethodFromString(const std::string& s);
-
-// ---------------------------------------------------------------------------
-// GeodesyConfig
-// ---------------------------------------------------------------------------
-
 /**
- * @brief Runtime configuration for GeodesyAnalyzer.
+ * @brief The two geodetic problems on the ellipsoid or on a sphere, with accuracy.
  *
- * Uses an explicit constructor to satisfy GCC 13 on Windows/MinGW where
- * aggregate initialisation of structs with enum members and default values
- * fails to compile. All coordinate system fields are strings; enum conversion
- * happens inside GeodesyAnalyzer methods in the .cpp file.
- */
-struct GeodesyConfig {
-    // Explicit constructor -- required by GCC 13 aggregate-init bug on Windows
-    GeodesyConfig()
-        : inputSystem{ "ecef" }
-        , ellipsoidModel{ loki::math::EllipsoidModel::WGS84 }
-        , ellipsoidName{ "WGS84" }
-        , distMethod { DistanceMethod::VINCENTY }
-        , enuOriginLat{ 0.0 }
-        , enuOriginLon{ 0.0 }
-        , enuOriginH  { 0.0 }
-        , protocolDir{ "" }
-        , imgDir     { "" }
-        , csvDir     { "" }
-    {}
-
-    std::string                inputSystem;   ///< "ecef"|"geod"|"sphere"|"enu"
-    loki::math::EllipsoidModel ellipsoidModel;
-    std::string                ellipsoidName;
-    DistanceMethod             distMethod;
-    double                     enuOriginLat;  ///< ENU origin latitude [deg]
-    double                     enuOriginLon;  ///< ENU origin longitude [deg]
-    double                     enuOriginH;    ///< ENU origin height [m]
-    std::string                protocolDir;  ///< OUTPUT/PROTOCOLS/
-    std::string                imgDir;       ///< OUTPUT/IMG/
-    std::string                csvDir;       ///< OUTPUT/CSV/
-};
-
-// ---------------------------------------------------------------------------
-// GeodesyAnalyzer
-// ---------------------------------------------------------------------------
-
-/**
- * @brief Lengths and azimuths of the geodesics between consecutive points.
+ * Task "inverse": length and azimuths of the lines between consecutive points.
+ * Task "direct": end points from the start, azimuth and distance.
  *
- * The loader (GeodesyLoader) is called in main() and the result passed
- * directly to run(). GeodesyAnalyzer does not own a loader.
+ * The accuracy is propagated by the Jacobians of geodesicAccuracy.hpp. The
+ * errors of different points, and of the azimuth and the distance, are taken as
+ * independent.
  */
 class GeodesyAnalyzer {
 public:
 
-    /**
-     * @brief Construct with configuration.
-     * @param cfg  Fully populated GeodesyConfig.
-     */
-    explicit GeodesyAnalyzer(const GeodesyConfig& cfg);
+    /// @brief Sets the task, the reference body and the output directories.
+    explicit GeodesyAnalyzer(const GeodesyAppConfig& cfg);
 
     /**
-     * @brief Run the full pipeline on pre-loaded data.
+     * @brief Computes the task and writes the protocol and the CSV file.
      * @param loadResult  Data loaded by GeodesyLoader.
-     * @return GeodesyResult.
+     * @throws DataException if there are too few points or an accuracy is not valid.
      */
     GeodesyResult run(const loki::io::GeodesyLoadResult& loadResult) const;
 
+    /// @brief Computes the task, writes nothing.
+    [[nodiscard]] GeodesyResult compute(const loki::io::GeodesyLoadResult& loadResult) const;
+
 private:
 
-    GeodesyConfig         m_cfg;
-    loki::math::Ellipsoid m_ell;
+    GeodesyAppConfig      m_cfg;
+    loki::math::Ellipsoid m_ell;   ///< Ellipsoid of the coordinates.
+    loki::math::Ellipsoid m_body;  ///< Ellipsoid or sphere the lines are on.
 
-    /// The input points in geodetic coordinates.
-    std::vector<GeodPoint> _geodetic(const loki::io::GeodesyLoadResult& ds) const;
-
-    std::vector<GeodLineResult> _computeDistances(const std::vector<GeodPoint>& points) const;
+    std::vector<GeodesyPoint> _points(const loki::io::GeodesyLoadResult& data) const;
+    GeodLineResult            _line(const GeodesyPoint& a, const GeodesyPoint& b,
+                                    bool hasAccuracy) const;
+    DirectPointResult         _end(const GeodesyPoint& start, const Eigen::VectorXd& measured,
+                                   const Eigen::VectorXd& sigma) const;
 
     void _writeProtocol(const GeodesyResult& result) const;
-
-    /// Writes the distances.
-    void _writeCsv(const GeodesyResult& result, const std::string& datasetName) const;
+    void _writeCsv(const GeodesyResult& result, const std::string& dataset) const;
 };
 
 } // namespace loki::geodesy

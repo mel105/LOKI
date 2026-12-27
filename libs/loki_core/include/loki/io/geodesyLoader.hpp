@@ -24,6 +24,8 @@ struct GeodesyLoadResult {
     std::filesystem::path        filePath;
     std::vector<Eigen::VectorXd> positions;    ///< State vectors (size 3 or 6)
     std::vector<Eigen::MatrixXd> covariances;  ///< NxN covariances (may be empty)
+    std::vector<Eigen::VectorXd> measurements;       ///< Measured values (may be empty)
+    std::vector<Eigen::VectorXd> measurementSigmas;  ///< Their standard deviations (may be empty)
     std::string                  coordSystem;  ///< "ecef" | "geod" | "sphere" | "enu"
     int                          stateSize{ 3 };
     int                          linesRead{ 0 };
@@ -51,6 +53,10 @@ struct GeodesyLoadResult {
  * With accuracyFormat = "sigma_correlation" the 6 (21) extra columns are the
  * standard deviations followed by the correlations, row by row:
  *   c0  c1  c2  s0  s1  s2  r01  r02  r12
+ *
+ * With measurementColumns = M the measured values follow the coordinates, then
+ * optionally their M standard deviations, then optionally the covariance (M = 2):
+ *   c0  c1  c2  m0  m1  [ sm0  sm1  [ cov00  cov01  cov02  cov11  cov12  cov22 ] ]
  *
  * Covariance presence is auto-detected from the column count of the first
  * data line.

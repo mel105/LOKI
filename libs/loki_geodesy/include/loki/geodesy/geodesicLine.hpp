@@ -4,64 +4,72 @@
 
 namespace loki::geodesy {
 
-/// @brief Result of a geodesic distance computation.
+/**
+ * @brief How a geodesic reacts to a small move or turn at its start.
+ *
+ * Needed for the accuracy of both geodetic problems, see geodesicAccuracy.hpp.
+ */
+struct GeodesicScales {
+    double reducedLength{ 0.0 };  ///< Shift of the end [m] per 1 rad of turn at the start.
+    double scale12{ 1.0 };        ///< Distance of parallel geodesics at the end, 1 at the start.
+    double scale21{ 1.0 };        ///< The same from the end to the start.
+};
+
+/// @brief Second (inverse) geodetic problem: line between two points.
 struct GeodesicResult {
-    double distance;    ///< Geodesic distance [m]
-    double azimuthFwd;  ///< Forward azimuth at start point [deg, 0..360)
-    double azimuthRev;  ///< Reverse azimuth at end point [deg, 0..360)
+    double         distance;    ///< Length of the shortest line [m]
+    double         azimuthFwd;  ///< Azimuth at the start point [deg, 0..360)
+    double         azimuthRev;  ///< Azimuth at the end point back to the start [deg, 0..360)
+    GeodesicScales scales;
 };
 
-/// @brief Result of the Vincenty direct problem.
+/// @brief First (direct) geodetic problem: end of a line.
 struct DirectResult {
-    double lat2;        ///< Latitude of end point [deg]
-    double lon2;        ///< Longitude of end point [deg]
-    double azimuthRev;  ///< Reverse azimuth at end point [deg, 0..360)
+    double         lat2;        ///< Latitude of the end point [deg]
+    double         lon2;        ///< Longitude of the end point [deg, -180..180]
+    double         azimuthRev;  ///< Azimuth at the end point back to the start [deg, 0..360)
+    GeodesicScales scales;
 };
 
 /**
- * @brief Vincenty inverse problem: geodesic distance and azimuths on an ellipsoid.
+ * @brief Second geodetic problem: length and azimuths of the shortest line.
  *
- * Iterative solution converging to 1e-12 rad in lambda (~0.06 mm).
- * Near-antipodal points (convergence failure) are flagged with a warning;
- * the returned distance is approximate in that case.
+ * Method of C. F. F. Karney (2013), library GeographicLib: accurate to about
+ * 15 nm and it works for all points, also for nearly antipodal ones, where the
+ * older Vincenty's iteration fails.
  *
- * @param lat1Deg  Latitude of start point [deg, -90..90].
- * @param lon1Deg  Longitude of start point [deg, -180..180].
- * @param lat2Deg  Latitude of end point [deg].
- * @param lon2Deg  Longitude of end point [deg].
- * @param ell      Reference ellipsoid.
- * @return GeodesicResult with distance [m] and azimuths [deg].
+ * The azimuths of identical points have no meaning.
+ *
+ * @param lat1Deg  Latitude of the start point [deg].
+ * @param lon1Deg  Longitude of the start point [deg].
+ * @param lat2Deg  Latitude of the end point [deg].
+ * @param lon2Deg  Longitude of the end point [deg].
+ * @param ell      Reference ellipsoid, or meanSphere().
+ * @throws DataException for a latitude outside [-90, 90] or a value that is not finite.
  */
-GeodesicResult vincentyInverse(double lat1Deg, double lon1Deg,
-                                double lat2Deg, double lon2Deg,
-                                const loki::math::Ellipsoid& ell);
+[[nodiscard]] GeodesicResult geodesicInverse(double lat1Deg, double lon1Deg,
+                                             double lat2Deg, double lon2Deg,
+                                             const loki::math::Ellipsoid& ell);
 
 /**
- * @brief Vincenty direct problem: end point given start, azimuth, distance.
+ * @brief First geodetic problem: end point from the start, azimuth and distance.
  *
- * @param lat1Deg    Latitude of start point [deg].
- * @param lon1Deg    Longitude of start point [deg].
- * @param azimuthDeg Forward azimuth from start [deg, 0..360].
- * @param distance   Geodesic distance [m].
- * @param ell        Reference ellipsoid.
- * @return DirectResult with end point coordinates and reverse azimuth.
+ * @param lat1Deg    Latitude of the start point [deg].
+ * @param lon1Deg    Longitude of the start point [deg].
+ * @param azimuthDeg Azimuth at the start point, from the north clockwise [deg].
+ * @param distance   Length of the line on the ellipsoid [m]; negative = backwards.
+ * @param ell        Reference ellipsoid, or meanSphere().
+ * @throws DataException for a latitude outside [-90, 90] or a value that is not finite.
  */
-DirectResult vincentyDirect(double lat1Deg, double lon1Deg,
-                             double azimuthDeg, double distance,
-                             const loki::math::Ellipsoid& ell);
+[[nodiscard]] DirectResult geodesicDirect(double lat1Deg, double lon1Deg,
+                                          double azimuthDeg, double distance,
+                                          const loki::math::Ellipsoid& ell);
 
 /**
- * @brief Haversine great-circle distance on a sphere.
+ * @brief Sphere with the IUGG mean radius of the Earth, 6 371 008.8 m.
  *
- * Uses mean Earth radius 6371008.8 m (IUGG arithmetic mean).
- *
- * @param lat1Deg  Start latitude [deg].
- * @param lon1Deg  Start longitude [deg].
- * @param lat2Deg  End latitude [deg].
- * @param lon2Deg  End longitude [deg].
- * @return GeodesicResult; azimuthRev is the back-azimuth.
+ * With it the lines are great circles, the same as from the haversine formula.
  */
-GeodesicResult haversine(double lat1Deg, double lon1Deg,
-                          double lat2Deg, double lon2Deg);
+[[nodiscard]] loki::math::Ellipsoid meanSphere();
 
 } // namespace loki::geodesy

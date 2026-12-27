@@ -87,6 +87,7 @@ loki_add_e2e(kriging          loki_kriging_app)
 loki_add_e2e(spline           loki_spline_app)
 loki_add_e2e(spatial          loki_spatial_app)
 loki_add_e2e(geodesy          loki_geodesy_app)
+loki_add_e2e(geodesy_direct   loki_geodesy_app)
 loki_add_e2e(transform        loki_transform_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 

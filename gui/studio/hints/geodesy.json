@@ -1,4 +1,34 @@
 {
+    "geodesy.task": {
+        "options": [
+            "inverse",
+            "direct"
+        ],
+        "help": "inverse = distance and azimuths between consecutive points; direct = end point from a point, azimuth [deg] and distance [m]. Each row for direct: 3 coordinates, azimuth, distance, then optionally their standard deviations [arcsec; length_unit] and the accuracy of the point."
+    },
+    "geodesy.input.accuracy_format": {
+        "options": [
+            "covariance",
+            "sigma_correlation"
+        ],
+        "help": "Columns after the coordinates. covariance = C11, C12, C13, C22, C23, C33; sigma_correlation = three standard deviations, then correlations 12, 13, 23. For the task direct they follow the azimuth, the distance and their standard deviations. Without them the results have no accuracy of the points."
+    },
+    "geodesy.input.length_unit": {
+        "options": [
+            "m",
+            "cm",
+            "mm"
+        ],
+        "help": "Unit of the accuracy columns. A covariance is in its square, e.g. mm^2. Coordinates are always in metres."
+    },
+    "geodesy.input.angle_unit": {
+        "options": [
+            "deg",
+            "arcsec",
+            "length"
+        ],
+        "help": "Unit of the accuracy of latitude and longitude, only for geod and sphere input. length = as a length on the ground, in length_unit."
+    },
     "geodesy.input.coord_system": {
         "options": [
             "ecef",
@@ -20,10 +50,10 @@
     },
     "geodesy.distance_method": {
         "options": [
-            "vincenty",
+            "karney",
             "haversine"
         ],
-        "help": "vincenty = geodesic on the ellipsoid, haversine = great circle on a sphere (error up to about 0.5 %)."
+        "help": "karney = shortest line on the ellipsoid, accurate to less than 0.001 mm; haversine = great circle on a sphere, error up to about 0.5 %."
     },
     "geodesy.input.delimiter": {
         "options": [

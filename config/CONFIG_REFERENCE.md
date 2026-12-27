@@ -6303,11 +6303,13 @@ hull fall back to the nearest observed value with a logged warning.
 
 # 22. loki_geodesy
 
-`loki_geodesy` computes the length and the azimuths of the geodesic between
-consecutive points of a file (second geodetic problem), on the ellipsoid or on
-a sphere. Conversion between coordinate systems, with or without accuracy, is
-the job of `loki_transform` (Section 25); the old tasks `"transform"` and
-`"monte_carlo"` have moved there.
+`loki_geodesy` solves the two geodetic problems on the ellipsoid (or on a sphere):
+
+- **inverse** (second problem): distance and azimuths between consecutive points,
+- **direct** (first problem): end point from the start point, azimuth and distance.
+
+If the input file has accuracy columns, the accuracy of the results is computed too.
+Conversion between coordinate systems is the job of `loki_transform` (Section 25).
 
 ---
 
@@ -6318,8 +6320,8 @@ the job of `loki_transform` (Section 25); the old tasks `"transform"` and
     "workspace": "C:/data/project",
 
     "geodesy": {
+        "task": "inverse",
         "ellipsoid": "WGS84",
-        "distance_method": "vincenty",
         "input": {
             "file": "stations.csv",
             "delimiter": ";",
@@ -6335,8 +6337,17 @@ the job of `loki_transform` (Section 25); the old tasks `"transform"` and
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `task` | string | `"inverse"` | `"inverse"` = distances and azimuths between consecutive points, `"direct"` = end points from azimuths and distances. |
 | `ellipsoid` | string | `"WGS84"` | Reference ellipsoid. See Section 22.3. |
-| `distance_method` | string | `"vincenty"` | Distance formula. `"vincenty"` (geodesic on the ellipsoid) or `"haversine"` (great circle on a sphere, error up to about 0.5 %). |
+| `distance_method` | string | `"karney"` | `"karney"` (shortest line on the ellipsoid, error below 0.001 mm) or `"haversine"` (great circle on a sphere, error up to about 0.5 %). |
+| `confidence_level` | double | `0.95` | Probability of the error ellipses of the end points, task `"direct"`. |
+
+`"karney"` is the method of C. F. F. Karney (2013) from the library GeographicLib. It
+replaced Vincenty's formulas, which fail for points nearly opposite on the Earth. The
+old value `"vincenty"` is still accepted and means `"karney"`.
+
+Distances are on the ellipsoid. A distance measured in the terrain at the height `h`
+is longer by about `h / R`, i.e. 16 mm per km at 100 m, and must be reduced first.
 
 ---
 
@@ -6375,9 +6386,20 @@ Needed only for input in the ENU system.
 | `file` | string | — | Input file name, relative to `workspace/INPUT/`. Required. |
 | `delimiter` | string | `";"` | Column delimiter. |
 | `coord_system` | string | `"ecef"` | Input coordinate system. See Section 25.4. |
-| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. |
+| `state_size` | int | `3` | 3 = coordinates, 6 = coordinates and velocity. Task `"direct"` needs 3. |
+| `accuracy_format` | string | `"covariance"` | `"covariance"` = C11, C12, C13, C22, C23, C33; `"sigma_correlation"` = three standard deviations and the correlations 12, 13, 23. |
+| `length_unit` | string | `"m"` | `"m"`, `"cm"` or `"mm"`: unit of the accuracy of lengths. A covariance is in its square. |
+| `angle_unit` | string | `"deg"` | `"deg"`, `"arcsec"` or `"length"`: unit of the accuracy of latitude and longitude in the input. `"length"` = as a length on the ground in `length_unit`. |
 
-Lines starting with `#` are skipped. Accuracy columns are ignored.
+Lines starting with `#` are skipped. Columns of one row, accuracy is optional:
+
+| Task | Columns |
+|------|---------|
+| `"inverse"` | 3 coordinates, [6 accuracy columns] |
+| `"direct"` | 3 coordinates, azimuth [deg], distance [m], [standard deviation of the azimuth in arcsec, of the distance in `length_unit`, [6 accuracy columns of the point]] |
+
+Azimuths are measured from the north clockwise. The program treats the errors of
+different points, and of an azimuth and a distance, as independent.
 
 ---
 
@@ -6385,9 +6407,13 @@ Lines starting with `#` are skipped. Accuracy columns are ignored.
 
 | File | Location | Description |
 |------|----------|-------------|
-| `geodesy_protocol.txt` | `PROTOCOLS/` | Points in geodetic coordinates, distances and azimuths. |
-| `geodesy_[dataset]_distances.csv` | `CSV/` | One row for each pair of consecutive points. |
-| `geodesy_[dataset]_pairs_distances.png` | `IMG/` | Bar chart of the distances (gnuplot, command line only). |
+| `geodesy_protocol.txt` | `PROTOCOLS/` | Input points and all results with their accuracy. |
+| `geodesy_[dataset]_distances.csv` | `CSV/` | Task `"inverse"`: one row for each pair of consecutive points. |
+| `geodesy_[dataset]_direct.csv` | `CSV/` | Task `"direct"`: one row for each measured line, with the error ellipse of its end. |
+| `geodesy_[dataset]_pairs_distances.png` | `IMG/` | Task `"inverse"`: bar chart of the distances (gnuplot, command line only). |
+
+The accuracy of a line between two identical points does not exist; it is written as
+`-` in the protocol and `nan` in the CSV file.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|

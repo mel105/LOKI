@@ -299,8 +299,11 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 ### Geodesy programs
 - The Geodesy group has several programs over one library `loki_geodesy`:
   `loki_transform` (coordinates with covariance, `TransformAnalyzer`) and `loki_geodesy`
-  (geodetic problems: distances and azimuths). Next: the first geodetic problem in
-  `loki_geodesy`.
+  (geodetic problems: tasks `inverse` and `direct`). Next in `loki_geodesy`: loxodrome,
+  points along a line, area of a polygon.
+- Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
+  by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
+  derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
 - Convert points with `CoordConverter`; a new coordinate system is added there.
   Projections (UTM, LAEA, LCC) with Jacobian and distortion are in `MapProjection`,
   checked against PROJ to better than 0.001 mm.
@@ -487,6 +490,7 @@ loki/
 | `Eigen3` | 3.4.0 | Linear algebra, LSQ, SVD, Kalman |
 | `nlohmann_json` | 3.11.3 | Configuration files |
 | `Catch2` | 3.5.2 | Unit and integration tests |
+| `GeographicLib` (C) | 2.2 | Geodesics on the ellipsoid (loki_geodesy) |
 | `zlib` | system | gzip decompression in rinexObsParser (links as `-lz`) |
 | `SQLite3` | system | Persistent data storage (planned, loki_core/db) |
 

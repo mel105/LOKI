@@ -1,0 +1,25 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "plots": {
+        "output_format": "png",
+        "geod_distance_bar": true
+    },
+    "geodesy": {
+        "task": "direct",
+        "ellipsoid": "WGS84",
+        "distance_method": "karney",
+        "confidence_level": 0.95,
+        "input": {
+            "file": "direct_lines.csv",
+            "delimiter": ";",
+            "coord_system": "geod",
+            "state_size": 3,
+            "accuracy_format": "sigma_correlation",
+            "length_unit": "mm",
+            "angle_unit": "length"
+        }
+    }
+}

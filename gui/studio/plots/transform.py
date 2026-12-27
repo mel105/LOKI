@@ -22,6 +22,7 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import ScalarFormatter
 
 from . import series, style
+from .ellipses import error_ellipses, length_unit
 from .names import series_name, table_kind
 from .table import Table
 
@@ -37,10 +38,8 @@ SYSTEMS = {
 for _map in ("utm", "laea", "lcc"):
     SYSTEMS[_map] = (("Easting [m]", "Northing [m]", "Height [m]"), (0, 1))
 SYSTEMS["jtsk"] = (("Y [m]", "X [m]", "Height [m]"), (0, 1))   # to the west and to the south
-UNITS = ((1.0, "m"), (1e-2, "cm"), (1e-3, "mm"))
 MAX_LABELS = 25
 MAX_DRAWN = 2500            # samples drawn in one scatter plot, all are used in the numbers
-ELLIPSE_SHARE = 0.07        # largest enlarged ellipse, share of the plan width
 
 
 def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
@@ -82,11 +81,6 @@ def _change(t: Table) -> str:
     return a if a == b else f"{a} converted to {b}"
 
 
-def _unit(largest: float) -> Tuple[float, str]:
-    """Unit in which the largest value is at least 1; micrometre values stay in mm."""
-    return next((u for u in UNITS if largest >= u[0]), UNITS[-1])
-
-
 def _full_numbers(ax) -> None:
     """Coordinates without an offset such as +4.07e6."""
     for axis in (ax.xaxis, ax.yaxis):
@@ -94,12 +88,6 @@ def _full_numbers(ax) -> None:
         fmt.set_scientific(False)
         axis.set_major_formatter(fmt)
     ax.locator_params(axis="x", nbins=5)
-
-
-def _round_down(v: float) -> float:
-    """1, 2 or 5 times a power of ten, not larger than v."""
-    power = 10.0 ** math.floor(math.log10(v))
-    return next(k * power for k in (5, 2, 1) if k * power <= v * (1 + 1e-9))
 
 
 def points(name: str, t: Table) -> Figure:
@@ -121,7 +109,10 @@ def points(name: str, t: Table) -> Figure:
     a.set_ylabel(names[j])
     _full_numbers(a)
     if "ellipse_a_m" in t and n > 1 and n <= 200:
-        _ellipses(a, t, xyz[i], xyz[j])
+        title = error_ellipses(a, t, xyz[i], xyz[j],
+                               t.label("output_system").lower() in ("geod", "sphere"))
+        if title:
+            a.set_title(f"Plan view, {title}", fontsize=10)
     if _west_south(t):
         a.invert_xaxis()
         a.invert_yaxis()
@@ -136,36 +127,11 @@ def points(name: str, t: Table) -> Figure:
     return fig
 
 
-def _ellipses(ax, t: Table, x: np.ndarray, y: np.ndarray) -> None:
-    """Horizontal error ellipses, all enlarged by the same round factor."""
-    major, minor = t["ellipse_a_m"], t["ellipse_b_m"]
-    if t.label("output_system").lower() not in ("geod", "sphere"):
-        kx = ky = 1.0
-    else:                                                  # metres in one degree
-        ky = math.radians(6371008.8)
-        kx = ky * max(1e-3, math.cos(math.radians(float(np.mean(y)))))
-    width = max(np.ptp(x) * kx, np.ptp(y) * ky)
-    if not major.max() > 0 or not width > 0:
-        return
-    ax.set_aspect(ky / kx, adjustable="datalim")
-    factor = _round_down(ELLIPSE_SHARE * width / major.max())
-    angle = np.linspace(0, 2 * np.pi, 100)
-    for px, py, a, b, azimuth in zip(x, y, major, minor, np.radians(t["ellipse_azimuth_deg"])):
-        u, v = factor * a * np.cos(angle), factor * b * np.sin(angle)
-        ax.plot(px + (u * np.sin(azimuth) + v * np.cos(azimuth)) / kx,
-                py + (u * np.cos(azimuth) - v * np.sin(azimuth)) / ky,
-                color=style.ORANGE, lw=1.4)
-    unit, label = _unit(major.max())
-    ax.set_title(f"Plan view, {100 * t.scalar('confidence'):g} % error ellipses "
-                 f"(largest {major.max() / unit:.3g} {label})\nenlarged {factor:,.0f} times",
-                 fontsize=10)
-
-
 def accuracy(name: str, t: Table) -> Figure:
     names, _ = _system(t)
     s = np.array([t[f"sigma_m_{k}"] for k in (1, 2, 3)])
     n = s.shape[1]
-    unit, label = _unit(float(s.max()))
+    unit, label = length_unit(float(s.max()))
     fig = style.figure(f"Accuracy of the coordinates: {name}",
                        f"Standard deviation propagated with the Jacobian, {_change(t)}", 4.0)
     for k, ax in enumerate(fig.subplots(1, 3, sharey=True)):
@@ -185,7 +151,7 @@ def frame_shift(name: str, t: Table) -> Figure:
     """Output minus input coordinates of the same point in two reference frames."""
     d = np.array([t[f"frame_shift_{k}_m"] for k in "enu"])
     n = d.shape[1]
-    unit, label = _unit(float(np.abs(d).max()))
+    unit, label = length_unit(float(np.abs(d).max()))
     frames = [f"{t.label(f'{k}_frame')} at {t.scalar(f'{k}_epoch'):g}" for k in ("input", "output")]
     fig = style.figure(f"Change of the reference frame: {name}",
                        f"{frames[1]} minus {frames[0]}, {series.plural(n, 'point')}", 4.0)
@@ -266,7 +232,7 @@ def covariance(name: str, t: Table, point: int) -> Figure:
     cov = _covariance_of(t, point)
     simulated = np.cov(d, rowvar=False)
     sigma = np.sqrt(np.diag(cov))
-    unit, label = _unit(float(sigma.max()))
+    unit, label = length_unit(float(sigma.max()))
     d, cov, simulated, sigma = d / unit, cov / unit ** 2, simulated / unit ** 2, sigma / unit
     p = t.scalar("confidence")
     scale = math.sqrt(-2 * math.log(1 - p))
