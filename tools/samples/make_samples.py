@@ -218,6 +218,37 @@ def polygon_vertices(rng: random.Random) -> None:
     ], rows)
 
 
+def helmert_points(rng: random.Random) -> None:
+    """The same network in two geocentric systems, point 5 with a gross error."""
+    shift = (485.0, 169.5, 483.8)
+    rx, ry, rz = (math.radians(a / 3600.0) for a in (-7.8, -4.4, -4.1))
+    scale = 1.0 - 3.0e-6
+    source, target = [], []
+    for k in range(1, 13):
+        lat, lon = 48.7 + rng.uniform(-0.8, 0.8), 19.5 + rng.uniform(-2.2, 2.2)
+        x, y, z = geod2ecef(lat, lon, rng.uniform(150.0, 900.0))
+        # Rz * Ry * Rx of so small angles; the neglected products are below 0.01 m.
+        moved = [shift[0] + scale * (x - rz * y + ry * z),
+                 shift[1] + scale * (rz * x + y - rx * z),
+                 shift[2] + scale * (-ry * x + rx * y + z)]
+        if k == 5:
+            moved[1] += 0.35
+        for rows, xyz, low, high in ((source, (x, y, z), 20.0, 40.0),
+                                     (target, moved, 5.0, 12.0)):
+            if rows is target and k > 9:
+                continue
+            sigma = [rng.uniform(low, high) for _ in range(3)]
+            noisy = [v + 0.001 * rng.gauss(0.0, s) for v, s in zip(xyz, sigma)]
+            rows.append(f"P{k:02d};" + ";".join(f"{v:.4f}" for v in noisy) + ";"
+                        + ";".join(f"{s:.1f}" for s in sigma) + ";0;0;0")
+    for name, rows, text in (("network_old.csv", source, "old system, 12 points"),
+                             ("network_new.csv", target, "new system, 9 of the points")):
+        write(name, [
+            f"# LOKI sample data -- synthetic network (not real points), {text}",
+            "# point;X[m];Y[m];Z[m];s_x[mm];s_y[mm];s_z[mm];r_xy;r_xz;r_yz",
+        ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -229,6 +260,7 @@ def main() -> None:
     direct_lines(rng)
     long_lines()
     polygon_vertices(rng)
+    helmert_points(rng)
 
 
 if __name__ == "__main__":

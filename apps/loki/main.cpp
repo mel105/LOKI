@@ -31,6 +31,7 @@ const std::array COMMANDS{
     Command{"filter", "loki_filter", "signal filtering", &loki::cmd::filter},
     Command{"geodesy", "loki_geodesy", "geodesic distances and azimuths", &loki::cmd::geodesy},
     Command{"gnss", "loki_gnss", "GNSS processing (SPP, PPP, product download)", &loki::cmd::gnss},
+    Command{"helmert", "loki_helmert", "Helmert transformation from identical points", &loki::cmd::helmert},
     Command{"homogeneity", "homogenization", "homogeneity analysis (change points)", &loki::cmd::homogeneity},
     Command{"kalman", "loki_kalman", "Kalman filter and RTS smoother", &loki::cmd::kalman},
     Command{"kriging", "loki_kriging", "kriging interpolation for time series", &loki::cmd::kriging},

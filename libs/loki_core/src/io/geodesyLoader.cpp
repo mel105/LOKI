@@ -153,6 +153,19 @@ GeodesyLoadResult GeodesyLoader::load() const
         // Skip comments and blank lines
         if (line.empty() || line[0] == '#') { ++res.linesSkipped; continue; }
 
+        if (m_input.pointNames) {
+            const std::size_t end  = line.find(delim);
+            std::string       name = line.substr(0, end);
+            const std::size_t from = name.find_first_not_of(" \t\"");
+            const std::size_t to   = name.find_last_not_of(" \t\"");
+            if (end == std::string::npos || from == std::string::npos)
+                throw loki::ParseException(
+                    "GeodesyLoader: line " + std::to_string(lineNo)
+                    + " must start with the name of the point and its coordinates");
+            res.names.push_back(name.substr(from, to - from + 1));
+            line.erase(0, end + 1);
+        }
+
         std::vector<double> vals = _tokenise(line, delim);
         if (vals.empty()) { ++res.linesSkipped; continue; }
 

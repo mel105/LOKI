@@ -52,6 +52,7 @@ PLOTTERS: Dict[str, CsvNames] = {
         "_mahalanobis", "_manova")),
     "geodesy": CsvNames(prefix="geodesy_", suffixes=("_distances", "_direct", "_lines", "_line_points", "_polygon")),
     "transform": CsvNames(prefix="transform_", suffixes=("_points", "_covariance")),
+    "helmert": CsvNames(prefix="helmert_", suffixes=("_points", "_parameters")),
     "gnss": CsvNames(prefix="gnss_", suffixes=(
         "_satcount", "_sky", "_spp_epochs", "_spp_errors", "_spp_satellites", "_spp_isb",
         "_ppp_epochs", "_ppp_errors", "_ppp_satellites", "_ppp_trajectory")),

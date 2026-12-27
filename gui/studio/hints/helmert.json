@@ -1,0 +1,133 @@
+{
+    "helmert.source.file": {
+        "help": "File with the points in the first system, relative to INPUT. One point in a line: name, three coordinates, then optionally six accuracy columns. Points are paired by their names."
+    },
+    "helmert.source.coord_system": {
+        "options": [
+            "ecef",
+            "geod"
+        ],
+        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]."
+    },
+    "helmert.source.ellipsoid": {
+        "options": [
+            "WGS84",
+            "GRS80",
+            "Bessel",
+            "Krasovsky",
+            "Clarke1866"
+        ],
+        "help": "Ellipsoid of the geodetic coordinates of this system."
+    },
+    "helmert.source.accuracy_format": {
+        "options": [
+            "covariance",
+            "sigma_correlation"
+        ],
+        "help": "The six columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33; sigma_correlation = three standard deviations, then the correlations 12, 13, 23."
+    },
+    "helmert.source.length_unit": {
+        "options": [
+            "m",
+            "cm",
+            "mm"
+        ],
+        "help": "Unit of the accuracy columns, not of the coordinates."
+    },
+    "helmert.source.angle_unit": {
+        "options": [
+            "deg",
+            "arcsec",
+            "length"
+        ],
+        "help": "Unit of the accuracy of latitude and longitude, only for geod. length = in length_unit along the meridian and the parallel."
+    },
+    "helmert.target.file": {
+        "help": "File with the points in the second system, relative to INPUT. One point in a line: name, three coordinates, then optionally six accuracy columns. Points are paired by their names."
+    },
+    "helmert.target.coord_system": {
+        "options": [
+            "ecef",
+            "geod"
+        ],
+        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]."
+    },
+    "helmert.target.ellipsoid": {
+        "options": [
+            "WGS84",
+            "GRS80",
+            "Bessel",
+            "Krasovsky",
+            "Clarke1866"
+        ],
+        "help": "Ellipsoid of the geodetic coordinates of this system."
+    },
+    "helmert.target.accuracy_format": {
+        "options": [
+            "covariance",
+            "sigma_correlation"
+        ],
+        "help": "The six columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33; sigma_correlation = three standard deviations, then the correlations 12, 13, 23."
+    },
+    "helmert.target.length_unit": {
+        "options": [
+            "m",
+            "cm",
+            "mm"
+        ],
+        "help": "Unit of the accuracy columns, not of the coordinates."
+    },
+    "helmert.target.angle_unit": {
+        "options": [
+            "deg",
+            "arcsec",
+            "length"
+        ],
+        "help": "Unit of the accuracy of latitude and longitude, only for geod. length = in length_unit along the meridian and the parallel."
+    },
+    "helmert.rotation_convention": {
+        "options": [
+            "position_vector",
+            "coordinate_frame"
+        ],
+        "help": "Sign of the angles in the results. The two conventions differ only in the signs of RX, RY and RZ. ITRF and EUREF use position_vector, the keys of S-JTSK in Slovakia and Czechia coordinate_frame."
+    },
+    "helmert.variance": {
+        "options": [
+            "a_posteriori",
+            "a_priori"
+        ],
+        "help": "Accuracy of the results. a_posteriori = the given accuracy is multiplied by how well the points really fit (sigma0); a_priori = the given accuracy is taken as it is. Without accuracy in the files it is always a_posteriori."
+    },
+    "helmert.outliers": {
+        "options": [
+            "report",
+            "remove"
+        ],
+        "help": "report = points with a gross error are only marked; remove = the worst point is left out and the computation repeated until all the others pass the test."
+    },
+    "helmert.significance": {
+        "help": "Level of the test for a gross error, 0.001 = one good point of a thousand is marked by mistake."
+    },
+    "helmert.estimate.tx": {
+        "help": "Shift along X: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.ty": {
+        "help": "Shift along Y: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.tz": {
+        "help": "Shift along Z: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.rx": {
+        "help": "Rotation about X: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.ry": {
+        "help": "Rotation about Y: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.rz": {
+        "help": "Rotation about Z: on = estimated, off = fixed to zero."
+    },
+    "helmert.estimate.scale": {
+        "help": "Scale: on = estimated, off = fixed to zero."
+    }
+}

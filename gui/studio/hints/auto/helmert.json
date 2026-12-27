@@ -1,0 +1,86 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "helmert.source.file": {
+        "help": "Points, relative to INPUT/."
+    },
+    "helmert.source.delimiter": {
+        "help": "Column separator."
+    },
+    "helmert.source.coord_system": {
+        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]."
+    },
+    "helmert.source.ellipsoid": {
+        "help": "Ellipsoid of geodetic coordinates."
+    },
+    "helmert.source.accuracy_format": {
+        "help": "\"covariance\" or \"sigma_correlation\", see 25.3."
+    },
+    "helmert.source.length_unit": {
+        "help": "Unit of the accuracy: \"m\", \"cm\", \"mm\"."
+    },
+    "helmert.source.angle_unit": {
+        "help": "Unit of the accuracy of angles: \"deg\", \"arcsec\", \"length\"."
+    },
+    "helmert.target.file": {
+        "help": "Points, relative to INPUT/."
+    },
+    "helmert.target.delimiter": {
+        "help": "Column separator."
+    },
+    "helmert.target.coord_system": {
+        "help": "\"ecef\" = X, Y, Z [m] of any Cartesian system, \"geod\" = latitude, longitude [deg], height [m]."
+    },
+    "helmert.target.ellipsoid": {
+        "help": "Ellipsoid of geodetic coordinates."
+    },
+    "helmert.target.accuracy_format": {
+        "help": "\"covariance\" or \"sigma_correlation\", see 25.3."
+    },
+    "helmert.target.length_unit": {
+        "help": "Unit of the accuracy: \"m\", \"cm\", \"mm\"."
+    },
+    "helmert.target.angle_unit": {
+        "help": "Unit of the accuracy of angles: \"deg\", \"arcsec\", \"length\"."
+    },
+    "helmert.estimate.tx": {
+        "help": "Estimate the shift along X; false = fixed to zero."
+    },
+    "helmert.estimate.ty": {
+        "help": "Estimate the shift along Y."
+    },
+    "helmert.estimate.tz": {
+        "help": "Estimate the shift along Z."
+    },
+    "helmert.estimate.rx": {
+        "help": "Estimate the rotation about X."
+    },
+    "helmert.estimate.ry": {
+        "help": "Estimate the rotation about Y."
+    },
+    "helmert.estimate.rz": {
+        "help": "Estimate the rotation about Z."
+    },
+    "helmert.estimate.scale": {
+        "help": "Estimate the scale."
+    },
+    "helmert.rotation_convention": {
+        "help": "Sign of the angles in the results: \"position_vector\" or \"coordinate_frame\"."
+    },
+    "helmert.variance": {
+        "help": "Accuracy of the results: \"a_posteriori\" = multiplied by sigma0, \"a_priori\" = from the given accuracy only."
+    },
+    "helmert.outliers": {
+        "help": "\"report\" = bad points are marked, \"remove\" = they are left out one after another."
+    },
+    "helmert.significance": {
+        "help": "Level of the test for a gross error, in (0, 1)."
+    }
+}

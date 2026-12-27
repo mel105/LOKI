@@ -26,6 +26,7 @@ struct GeodesyLoadResult {
     std::vector<Eigen::MatrixXd> covariances;  ///< NxN covariances (may be empty)
     std::vector<Eigen::VectorXd> measurements;       ///< Measured values (may be empty)
     std::vector<Eigen::VectorXd> measurementSigmas;  ///< Their standard deviations (may be empty)
+    std::vector<std::string>     names;        ///< Of the points, only with input.pointNames
     std::string                  coordSystem;  ///< "ecef" | "geod" | "sphere" | "enu"
     int                          stateSize{ 3 };
     int                          linesRead{ 0 };

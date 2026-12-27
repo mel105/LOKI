@@ -20,7 +20,7 @@ def length_unit(largest: float) -> Tuple[float, str]:
     return next((u for u in UNITS if largest >= u[0]), UNITS[-1])
 
 
-def _round_down(v: float) -> float:
+def round_down(v: float) -> float:
     """1, 2 or 5 times a power of ten, not larger than v."""
     power = 10.0 ** math.floor(math.log10(v))
     return next(k * power for k in (5, 2, 1) if k * power <= v * (1 + 1e-9))
@@ -50,7 +50,7 @@ def error_ellipses(ax, t: Table, x: np.ndarray, y: np.ndarray, degrees: bool,
     if not major.max() > 0 or not width > 0:
         return ""
     ax.set_aspect(ky / kx, adjustable="datalim")
-    factor = _round_down(share * width / major.max())
+    factor = round_down(share * width / major.max())
     angle = np.linspace(0, 2 * np.pi, 100)
     for px, py, a, b, azimuth in zip(x, y, major, minor, np.radians(t["ellipse_azimuth_deg"])):
         u, v = factor * a * np.cos(angle), factor * b * np.sin(angle)

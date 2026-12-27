@@ -371,6 +371,17 @@ def program_tables() -> dict:
               "cov_col": [1, 2, 3] * 6, "cov_m2": [1, 0, 0, 0, 1, 0, 0, 0, 0] * 2,
               "confidence": [0.95], "input_system": ["ECEF"], "output_system": ["ENU"]},
              ["covariance_1", "covariance_3"])],
+        "helmert": [
+            ("helmert_T_points.csv",
+             {"point": ["A", "B", "C", "D"],
+              "role": ["identical", "left_out", "identical", "transformed"],
+              "x_m": [0, 10, 5, 3], "y_m": [0, 1, 9, 3],
+              **{f"{s}residual_{k}_m": [0.01, -0.02, 0.01, "nan"]
+                 for s in ("", "sigma_") for k in "xyz"}}, ["residual_map", "residuals"]),
+            ("helmert_T_parameters.csv",
+             {"parameter": ["TX", "RZ", "scale"], "value": [1, 2, 0], "sigma": [0.1, 0.2, 0],
+              "unit": ["m", "arcsec", "ppm"], "correlation_TX": [1, 0.5, "nan"],
+              "correlation_RZ": [0.5, 1, "nan"]}, ["correlation"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -422,7 +433,7 @@ class AllProgramsTest(unittest.TestCase):
                     self.assertEqual(plots.is_input(program, name), expected is not None, name)
                     if expected is None:
                         continue
-                    series = "T" if program in ("multivariate", "geodesy", "transform",
+                    series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
                                                  "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
@@ -571,7 +582,7 @@ class GnuplotOffTest(unittest.TestCase):
         """Flags come from the C++ config loaders, so a new one cannot be forgotten."""
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
-            library = "geodesy" if program == "transform" else program
+            library = "geodesy" if program in ("transform", "helmert") else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
@@ -585,7 +596,7 @@ class GnuplotOffTest(unittest.TestCase):
                 parts = re.split(r"\w+PlotConfig \w+::parsePlots\(", source)[1:]
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
-                self.assertTrue(found or program in ("stationarity", "transform"), program)
+                self.assertTrue(found or program in ("stationarity", "transform", "helmert"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

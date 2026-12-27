@@ -183,6 +183,8 @@ struct GeodesyInputConfig {
     /// Measured values between the coordinates and their covariance (e.g. azimuth and
     /// distance), then optionally as many standard deviations. Set by the program, not in JSON.
     int         measurementColumns{ 0 };
+    /// The first column is the name of the point (any text). Set by the program, not in JSON.
+    bool        pointNames{ false };
 };
 
 // -----------------------------------------------------------------------------

@@ -20,6 +20,7 @@ target_link_libraries(loki
     PRIVATE loki_filter_app_cmd
     PRIVATE loki_geodesy_app_cmd
     PRIVATE loki_gnss_app_cmd
+    PRIVATE loki_helmert_app_cmd
     PRIVATE homogenization_cmd
     PRIVATE loki_kalman_app_cmd
     PRIVATE loki_kriging_app_cmd
