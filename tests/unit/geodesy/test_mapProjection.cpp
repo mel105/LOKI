@@ -60,6 +60,10 @@ const std::vector<Reference> REFERENCES{
      1.00128844, 0.99871322, 1.0, 0.14755, 5.3677326},
     {lcc(), "GRS80", 48.15, 17.1, 4509905.7202, 2410887.4124,
      0.96666470, 0.96666470, 0.93444065, 0.0, 5.5052094},
+    {krovakParameters(), "Bessel", 48.15, 17.1, -574341.8275, -1280152.0231,
+     1.00003212, 1.00003212, 1.00006425, 0.0, -5.7935383},
+    {krovakParameters(), "Bessel", 50.95, 14.58, -718774.6366, -949558.9724,
+     1.00004502, 1.00004502, 1.00009005, 0.0, -7.7074133},
 };
 
 } // namespace
@@ -102,6 +106,22 @@ TEST_CASE("projection: inverse returns the point", "[geodesy][projection]")
         const GeodPoint origin = map.inverse(p.falseEasting, p.falseNorthing);
         CHECK_THAT(origin.lat, WithinAbs(p.lat0, 1.0e-10));
     }
+}
+
+TEST_CASE("projection: inverse of Krovak returns the point", "[geodesy][projection]")
+{
+    const MapProjection map(krovakParameters(), makeEllipsoid("Bessel"));
+    for (double lat = 47.0; lat <= 52.0; lat += 1.0) {
+        for (double lon = 12.0; lon <= 24.0; lon += 2.0) {
+            const MapPoint  m = map.forward(lat, lon);
+            const GeodPoint g = map.inverse(m.easting, m.northing);
+            CHECK_THAT(g.lat, WithinAbs(lat, 1.0e-11));
+            CHECK_THAT(g.lon, WithinAbs(lon, 1.0e-11));
+        }
+    }
+    CHECK_THROWS_AS(map.forward(-20.0, 17.0), loki::DataException);
+    CHECK_THROWS_AS(map.inverse(0.0, 0.0), loki::DataException);
+    CHECK_THROWS_AS(map.inverse(5.0e6, 5.0e6), loki::DataException);
 }
 
 TEST_CASE("projection: Jacobian is the derivative of the coordinates", "[geodesy][projection]")

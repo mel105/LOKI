@@ -29,7 +29,7 @@ SETTINGS_FILE = os.path.join(APP_DIR, "loki_studio.json")
 # Personal overrides (not committed): same keys as loki_studio.json.
 LOCAL_SETTINGS_FILE = os.path.join(APP_DIR, "loki_studio.local.json")
 WORKSPACE_ENV_VAR = "LOKI_WORKSPACE"
-ROOT_ENV_VAR = "LOKI_ROOT"              # where loki_gnss looks for tools/hatanaka/CRX2RNX
+ROOT_ENV_VAR = "LOKI_ROOT"              # where programs look for tools/hatanaka/CRX2RNX and data/grids
 PROJECTS_SUBDIR = "PROJECTS"            # default projects_dir inside the workspace
 ACTIVE_FILE = "active_project.json"     # in projects_dir: {"active": "<name>"}
 

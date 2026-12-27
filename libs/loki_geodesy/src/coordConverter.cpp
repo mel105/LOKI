@@ -15,12 +15,56 @@ namespace {
 
 constexpr double DEG2RAD = std::numbers::pi / 180.0;
 
-/// Jacobian of (easting, northing, h) by (latitude [deg], longitude [deg], h).
-Eigen::Matrix3d degreesJacobian(const MapProjection& projection, const GeodPoint& point)
+/// Jacobian of the map coordinates and h by (latitude [deg], longitude [deg], h).
+Eigen::Matrix3d degreesJacobian(const SystemDefinition& map, const GeodPoint& point)
 {
+    if (map.jtsk) return map.jtsk->jacobian(point);
     Eigen::Matrix3d j     = Eigen::Matrix3d::Identity();
-    j.topLeftCorner<2, 2>() = projection.jacobian(point.lat, point.lon) * DEG2RAD;
+    j.topLeftCorner<2, 2>() = map.projection->jacobian(point.lat, point.lon) * DEG2RAD;
     return j;
+}
+
+/// Map position (or latitude and longitude) and height to geodetic coordinates.
+GeodPoint toGeodetic(InputCoordSystem system, const SystemDefinition& d, const Eigen::Vector3d& p)
+{
+    GeodPoint g{p(0), p(1), p(2)};
+    if (system == InputCoordSystem::JTSK) {
+        g = d.jtsk->inverse(p.head<2>(), p(2));
+    } else if (isProjected(system)) {
+        g   = d.projection->inverse(p(0), p(1));
+        g.h = p(2);
+    }
+    if (!d.heights) return g;
+    g.h = p(2) + d.heights->anomaly(g.lat, g.lon);
+    // The Czech key depends on the ellipsoidal height, which is known only now. The
+    // position moves by less than 1 mm and the anomaly does not change.
+    if (system == InputCoordSystem::JTSK) g = d.jtsk->inverse(p.head<2>(), g.h);
+    return g;
+}
+
+/// Geodetic coordinates to the map position and height.
+Eigen::Vector3d fromGeodetic(InputCoordSystem system, const SystemDefinition& d, const GeodPoint& g)
+{
+    Eigen::Vector3d p(g.lat, g.lon, g.h);
+    if (d.heights) p(2) -= d.heights->anomaly(g.lat, g.lon);
+    if (system == InputCoordSystem::JTSK) {
+        p.head<2>() = d.jtsk->forward(g);
+    } else if (isProjected(system)) {
+        const MapPoint m = d.projection->forward(g.lat, g.lon);
+        p.head<2>() << m.easting, m.northing;
+    }
+    return p;
+}
+
+void requireDefinition(InputCoordSystem system, const SystemDefinition& d)
+{
+    const bool jtsk = system == InputCoordSystem::JTSK;
+    if ((jtsk && !d.jtsk) || (isProjected(system) && !jtsk && !d.projection)) {
+        throw ConfigException("CoordConverter: the parameters of the map projection are missing.");
+    }
+    if (d.heights && !isProjected(system) && system != InputCoordSystem::GEOD) {
+        throw ConfigException("CoordConverter: " + systemName(system) + " has no national heights.");
+    }
 }
 
 /// Converts the covariance and the velocity (if any); the position stays as it is.
@@ -45,6 +89,7 @@ std::string systemName(InputCoordSystem system)
         case InputCoordSystem::UTM:    return "UTM";
         case InputCoordSystem::LAEA:   return "LAEA";
         case InputCoordSystem::LCC:    return "LCC";
+        case InputCoordSystem::JTSK:   return "JTSK";
     }
     return "UNKNOWN";
 }
@@ -52,22 +97,20 @@ std::string systemName(InputCoordSystem system)
 CoordConverter::CoordConverter(InputCoordSystem input, InputCoordSystem output,
                                const Ellipsoid& ellipsoid,
                                const GeodPoint& origin, RefBody refBody,
-                               std::optional<MapProjection> inputProjection,
-                               std::optional<MapProjection> outputProjection,
+                               SystemDefinition inputDefinition,
+                               SystemDefinition outputDefinition,
                                std::optional<FrameTransform> frame)
     : m_input(input)
     , m_output(output)
     , m_ell(ellipsoid)
     , m_origin(origin)
     , m_refBody(refBody)
-    , m_inputProjection(std::move(inputProjection))
-    , m_outputProjection(std::move(outputProjection))
+    , m_inputDefinition(std::move(inputDefinition))
+    , m_outputDefinition(std::move(outputDefinition))
     , m_frame(std::move(frame))
 {
-    if ((isProjected(m_input) && !m_inputProjection)
-        || (isProjected(m_output) && !m_outputProjection)) {
-        throw ConfigException("CoordConverter: the parameters of the map projection are missing.");
-    }
+    requireDefinition(m_input, m_inputDefinition);
+    requireDefinition(m_output, m_outputDefinition);
 }
 
 StateWithCovariance CoordConverter::convert(const Eigen::VectorXd& position,
@@ -81,9 +124,15 @@ StateWithCovariance CoordConverter::convert(const Eigen::VectorXd& position,
         state.covariance    = (map.matrix * state.covariance * map.matrix.transpose()).eval();
         return _toOutput(InputCoordSystem::ECEF, std::move(state));
     }
-    if (m_input == m_output) return state;
-    if (!isProjected(m_input)) return _toOutput(m_input, std::move(state));
+    const bool nationalHeights = m_inputDefinition.heights || m_outputDefinition.heights;
+    if (m_input == m_output && !nationalHeights) return state;
+    if (!isProjected(m_input) && !m_inputDefinition.heights) return _toOutput(m_input, std::move(state));
     return _toOutput(InputCoordSystem::GEOD, _inputTo(InputCoordSystem::GEOD, std::move(state)));
+}
+
+GeodPoint CoordConverter::geodeticOfOutput(const Eigen::VectorXd& position) const
+{
+    return toGeodetic(m_output, m_outputDefinition, position.head<3>());
 }
 
 Eigen::Vector3d CoordConverter::frameShift(const Eigen::VectorXd& position) const
@@ -101,21 +150,22 @@ Eigen::Vector3d CoordConverter::frameShift(const Eigen::VectorXd& position) cons
 
 StateWithCovariance CoordConverter::_inputTo(InputCoordSystem to, StateWithCovariance state) const
 {
-    if (!isProjected(m_input)) return _convertSpatial(m_input, to, state);
-    const GeodPoint g = m_inputProjection->inverse(state.position(0), state.position(1));
-    applyJacobian(state, degreesJacobian(*m_inputProjection, g).inverse());
-    state.position.head<2>() << g.lat, g.lon;
+    if (!isProjected(m_input) && !m_inputDefinition.heights) return _convertSpatial(m_input, to, state);
+    const GeodPoint g = toGeodetic(m_input, m_inputDefinition, state.position.head<3>());
+    if (isProjected(m_input)) applyJacobian(state, degreesJacobian(m_inputDefinition, g).inverse());
+    state.position.head<3>() << g.lat, g.lon, g.h;
     return _convertSpatial(InputCoordSystem::GEOD, to, state);
 }
 
 StateWithCovariance CoordConverter::_toOutput(InputCoordSystem from, StateWithCovariance state) const
 {
-    if (!isProjected(m_output)) return _convertSpatial(from, m_output, state);
+    if (!isProjected(m_output) && !m_outputDefinition.heights) {
+        return _convertSpatial(from, m_output, state);
+    }
     state = _convertSpatial(from, InputCoordSystem::GEOD, state);
-    const GeodPoint g{state.position(0), state.position(1), 0.0};
-    const MapPoint  m = m_outputProjection->forward(g.lat, g.lon);
-    applyJacobian(state, degreesJacobian(*m_outputProjection, g));
-    state.position.head<2>() << m.easting, m.northing;
+    const GeodPoint g{state.position(0), state.position(1), state.position(2)};
+    if (isProjected(m_output)) applyJacobian(state, degreesJacobian(m_outputDefinition, g));
+    state.position.head<3>() = fromGeodetic(m_output, m_outputDefinition, g);
     return state;
 }
 
@@ -175,6 +225,7 @@ Eigen::Vector3d metresPerUnit(InputCoordSystem system, const Eigen::VectorXd& po
         case InputCoordSystem::UTM:
         case InputCoordSystem::LAEA:
         case InputCoordSystem::LCC:
+        case InputCoordSystem::JTSK:
             break;
     }
     return Eigen::Vector3d::Ones();

@@ -89,6 +89,48 @@ void parseProjections(const nlohmann::json& j, TransformConfig& cfg)
     }
 }
 
+/// Sections "jtsk" and "height"; the systems and the frame must be known already.
+void parseNational(const nlohmann::json& j, TransformConfig& cfg)
+{
+    if (j.contains("jtsk")) {
+        const nlohmann::json& s = j["jtsk"];
+        cfg.jtsk.realisation = s.value("realisation", cfg.jtsk.realisation);
+        cfg.jtsk.axes        = s.value("axes", cfg.jtsk.axes);
+    }
+    if (j.contains("height")) {
+        const nlohmann::json& h = j["height"];
+        cfg.height.input  = h.value("input", cfg.height.input);
+        cfg.height.output = h.value("output", cfg.height.output);
+    }
+    geodesyjson::requireOneOf("transform.jtsk.realisation", cfg.jtsk.realisation,
+                              {"sk", "sk_jtsk03", "cz"});
+    geodesyjson::requireOneOf("transform.jtsk.axes", cfg.jtsk.axes, {"yx", "en"});
+
+    const auto check = [&](const std::string& side, const std::string& system,
+                           const std::string& height, const std::string& frame) {
+        geodesyjson::requireOneOf("transform.height." + side, height,
+                                  {"ellipsoidal", "bpv_sk", "bpv_cz", "evrf2007_sk"});
+        const bool national = height != "ellipsoidal";
+        if (national && (system == "ecef" || system == "sphere" || system == "enu")) {
+            throw ConfigException("ConfigLoader: transform.height." + side + " '" + height
+                                  + "' cannot be used with the system '" + system
+                                  + "', only with geod, utm, laea, lcc and jtsk.");
+        }
+        if (!national && system != "jtsk") return;
+        if (cfg.ellipsoid != "GRS80" && cfg.ellipsoid != "GRS-80" && cfg.ellipsoid != "WGS84"
+            && cfg.ellipsoid != "WGS-84") {
+            throw ConfigException("ConfigLoader: S-JTSK and national heights are connected to "
+                                  "ETRS89, transform.ellipsoid must be GRS80 or WGS84.");
+        }
+        if (frame != "none" && frame != "ETRF2000") {
+            throw ConfigException("ConfigLoader: S-JTSK and national heights are connected to "
+                                  "ETRF2000, transform.frame." + side + " must be ETRF2000.");
+        }
+    };
+    check("input", cfg.input.coordSystem, cfg.height.input, cfg.frame.input);
+    check("output", cfg.outputSystem, cfg.height.output, cfg.frame.output);
+}
+
 } // namespace
 
 TransformAppConfig TransformConfigLoader::load(const std::filesystem::path& jsonPath)
@@ -134,6 +176,7 @@ TransformConfig TransformConfigLoader::parse(const nlohmann::json& j)
     parseProjections(j, cfg);
     cfg.ellipsoid = j.value("ellipsoid", cfg.ellipsoid);
     requireEllipsoid("transform.ellipsoid", cfg.ellipsoid);
+    parseNational(j, cfg);
     cfg.refBody = j.value("ref_body", cfg.refBody);
     requireOneOf("transform.ref_body", cfg.refBody, {"ellipsoid", "sphere"});
 

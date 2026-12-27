@@ -40,6 +40,18 @@ struct TransformLccConfig {
     double falseNorthing{ 2800000.0 };   ///< [m]
 };
 
+/// S-JTSK (JSON "jtsk"), used when a system is "jtsk".
+struct TransformJtskConfig {
+    std::string realisation{ "sk" };     ///< "sk" | "sk_jtsk03" | "cz"
+    std::string axes{ "yx" };            ///< "yx" = Y, X positive | "en" = easting, northing (EPSG:5514)
+};
+
+/// Third coordinate of geod and the maps (JSON "height").
+struct TransformHeightConfig {
+    std::string input{ "ellipsoidal" };  ///< "ellipsoidal" | "bpv_sk" | "bpv_cz" | "evrf2007_sk"
+    std::string output{ "ellipsoidal" }; ///< The same choices
+};
+
 /**
  * @brief Settings of loki_transform (JSON section "transform").
  *
@@ -47,7 +59,7 @@ struct TransformLccConfig {
  * are always in metres and degrees.
  */
 struct TransformConfig {
-    std::string            outputSystem{ "geod" };   ///< "ecef" | "geod" | "sphere" | "enu" | "utm" | "laea" | "lcc"
+    std::string            outputSystem{ "geod" };   ///< "ecef" | "geod" | "sphere" | "enu" | "utm" | "laea" | "lcc" | "jtsk"
     std::string            ellipsoid{ "WGS84" };     ///< Ellipsoid model name
     std::string            refBody{ "ellipsoid" };   ///< ENU origin: "ellipsoid" | "sphere"
     std::string            lengthUnit{ "m" };        ///< "m" | "cm" | "mm"
@@ -62,6 +74,8 @@ struct TransformConfig {
     TransformUtmConfig     utm{};
     TransformLaeaConfig    laea{};
     TransformLccConfig     lcc{};
+    TransformJtskConfig    jtsk{};
+    TransformHeightConfig  height{};
     GeodesyInputConfig     input{};
 };
 

@@ -23,6 +23,7 @@ InputCoordSystem inputCoordSystemFromString(const std::string& s)
     if (s == "utm")                     return InputCoordSystem::UTM;
     if (s == "laea")                    return InputCoordSystem::LAEA;
     if (s == "lcc")                     return InputCoordSystem::LCC;
+    if (s == "jtsk")                    return InputCoordSystem::JTSK;
     throw loki::ConfigException(
         "inputCoordSystemFromString: unknown system '" + s + "'");
 }

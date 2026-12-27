@@ -45,6 +45,16 @@
             "false_northing": 2800000.0
         },
 
+        "jtsk": {
+            "realisation": "sk",
+            "axes": "yx"
+        },
+
+        "height": {
+            "input": "ellipsoidal",
+            "output": "ellipsoidal"
+        },
+
         "monte_carlo": {
             "points": 4,
             "samples": 5000,

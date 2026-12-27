@@ -299,13 +299,19 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
 ### Geodesy programs
 - The Geodesy group has several programs over one library `loki_geodesy`:
   `loki_transform` (coordinates with covariance, `TransformAnalyzer`) and `loki_geodesy`
-  (geodetic problems: distances and azimuths). Next: S-JTSK and Bpv heights in
-  `loki_transform`, then the first geodetic problem in `loki_geodesy`.
+  (geodetic problems: distances and azimuths). Next: the first geodetic problem in
+  `loki_geodesy`.
 - Convert points with `CoordConverter`; a new coordinate system is added there.
   Projections (UTM, LAEA, LCC) with Jacobian and distortion are in `MapProjection`,
   checked against PROJ to better than 0.001 mm.
   `FrameTransform` changes ITRF/ETRF and epoch in ECEF (EUREF parameters, all pairs
   agree with PROJ); velocities are then per year. `helmertMap()` takes any 14 parameters.
+- `SjtskSystem` / `HeightSystem` (sjtsk.hpp): S-JTSK of Slovakia and Czechia, Bpv, EVRF2007.
+  The Slovak key needs the FULL rotation matrix (the two official keys are then inverse of
+  each other to 0.01 mm) and h = 0; the Czech one the linearised matrix and the real h.
+  PROJ linearises both, so it differs by 5 mm in Slovakia: this is not a bug.
+- Official grids: `cmake/GeodeticGrids.cmake` downloads them to `data/grids` (SHA-256, not
+  committed), `GeodeticGrid` reads GeoTIFF, `findGrid()` looks in `$LOKI_ROOT` and the source tree.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
 - `loki_transform` has no gnuplot plots, only `gui/studio/plots/transform.py`.
@@ -594,7 +600,8 @@ conversion errors.
   with only the Windows folders in PATH. Programs must not need gzip, sh or other
   tools from Git/MSYS2: read .gz files with `readGzipText()` (gzipReader.hpp).
 - In the package `sys.executable` is `LOKI Studio.exe`, not Python.
-- `LOKI_ROOT` (set by Studio) tells loki_gnss where `tools/hatanaka/CRX2RNX` is.
+- `LOKI_ROOT` (set by Studio) tells loki_gnss where `tools/hatanaka/CRX2RNX` is and
+  loki_transform where `data/grids` is.
 
 ### loki_gnss -- CorrectionModel architecture
 All signal corrections implement `CorrectionModel` interface (correctionModel.hpp).

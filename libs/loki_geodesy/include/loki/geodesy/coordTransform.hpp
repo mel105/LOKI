@@ -39,18 +39,19 @@ enum class InputCoordSystem {
     ENU,     ///< Local topocentric: E [m], N [m], U [m]
     UTM,     ///< Universal Transverse Mercator: easting, northing, ellipsoidal height [m]
     LAEA,    ///< Lambert azimuthal equal-area: easting, northing, ellipsoidal height [m]
-    LCC      ///< Lambert conformal conic: easting, northing, ellipsoidal height [m]
+    LCC,     ///< Lambert conformal conic: easting, northing, ellipsoidal height [m]
+    JTSK     ///< S-JTSK: Y, X or easting, northing, height [m], see SjtskSystem
 };
 
-/// @brief True for map projections (UTM, LAEA, LCC).
+/// @brief True for coordinates on a map (UTM, LAEA, LCC, JTSK).
 [[nodiscard]] constexpr bool isProjected(InputCoordSystem system) noexcept
 {
     return system == InputCoordSystem::UTM || system == InputCoordSystem::LAEA
-           || system == InputCoordSystem::LCC;
+           || system == InputCoordSystem::LCC || system == InputCoordSystem::JTSK;
 }
 
 /// @brief Parse InputCoordSystem from string.
-/// Accepted: "ecef", "geod", "geodetic", "sphere", "enu", "utm", "laea", "lcc".
+/// Accepted: "ecef", "geod", "geodetic", "sphere", "enu", "utm", "laea", "lcc", "jtsk".
 /// @throws loki::ConfigException for unknown strings.
 InputCoordSystem inputCoordSystemFromString(const std::string& s);
 

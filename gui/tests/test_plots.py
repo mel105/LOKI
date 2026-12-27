@@ -422,6 +422,23 @@ class AllProgramsTest(unittest.TestCase):
             images = [os.path.basename(p) for p in plots.render("transform", path, tmp)]
             self.assertEqual(images, ["transform_F_points.png", "transform_F_frame_shift.png"])
 
+    def test_sjtsk_plan_has_north_at_the_top(self):
+        from studio.plots import transform
+        from studio.plots.table import Table
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "transform_J_points.csv")
+            write_table(path, {"point": [1, 2], "out_1": [574239.5, 342522.3],
+                               "out_2": [1280109.8, 1184092.1], "out_3": [156.1, 2457.3],
+                               "ellipse_a_m": [0.02, 0.03], "ellipse_b_m": [0.01, 0.01],
+                               "ellipse_azimuth_deg": [30, 60], "confidence": [0.95],
+                               "input_system": ["ECEF"], "output_system": ["JTSK"],
+                               "output_projection": ["S-JTSK (SK)"], "output_axes": ["yx"],
+                               "output_heights": ["Bpv"]})
+            plan, height = transform.points("J", Table(path, ("point",), "loki_transform")).axes
+            self.assertEqual((plan.get_xlabel(), plan.get_ylabel()), ("Y [m]", "X [m]"))
+            self.assertTrue(plan.xaxis_inverted() and plan.yaxis_inverted())
+            self.assertIn("Bpv", height.get_title(loc="left") + height.get_title())
+
     def test_map_distortion(self):
         base = {"point": [1, 2], "out_1": [5e5, 6e5], "out_2": [5.3e6, 5.4e6], "out_3": [200, 300],
                 "scale_max": [1.001, 1.002], "area_scale": [1, 1],

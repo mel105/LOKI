@@ -32,6 +32,13 @@ constexpr double UTM_SCALE          = 0.9996;
 constexpr double UTM_FALSE_EASTING  = 500000.0;
 constexpr double UTM_SOUTH_NORTHING = 10000000.0;
 
+constexpr double KROVAK_LAT0      = 49.5;                                  // [deg]
+constexpr double KROVAK_LON0      = 24.0 + 50.0 / 60.0;                    // 42 deg 30' from Ferro
+constexpr double KROVAK_POLE      = 30.0 + 17.0 / 60.0 + 17.30311 / 3600.0; // colatitude [deg]
+constexpr double KROVAK_PARALLEL  = 78.5;                                  // [deg]
+constexpr double KROVAK_SCALE     = 0.9999;
+constexpr double KROVAK_MAX_WIDTH = 30.0;                                  // [deg] of longitude
+
 using Complex = std::complex<double>;
 
 /// Krueger series: zeta = zeta' + sum alpha_j sin(2 j zeta'), and its derivative.
@@ -74,6 +81,17 @@ ProjectionParameters utmParameters(int zone, bool south)
     p.k0            = UTM_SCALE;
     p.falseEasting  = UTM_FALSE_EASTING;
     p.falseNorthing = south ? UTM_SOUTH_NORTHING : 0.0;
+    return p;
+}
+
+ProjectionParameters krovakParameters()
+{
+    ProjectionParameters p;
+    p.type = ProjectionType::KROVAK;
+    p.name = "Krovak";
+    p.lat0 = KROVAK_LAT0;
+    p.lon0 = KROVAK_LON0;
+    p.k0   = KROVAK_SCALE;
     return p;
 }
 
@@ -129,6 +147,15 @@ MapProjection::MapProjection(ProjectionParameters parameters, const Ellipsoid& e
         }
         m_aF   = m_ell.a * m1 / m_n * std::exp(m_n * psi1);
         m_rho0 = m_aF * std::exp(-m_n * _isometricLatitude(lat0));
+    } else if (m_par.type == ProjectionType::KROVAK) {
+        const double c2     = std::cos(lat0) * std::cos(lat0);
+        const double sphere = std::sqrt(m_ell.M(lat0) * m_ell.N(lat0));
+        const double cone   = KROVAK_PARALLEL * DEG2RAD;
+        m_sphereB     = std::sqrt(1.0 + m_ell.ePrimeSq * c2 * c2);
+        m_sphereShift = std::atanh(std::sin(lat0) / m_sphereB) - m_sphereB * _isometricLatitude(lat0);
+        m_n           = std::sin(cone);
+        m_coneIso     = std::atanh(m_n);
+        m_rho0        = m_par.k0 * sphere / std::tan(cone);
     } else {
         m_qPole    = _authalicQ(0.5 * std::numbers::pi);
         m_radius   = m_ell.a * std::sqrt(0.5 * m_qPole);
@@ -264,6 +291,44 @@ MapProjection::Projected MapProjection::_lambertAzimuthal(double lat, double dLo
     return p;
 }
 
+MapProjection::Projected MapProjection::_krovak(double lat, double dLon) const
+{
+    const double sinA = std::sin(KROVAK_POLE * DEG2RAD);
+    const double cosA = std::cos(KROVAK_POLE * DEG2RAD);
+
+    // Conformal sphere, longitude to the west.
+    const double u    = std::atan(std::sinh(m_sphereB * _isometricLatitude(lat) + m_sphereShift));
+    const double v    = -m_sphereB * dLon;
+    const double sinU = std::sin(u), cosU = std::cos(u);
+    const double sinV = std::sin(v), cosV = std::cos(v);
+
+    // Cartographic latitude (its isometric value t) and longitude d.
+    const double sinS  = cosA * sinU + sinA * cosU * cosV;
+    const double cosS2 = (1.0 - sinS) * (1.0 + sinS);
+    const double t     = std::atanh(sinS);
+    const double d     = std::atan2(cosU * sinV, cosA * cosU * cosV - sinA * sinU);
+
+    const double rho   = m_rho0 * std::exp(-m_n * (t - m_coneIso));
+    const double sinE  = std::sin(m_n * d);
+    const double cosE  = std::cos(m_n * d);
+
+    // Conformal steps: derivatives by the isometric latitude q and by v satisfy
+    // the Cauchy-Riemann equations.
+    const double tQ = cosU * (cosA * cosU - sinA * sinU * cosV) / cosS2;
+    const double tV = -sinA * cosU * sinV / cosS2;
+    const double dQ = -tV;
+    const double dV = tQ;
+    const double qLat = m_sphereB * m_ell.M(lat) / m_ell.parallelRadius(lat);
+    const double vLon = -m_sphereB;
+    const double k    = m_n * rho;
+    Projected p;
+    p.x = -rho * sinE;
+    p.y = -rho * cosE;
+    p.jacobian << k * (sinE * tQ - cosE * dQ) * qLat, k * (sinE * tV - cosE * dV) * vLon,
+                  k * (cosE * tQ + sinE * dQ) * qLat, k * (cosE * tV + sinE * dV) * vLon;
+    return p;
+}
+
 MapProjection::Projected MapProjection::_project(double latDeg, double lonDeg) const
 {
     if (!(std::abs(latDeg) <= MAX_LATITUDE) || !std::isfinite(lonDeg)) {
@@ -276,6 +341,13 @@ MapProjection::Projected MapProjection::_project(double latDeg, double lonDeg) c
     switch (m_par.type) {
         case ProjectionType::LAMBERT_AZIMUTHAL: return _lambertAzimuthal(lat, dLon);
         case ProjectionType::LAMBERT_CONIC:     return _lambertConic(lat, dLon);
+        case ProjectionType::KROVAK:
+            if (std::abs(dLon) > KROVAK_MAX_WIDTH * DEG2RAD || !(lat > 0.0)) {
+                throw DataException("Latitude " + std::to_string(latDeg) + ", longitude "
+                                    + std::to_string(lonDeg) + " is too far from the area of "
+                                    + m_par.name + ".");
+            }
+            return _krovak(lat, dLon);
         case ProjectionType::TRANSVERSE_MERCATOR: break;
     }
     if (std::abs(dLon) > MAX_TM_WIDTH * DEG2RAD) {
@@ -330,6 +402,19 @@ GeodPoint MapProjection::inverse(double easting, double northing) const
         dLon = std::atan2(sign * x, sign * (m_rho0 - y)) / m_n;
         if (std::abs(dLon) > std::numbers::pi) throw outside();   // the gap of the unrolled cone
         lat = _latitudeFromIsometric(-std::log(rho / m_aF) / m_n);
+    } else if (m_par.type == ProjectionType::KROVAK) {
+        const double sinA = std::sin(KROVAK_POLE * DEG2RAD);
+        const double cosA = std::cos(KROVAK_POLE * DEG2RAD);
+        const double rho  = std::hypot(x, y);
+        if (!(rho > 0.0) || !std::isfinite(rho)) throw outside();
+        const double d    = std::atan2(-x, -y) / m_n;
+        const double s    = std::atan(std::sinh(m_coneIso - std::log(rho / m_rho0) / m_n));
+        const double sinS = std::sin(s), cosS = std::cos(s);
+        const double sinU = cosA * sinS - sinA * cosS * std::cos(d);
+        const double v    = std::atan2(cosS * std::sin(d), sinA * sinS + cosA * cosS * std::cos(d));
+        lat  = _latitudeFromIsometric((std::atanh(sinU) - m_sphereShift) / m_sphereB);
+        dLon = -v / m_sphereB;
+        if (std::abs(dLon) > KROVAK_MAX_WIDTH * DEG2RAD || !(lat > 0.0)) throw outside();
     } else {
         const double u   = x / m_d;
         const double v   = y * m_d;
