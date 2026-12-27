@@ -55,6 +55,7 @@ RNXCMP_URL = ("https://files.pythonhosted.org/packages/21/85/"
               "hatanaka-2.8.1.tar.gz")
 RNXCMP_SHA256 = "96c1abdcf7bb3bc010da8314db38b3f458120b254f866652f20ac1c929846907"
 RNXCMP_DIR = "hatanaka-2.8.1"
+GRIDS = 5                               # files of cmake/GeodeticGrids.cmake
 
 
 def log(text: str) -> None:
@@ -168,6 +169,23 @@ def add_crx2rnx(mingw: Path, dest: Path, licenses: Path) -> None:
     folder = licenses / "RNXCMP"
     folder.mkdir(parents=True)
     (folder / "LICENSE.txt").write_bytes(licence)
+
+
+def add_grids(dest: Path, licenses: Path) -> None:
+    """Official grids for S-JTSK and national heights, downloaded by CMake."""
+    grids = sorted((ROOT / "data" / "grids").glob("*.tif"))
+    if len(grids) != GRIDS:
+        sys.exit(f"{len(grids)} of {GRIDS} geodetic grids are in data/grids, run cmake again online.")
+    dest.mkdir(parents=True)
+    for g in grids:
+        shutil.copy2(g, dest)
+    folder = licenses / "geodetic_grids"
+    folder.mkdir(parents=True)
+    (folder / "LICENSE.txt").write_text(
+        "Grids in data/grids: sk_gku_* (c) GKU Bratislava, cz_cuzk_* (c) CUZK.\n"
+        "Taken unchanged from PROJ-data (https://github.com/OSGeo/PROJ-data).\n"
+        "Licence: Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/\n",
+        encoding="utf-8")
 
 
 def add_gnuplot(dest: Path) -> None:
@@ -345,6 +363,7 @@ def main() -> int:
 
     licenses = package / "licenses"
     add_crx2rnx(mingw, package / "tools" / "hatanaka", licenses)
+    add_grids(package / "data" / "grids", licenses)
     if not args.no_gnuplot:
         add_gnuplot(package / "gnuplot")
     add_configs(package)

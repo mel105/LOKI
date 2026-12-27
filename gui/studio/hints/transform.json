@@ -7,9 +7,10 @@
             "enu",
             "utm",
             "laea",
-            "lcc"
+            "lcc",
+            "jtsk"
         ],
-        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc."
+        "help": "System to convert to. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc. jtsk = S-JTSK, Y, X [m] and height; country and axes in the section jtsk. National heights (Bpv) are set in the section height."
     },
     "transform.input.coord_system": {
         "options": [
@@ -19,9 +20,10 @@
             "enu",
             "utm",
             "laea",
-            "lcc"
+            "lcc",
+            "jtsk"
         ],
-        "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc."
+        "help": "System of the input file. ecef = X, Y, Z [m]; geod = latitude, longitude [deg], height [m]; sphere = latitude, longitude [deg], radius [m]; enu = East, North, Up [m] from enu_origin. utm, laea, lcc = map easting, northing [m], ellipsoidal height [m]; their parameters are in the sections utm, laea and lcc. jtsk = S-JTSK, Y, X [m] and height; country and axes in the section jtsk. National heights (Bpv) are set in the section height."
     },
     "transform.ellipsoid": {
         "options": [
@@ -31,7 +33,7 @@
             "Krasovsky",
             "Clarke1866"
         ],
-        "help": "Ellipsoid of the geodetic coordinates. The choice changes only its size and shape, it does not shift the datum (no WGS84 to S-JTSK conversion)."
+        "help": "Ellipsoid of the geodetic coordinates. The choice changes only its size and shape, it does not shift the datum. S-JTSK and national heights need GRS80 or WGS84."
     },
     "transform.ref_body": {
         "options": [
@@ -103,6 +105,39 @@
             "ETRF2014",
             "ETRF2000"
         ],
-        "help": "Reference frame of the results. ETRF2000 is the usual realisation of ETRS89 in Europe."
+        "help": "Reference frame of the results. ETRF2000 is the usual realisation of ETRS89 in Europe. S-JTSK and national heights need ETRF2000 on their side."
+    },
+    "transform.jtsk.realisation": {
+        "options": [
+            "sk",
+            "sk_jtsk03",
+            "cz"
+        ],
+        "help": "Used when a system is jtsk. sk = Slovakia, the legal S-JTSK (cadastre), with the official grid; sk_jtsk03 = Slovakia, JTSK03 without the grid; cz = Czechia with the CUZK table. Points outside the country are refused."
+    },
+    "transform.jtsk.axes": {
+        "options": [
+            "yx",
+            "en"
+        ],
+        "help": "yx = Y to the west, X to the south, both positive (usual). en = easting, northing, both negative (GIS, EPSG:5514)."
+    },
+    "transform.height.input": {
+        "options": [
+            "ellipsoidal",
+            "bpv_sk",
+            "bpv_cz",
+            "evrf2007_sk"
+        ],
+        "help": "Third coordinate of the input file. ellipsoidal = height above the ellipsoid from GNSS. bpv_sk, bpv_cz = Baltic after adjustment (heights on Slovak and Czech maps), evrf2007_sk = European heights in Slovakia. Only for geod, utm, laea, lcc and jtsk."
+    },
+    "transform.height.output": {
+        "options": [
+            "ellipsoidal",
+            "bpv_sk",
+            "bpv_cz",
+            "evrf2007_sk"
+        ],
+        "help": "Third coordinate of the results. ellipsoidal = height above the ellipsoid from GNSS. bpv_sk, bpv_cz = Baltic after adjustment (heights on Slovak and Czech maps), evrf2007_sk = European heights in Slovakia. Only for geod, utm, laea, lcc and jtsk."
     }
 }

@@ -7,6 +7,8 @@ add_library(loki_geodesy STATIC
     src/coordTransform.cpp
     src/mapProjection.cpp
     src/referenceFrame.cpp
+    src/geodeticGrid.cpp
+    src/sjtsk.cpp
     src/coordConverter.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
@@ -24,7 +26,12 @@ target_include_directories(loki_geodesy
 target_link_libraries(loki_geodesy
     PUBLIC
         loki_core
+    PRIVATE
+        -lz              # compressed grids
 )
+
+# The official grids are in data/grids, see cmake/GeodeticGrids.cmake.
+target_compile_definitions(loki_geodesy PRIVATE LOKI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 target_include_directories(loki_geodesy SYSTEM PUBLIC
     $<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>)

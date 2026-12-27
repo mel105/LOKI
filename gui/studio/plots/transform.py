@@ -36,6 +36,7 @@ SYSTEMS = {
 }
 for _map in ("utm", "laea", "lcc"):
     SYSTEMS[_map] = (("Easting [m]", "Northing [m]", "Height [m]"), (0, 1))
+SYSTEMS["jtsk"] = (("Y [m]", "X [m]", "Height [m]"), (0, 1))   # to the west and to the south
 UNITS = ((1.0, "m"), (1e-2, "cm"), (1e-3, "mm"))
 MAX_LABELS = 25
 MAX_DRAWN = 2500            # samples drawn in one scatter plot, all are used in the numbers
@@ -61,7 +62,18 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
 
 
 def _system(t: Table) -> Tuple[Tuple[str, str, str], Tuple[int, int]]:
-    return SYSTEMS.get(t.label("output_system").lower(), (("1", "2", "3"), (0, 1)))
+    system = t.label("output_system").lower()
+    if system == "jtsk" and not _west_south(t):
+        system = "utm"                                     # easting and northing
+    names, plan = SYSTEMS.get(system, (("1", "2", "3"), (0, 1)))
+    if t.label("output_heights"):
+        names = (*names[:2], f"Height {t.label('output_heights')} [m]")
+    return names, plan
+
+
+def _west_south(t: Table) -> bool:
+    """Y and X of S-JTSK: the axes are drawn reversed to keep the north at the top."""
+    return t.label("output_axes") == "yx"
 
 
 def _change(t: Table) -> str:
@@ -110,6 +122,9 @@ def points(name: str, t: Table) -> Figure:
     _full_numbers(a)
     if "ellipse_a_m" in t and n > 1 and n <= 200:
         _ellipses(a, t, xyz[i], xyz[j])
+    if _west_south(t):
+        a.invert_xaxis()
+        a.invert_yaxis()
     b.plot(np.arange(1, n + 1), xyz[2], ls="none", marker="o", ms=size,
            mfc=style.BLUE, mec="white", mew=0.6)
     b.set_title(names[2])

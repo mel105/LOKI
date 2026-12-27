@@ -32,15 +32,19 @@ bool hasAngles(InputCoordSystem s) noexcept
 }
 
 /// Names of the coordinates with units, e.g. "Lat [deg]".
-std::array<std::string, 3> axisNames(InputCoordSystem s)
+std::array<std::string, 3> axisNames(InputCoordSystem s, const SystemDefinition& d)
 {
+    const std::string height = d.heights ? "H " + d.heights->name() + " [m]" : "h [m]";
     switch (s) {
-        case InputCoordSystem::GEOD:   return {"Lat [deg]", "Lon [deg]", "h [m]"};
+        case InputCoordSystem::GEOD:   return {"Lat [deg]", "Lon [deg]", height};
         case InputCoordSystem::SPHERE: return {"Lat [deg]", "Lon [deg]", "R [m]"};
         case InputCoordSystem::ENU:    return {"E [m]", "N [m]", "U [m]"};
         case InputCoordSystem::UTM:
         case InputCoordSystem::LAEA:
-        case InputCoordSystem::LCC:    return {"E [m]", "N [m]", "h [m]"};
+        case InputCoordSystem::LCC:    return {"E [m]", "N [m]", height};
+        case InputCoordSystem::JTSK:
+            if (d.jtsk->eastNorth()) return {"E [m]", "N [m]", height};
+            return {"Y [m]", "X [m]", height};
         case InputCoordSystem::ECEF:   break;
     }
     return {"X [m]", "Y [m]", "Z [m]"};
@@ -110,6 +114,19 @@ std::optional<MapProjection> projectionOf(const std::string& system, const Trans
     return MapProjection(p, ell);
 }
 
+/// Projection and heights of the input or output system.
+SystemDefinition definitionOf(const std::string& system, const std::string& height,
+                              const TransformConfig& c, const Ellipsoid& ell)
+{
+    SystemDefinition d;
+    d.projection = projectionOf(system, c, ell);
+    if (system == "jtsk") {
+        d.jtsk.emplace(jtskRealisationFromString(c.jtsk.realisation), c.jtsk.axes == "en");
+    }
+    if (height != "ellipsoidal") d.heights.emplace(heightReferenceFromString(height));
+    return d;
+}
+
 /// Change of the frame with the parameters of the config, if there is one.
 std::optional<FrameTransform> frameOf(const TransformConfig& c)
 {
@@ -119,10 +136,11 @@ std::optional<FrameTransform> frameOf(const TransformConfig& c)
                           c.frame.outputEpoch);
 }
 
-/// "UTM 33N" for a projection, otherwise the name of the system.
-std::string label(InputCoordSystem system, const std::optional<MapProjection>& projection)
+/// "UTM 33N" for a map, otherwise the name of the system.
+std::string label(InputCoordSystem system, const SystemDefinition& d)
 {
-    return isProjected(system) ? projection->parameters().name : systemName(system);
+    if (d.jtsk) return d.jtsk->name();
+    return d.projection ? d.projection->parameters().name : systemName(system);
 }
 
 /// Parameters of a projection for the protocol.
@@ -163,7 +181,7 @@ void resolveUtmZone(TransformConfig& cfg, const loki::io::GeodesyLoadResult& poi
     const Ellipsoid        ell    = makeEllipsoid(cfg.ellipsoid);
     const InputCoordSystem system = inputCoordSystemFromString(cfg.input.coordSystem);
     const CoordConverter   toGeod(system, InputCoordSystem::GEOD, ell, enuOrigin(cfg), refBody(cfg),
-                                  projectionOf(cfg.input.coordSystem, cfg, ell));
+                                  definitionOf(cfg.input.coordSystem, cfg.height.input, cfg, ell));
     const Eigen::VectorXd& first = points.positions.front();
     const Eigen::VectorXd  g     =
         toGeod.convert(first, Eigen::MatrixXd::Zero(first.size(), first.size())).position;
@@ -179,8 +197,10 @@ TransformAnalyzer::TransformAnalyzer(const TransformAppConfig& cfg)
     , m_converter(inputCoordSystemFromString(cfg.transform.input.coordSystem),
                   inputCoordSystemFromString(cfg.transform.outputSystem), m_ell,
                   enuOrigin(cfg.transform), refBody(cfg.transform),
-                  projectionOf(cfg.transform.input.coordSystem, cfg.transform, m_ell),
-                  projectionOf(cfg.transform.outputSystem, cfg.transform, m_ell),
+                  definitionOf(cfg.transform.input.coordSystem, cfg.transform.height.input,
+                               cfg.transform, m_ell),
+                  definitionOf(cfg.transform.outputSystem, cfg.transform.height.output,
+                               cfg.transform, m_ell),
                   frameOf(cfg.transform))
 {}
 
@@ -214,10 +234,11 @@ Eigen::MatrixXd TransformAnalyzer::_toPositionUnits(const Eigen::MatrixXd& covar
 
 PointDistortion TransformAnalyzer::_distortion(const Eigen::VectorXd& mapPosition) const
 {
-    const MapProjection& map = *m_converter.outputProjection();
-    const GeodPoint      g   = map.inverse(mapPosition(0), mapPosition(1));
-    const double         R   = m_ell.R(g.lat * std::numbers::pi / 180.0);
-    return {map.distortion(g.lat, g.lon), R / (R + mapPosition(2))};
+    const SystemDefinition& map = m_converter.outputDefinition();
+    const GeodPoint         g   = m_converter.geodeticOfOutput(mapPosition);
+    const double            R   = m_ell.R(g.lat * std::numbers::pi / 180.0);
+    if (map.jtsk) return {map.jtsk->distortion(g), map.jtsk->heightFactor(g)};
+    return {map.projection->distortion(g.lat, g.lon), R / (R + g.h)};
 }
 
 PlanEllipse TransformAnalyzer::_planEllipse(const Eigen::MatrixXd& covarianceM) const
@@ -247,15 +268,15 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
         TransformedPoint p;
         p.inputPosition = points.positions[i];
         const Eigen::Index n = p.inputPosition.size();
-        if (m_converter.frame()) p.frameShift = m_converter.frameShift(p.inputPosition);
-        if (!result.hasAccuracy) {
-            p.outputPosition =
-                m_converter.convert(p.inputPosition, Eigen::MatrixXd::Zero(n, n)).position;
-            if (isProjected(m_converter.output())) p.distortion = _distortion(p.outputPosition);
-            result.points.push_back(std::move(p));
-            continue;
-        }
         try {
+            if (m_converter.frame()) p.frameShift = m_converter.frameShift(p.inputPosition);
+            if (!result.hasAccuracy) {
+                p.outputPosition =
+                    m_converter.convert(p.inputPosition, Eigen::MatrixXd::Zero(n, n)).position;
+                if (isProjected(m_converter.output())) p.distortion = _distortion(p.outputPosition);
+                result.points.push_back(std::move(p));
+                continue;
+            }
             p.inputCovariance = _toPositionUnits(points.covariances[i], p.inputPosition);
             (void)covarianceFactor(p.inputCovariance);      // refuses an invalid matrix
 
@@ -285,8 +306,8 @@ TransformResult TransformAnalyzer::convert(const loki::io::GeodesyLoadResult& po
 TransformResult TransformAnalyzer::run(const loki::io::GeodesyLoadResult& points) const
 {
     LOKI_INFO("TransformAnalyzer: " + std::to_string(points.positions.size()) + " points, "
-              + label(m_converter.input(), m_converter.inputProjection()) + " to "
-              + label(m_converter.output(), m_converter.outputProjection()));
+              + label(m_converter.input(), m_converter.inputDefinition()) + " to "
+              + label(m_converter.output(), m_converter.outputDefinition()));
 
     TransformResult result = convert(points);
     if (!result.hasAccuracy) {
@@ -322,12 +343,12 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
     const std::string      rule(80, '=');
     const auto             in    = m_converter.input();
     const auto             out   = m_converter.output();
-    const auto             names = axisNames(out);
+    const auto             names = axisNames(out, m_converter.outputDefinition());
 
     f << std::left << rule << "\n  LOKI TRANSFORM PROTOCOL\n" << rule << "\n"
       << "  Dataset      : " << dataset << "\n"
-      << "  Input system : " << label(in, m_converter.inputProjection()) << "\n"
-      << "  Output system: " << label(out, m_converter.outputProjection()) << "\n"
+      << "  Input system : " << label(in, m_converter.inputDefinition()) << "\n"
+      << "  Output system: " << label(out, m_converter.outputDefinition()) << "\n"
       << "  Ellipsoid    : " << c.ellipsoid << "\n";
     if (in == InputCoordSystem::ENU || out == InputCoordSystem::ENU) {
         f << "  ENU origin   : lat " << fixed(c.enuOrigin.lat, DEG_DECIMALS) << " deg, lon "
@@ -340,14 +361,22 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
           << fixed(frame->inputEpoch(), 3) << " to " << referenceFrameName(frame->output())
           << " at " << fixed(frame->outputEpoch(), 3) << "\n";
     }
-    for (const auto* p : {&m_converter.inputProjection(), &m_converter.outputProjection()}) {
-        if (*p) f << "  Projection   : " << describe((*p)->parameters()) << "\n";
+    bool national = false;
+    for (const auto* d : {&m_converter.inputDefinition(), &m_converter.outputDefinition()}) {
+        if (d->projection) f << "  Projection   : " << describe(d->projection->parameters()) << "\n";
+        if (d->jtsk) f << "  S-JTSK       : " << d->jtsk->description() << "\n";
+        if (d->heights) f << "  Heights      : " << d->heights->description() << "\n";
+        national = national || d->jtsk || d->heights;
+    }
+    if (national && !m_converter.frame()) {
+        f << "  Frame        : none given, the other coordinates are taken as ETRS89 (ETRF2000)\n";
     }
     f << "  Points       : " << result.points.size() << "\n";
 
     const auto coordinates = [&](const std::string& title, InputCoordSystem system, bool output) {
         f << "\n" << title << "\n\n  " << std::setw(8) << "point";
-        for (const std::string& n : axisNames(system)) f << std::setw(COL) << n;
+        for (const std::string& n : axisNames(system, output ? m_converter.outputDefinition()
+                                                               : m_converter.inputDefinition())) f << std::setw(COL) << n;
         f << "\n  " << std::string(68, '-') << "\n";
         for (std::size_t i = 0; i < result.points.size(); ++i) {
             const TransformedPoint& p   = result.points[i];
@@ -360,8 +389,8 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
             }
         }
     };
-    coordinates("INPUT COORDINATES, " + label(in, m_converter.inputProjection()), in, false);
-    coordinates("OUTPUT COORDINATES, " + label(out, m_converter.outputProjection()), out, true);
+    coordinates("INPUT COORDINATES, " + label(in, m_converter.inputDefinition()), in, false);
+    coordinates("OUTPUT COORDINATES, " + label(out, m_converter.outputDefinition()), out, true);
 
     if (m_converter.frame()) {
         f << "\nDIFFERENCE BETWEEN THE FRAMES\n"
@@ -408,7 +437,7 @@ void TransformAnalyzer::_writeProtocol(const TransformResult& result,
             f << "  [m]: angles as lengths along the meridian and the parallel.\n";
         }
         if (isProjected(out)) {
-            f << "  E and N in metres on the map; the azimuth of an ellipse is from grid north.\n";
+            f << "  Plane coordinates in metres on the map; the azimuth of an ellipse is from grid north.\n";
         }
         for (std::size_t i = 0; i < result.points.size(); ++i) {
             const TransformedPoint& p     = result.points[i];
@@ -477,10 +506,18 @@ void TransformAnalyzer::_writeCsv(const TransformResult& result, const std::stri
             table.add("output_epoch", frame->outputEpoch());
         }
         if (isProjected(m_converter.input())) {
-            table.addText("input_projection", {m_converter.inputProjection()->parameters().name});
+            table.addText("input_projection",
+                          {label(m_converter.input(), m_converter.inputDefinition())});
         }
         if (isProjected(m_converter.output())) {
-            table.addText("output_projection", {m_converter.outputProjection()->parameters().name});
+            table.addText("output_projection",
+                          {label(m_converter.output(), m_converter.outputDefinition())});
+        }
+        if (const auto& jtsk = m_converter.outputDefinition().jtsk) {
+            table.addText("output_axes", {jtsk->eastNorth() ? "en" : "yx"});
+        }
+        if (const auto& heights = m_converter.outputDefinition().heights) {
+            table.addText("output_heights", {heights->name()});
         }
     };
     if (result.points.empty()) return;

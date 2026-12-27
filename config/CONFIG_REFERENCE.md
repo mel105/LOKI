@@ -8290,6 +8290,10 @@ and the program only shows the given accuracy: ellipses and the covariance panel
 | `lcc.lon_0` | double | `10` | Longitude of the map origin [deg]. |
 | `lcc.false_easting` | double | `4000000` | Easting of the origin [m]. |
 | `lcc.false_northing` | double | `2800000` | Northing of the origin [m]. |
+| `jtsk.realisation` | string | `"sk"` | Which S-JTSK: `"sk"`, `"sk_jtsk03"` or `"cz"`. See Section 25.9. |
+| `jtsk.axes` | string | `"yx"` | `"yx"` = Y to the west, X to the south, both positive. `"en"` = easting, northing, both negative (EPSG:5514). |
+| `height.input` | string | `"ellipsoidal"` | Third coordinate of the input file: `"ellipsoidal"`, `"bpv_sk"`, `"bpv_cz"` or `"evrf2007_sk"`. See Section 25.9. |
+| `height.output` | string | `"ellipsoidal"` | Third coordinate of the results, the same choices. |
 | `monte_carlo.points` | int | `4` | How many points, from the first one, are simulated and get a covariance panel. 0 = none. |
 | `monte_carlo.samples` | int | `5000` | Simulated coordinates of each point, at least 100. |
 | `monte_carlo.seed` | int | `42` | Seed of the random numbers. The same seed gives the same result. |
@@ -8334,9 +8338,11 @@ semi-definite is refused with the number of the point.
 | `"utm"` | E, N, h | metres, Universal Transverse Mercator |
 | `"laea"` | E, N, h | metres, Lambert azimuthal equal-area |
 | `"lcc"` | E, N, h | metres, Lambert conformal conic |
+| `"jtsk"` | Y, X, h | metres, S-JTSK, see Section 25.9 |
 
-A projection does not change the datum; for ITRF and ETRF see Section 25.8. The third coordinate of a map is the
-ellipsoidal height, not a height above sea level. UTM is usable up to 40 degrees
+UTM, LAEA and LCC do not change the datum; for ITRF and ETRF see Section 25.8,
+S-JTSK contains its own datum. The third coordinate of `geod` and of a map is the
+ellipsoidal height, or a height above sea level chosen in `height`. UTM is usable up to 40 degrees
 from the central meridian; no projection takes points closer than 0.01 degree to
 a pole. EPSG:3035 and EPSG:3034 are defined on `"GRS80"`; with `"WGS84"` the
 coordinates differ by less than a millimetre.
@@ -8427,3 +8433,48 @@ the difference grows every year, therefore the epoch of the coordinates is neede
 
 The protocol, the CSV (`frame_shift_e_m`, `frame_shift_n_m`, `frame_shift_u_m`)
 and the plot `frame_shift` show output minus input for each point.
+
+---
+
+## 25.9 S-JTSK and national heights
+
+```json
+"output_system": "jtsk",
+"jtsk":   { "realisation": "sk", "axes": "yx" },
+"height": { "output": "bpv_sk" },
+"frame":  { "input": "ITRF2020", "output": "ETRF2000", "epoch": 2024.2 }
+```
+
+| `jtsk.realisation` | Method | Accuracy |
+|--------------------|--------|----------|
+| `"sk"` | Slovakia, the legal S-JTSK: official key of GKU (2014) to JTSK03, shift grid JTSK03 to JTSK, Krovak | 5 cm |
+| `"sk_jtsk03"` | Slovakia, JTSK03: only the key and Krovak | definition |
+| `"cz"` | Czechia: key of VUGTK (2010), modified Krovak, correction table v1710 of CUZK | 3.5 cm |
+
+| `height` | Model | Accuracy |
+|----------|-------|----------|
+| `"bpv_sk"` | Baltic after adjustment, quasigeoid DVRM05 | 3 cm |
+| `"bpv_cz"` | Baltic after adjustment, quasigeoid CR-2005 | 3 cm |
+| `"evrf2007_sk"` | EVRF2007 in Slovakia, quasigeoid DMQSK2014-E | 3 cm |
+
+The accuracies are those of the EPSG database. They are not added to the
+propagated covariance: it describes only the errors of the input coordinates.
+
+- Both are connected to ETRS89, realisation ETRF2000. GNSS results in ITRF need
+  `frame` as above, otherwise the result is wrong by about 0.9 m. Without `frame`
+  the other coordinates are taken as ETRF2000.
+- The Slovak key is defined for the ellipsoidal height zero, so S-JTSK does not
+  depend on the height. The Czech one uses the height (about 2 mm per 100 m).
+- Rotations of the Slovak key use the full matrix. Programs with the linearised
+  one, such as PROJ and QGIS, differ by about 5 mm.
+- The two countries do not agree on the border: the Czech method is wrong by up
+  to 0.4 m in Slovakia.
+- A point outside the grid stops the program with the number of the point.
+- `height` also works with `geod`, `utm`, `laea` and `lcc`.
+- The distortion (Section 25.7) is that of the Krovak projection; `height_factor`
+  contains the scale of the key too. The deformation of the old network, which is
+  in the grids, is not included (in Slovakia usually 5 - 20 ppm).
+
+The grids come from PROJ-data, (c) GKU Bratislava and CUZK, licence CC BY 4.0.
+CMake downloads them once to `data/grids` (1.5 MB). Without internet the rest of
+the program works; run cmake again later.

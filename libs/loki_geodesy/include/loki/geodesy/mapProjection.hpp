@@ -13,7 +13,8 @@ namespace loki::geodesy {
 enum class ProjectionType {
     TRANSVERSE_MERCATOR,   ///< Conformal, small distortion along a meridian (UTM).
     LAMBERT_AZIMUTHAL,     ///< Lambert azimuthal equal-area (LAEA).
-    LAMBERT_CONIC          ///< Lambert conformal conic with two standard parallels (LCC).
+    LAMBERT_CONIC,         ///< Lambert conformal conic with two standard parallels (LCC).
+    KROVAK                 ///< Oblique conformal conic of S-JTSK; its constants are fixed.
 };
 
 /// @brief Parameters of a projection. Angles in degrees, lengths in metres.
@@ -57,11 +58,18 @@ struct ProjectionDistortion {
 [[nodiscard]] ProjectionParameters utmParameters(int zone, bool south);
 
 /**
+ * @brief Krovak projection as easting and northing, EPSG:5514 (both negative).
+ *
+ * Belongs to the Bessel ellipsoid; the usual Y and X are -easting and -northing.
+ */
+[[nodiscard]] ProjectionParameters krovakParameters();
+
+/**
  * @brief Map projection of the ellipsoid with its Jacobian and distortion.
  *
  * Transverse Mercator uses the Krueger series to the sixth order of the third
- * flattening (Karney 2011, J. Geod. 85), the other two the closed ellipsoidal
- * formulas (Snyder 1987, USGS Prof. Paper 1395).
+ * flattening (Karney 2011, J. Geod. 85), the others the closed ellipsoidal
+ * formulas (Snyder 1987, USGS Prof. Paper 1395). Krovak follows the same source.
  */
 class MapProjection {
 public:
@@ -119,6 +127,10 @@ private:
     double m_sinBeta0{0.0};
     double m_cosBeta0{1.0};
     double m_d{1.0};
+    // Krovak: conformal sphere and cone; m_n is the cone constant
+    double m_sphereB{1.0};      ///< Exponent of the conformal sphere.
+    double m_sphereShift{0.0};  ///< Added to its isometric latitude.
+    double m_coneIso{0.0};      ///< Isometric latitude of the cartographic parallel.
 
     [[nodiscard]] double    _longitudeDifference(double lonDeg) const;
     [[nodiscard]] double    _isometricLatitude(double lat) const;
@@ -130,6 +142,7 @@ private:
     [[nodiscard]] Projected _transverseMercator(double lat, double dLon) const;
     [[nodiscard]] Projected _lambertConic(double lat, double dLon) const;
     [[nodiscard]] Projected _lambertAzimuthal(double lat, double dLon) const;
+    [[nodiscard]] Projected _krovak(double lat, double dLon) const;
 };
 
 } // namespace loki::geodesy

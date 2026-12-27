@@ -19,6 +19,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(CompilerOptions)
 include(Dependencies)
 include(Version)
+include(GeodeticGrids)
 
 # ── Options ───────────────────────────────────────────────────────────────────
 option(LOKI_BUILD_TESTS "Build unit and integration tests" ON)

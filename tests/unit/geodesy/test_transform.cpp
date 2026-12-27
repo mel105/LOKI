@@ -24,7 +24,8 @@ using loki::math::makeEllipsoid;
 
 namespace {
 
-const std::vector<std::string> SYSTEMS{"ecef", "geod", "sphere", "enu", "utm", "laea", "lcc"};
+const std::vector<std::string> SYSTEMS{"ecef", "geod", "sphere", "enu", "utm", "laea", "lcc",
+                                       "jtsk"};
 const GeodPoint                ORIGIN{49.0, 16.0, 250.0};
 
 loki::TransformAppConfig config(const std::string& in, const std::string& out)
@@ -33,6 +34,7 @@ loki::TransformAppConfig config(const std::string& in, const std::string& out)
     cfg.transform.input.coordSystem = in;
     cfg.transform.outputSystem      = out;
     cfg.transform.utm.zone          = 33;
+    cfg.transform.jtsk.realisation  = "cz";
     cfg.transform.enuOrigin         = {ORIGIN.lat, ORIGIN.lon, ORIGIN.h};
     return cfg;
 }

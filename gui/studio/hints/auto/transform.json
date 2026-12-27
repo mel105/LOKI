@@ -77,6 +77,18 @@
     "transform.lcc.false_northing": {
         "help": "Northing of the origin [m]."
     },
+    "transform.jtsk.realisation": {
+        "help": "Which S-JTSK: \"sk\", \"sk_jtsk03\" or \"cz\". See Section 25.9."
+    },
+    "transform.jtsk.axes": {
+        "help": "\"yx\" = Y to the west, X to the south, both positive. \"en\" = easting, northing, both negative (EPSG:5514)."
+    },
+    "transform.height.input": {
+        "help": "Third coordinate of the input file: \"ellipsoidal\", \"bpv_sk\", \"bpv_cz\" or \"evrf2007_sk\". See Section 25.9."
+    },
+    "transform.height.output": {
+        "help": "Third coordinate of the results, the same choices."
+    },
     "transform.monte_carlo.points": {
         "help": "How many points, from the first one, are simulated and get a covariance panel. 0 = none."
     },
