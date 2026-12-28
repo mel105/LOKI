@@ -8521,3 +8521,96 @@ propagated covariance: it describes only the errors of the input coordinates.
 The grids come from PROJ-data, (c) GKU Bratislava and CUZK, licence CC BY 4.0.
 CMake downloads them once to `data/grids` (1.5 MB). Without internet the rest of
 the program works; run cmake again later.
+
+# 26. loki_helmert
+
+`loki_helmert` finds the transformation between two coordinate systems from
+points that have coordinates in both (identical points): three shifts, three
+rotations and a scale. The accuracy of both files is used. Each point is tested
+for a gross error, and points that only the first file has are transformed.
+
+---
+
+## 26.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "helmert": {
+        "source": { "file": "network_old.csv" },
+        "target": { "file": "network_new.csv" }
+    }
+}
+```
+
+---
+
+## 26.2 Top-level helmert keys
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `source` | object | required | File with the points in the first system, see 26.3. |
+| `target` | object | required | File with the points in the second system, see 26.3. |
+| `estimate.tx` | bool | `true` | Estimate the shift along X; `false` = fixed to zero. |
+| `estimate.ty` | bool | `true` | Estimate the shift along Y. |
+| `estimate.tz` | bool | `true` | Estimate the shift along Z. |
+| `estimate.rx` | bool | `true` | Estimate the rotation about X. |
+| `estimate.ry` | bool | `true` | Estimate the rotation about Y. |
+| `estimate.rz` | bool | `true` | Estimate the rotation about Z. |
+| `estimate.scale` | bool | `true` | Estimate the scale. |
+| `rotation_convention` | string | `"position_vector"` | Sign of the angles in the results: `"position_vector"` or `"coordinate_frame"`. |
+| `variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = multiplied by sigma0, `"a_priori"` = from the given accuracy only. |
+| `outliers` | string | `"report"` | `"report"` = bad points are marked, `"remove"` = they are left out one after another. |
+| `significance` | double | `0.001` | Level of the test for a gross error, in (0, 1). |
+
+---
+
+## 26.3 Sections source and target
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `file` | string | required | Points, relative to `INPUT/`. |
+| `delimiter` | string | `";"` | Column separator. |
+| `coord_system` | string | `"ecef"` | `"ecef"` = X, Y, Z [m] of any Cartesian system, `"geod"` = latitude, longitude [deg], height [m]. |
+| `ellipsoid` | string | `"WGS84"` | Ellipsoid of geodetic coordinates. |
+| `accuracy_format` | string | `"covariance"` | `"covariance"` or `"sigma_correlation"`, see 25.3. |
+| `length_unit` | string | `"m"` | Unit of the accuracy: `"m"`, `"cm"`, `"mm"`. |
+| `angle_unit` | string | `"deg"` | Unit of the accuracy of angles: `"deg"`, `"arcsec"`, `"length"`. |
+
+One point in a line: its name, three coordinates, then optionally six accuracy
+columns. Lines with `#` are comments. The order of the points may differ, they
+are paired by their names. If only one file has the accuracy, the coordinates of
+the other one are taken as exact; if none has, all points have the same weight.
+
+---
+
+## 26.4 Output files
+
+| File | Location | Description |
+|------|----------|-------------|
+| `helmert_[source]_protocol.txt` | `PROTOCOLS/` | Parameters, matrix, correlations, residuals and tests, transformed points. |
+| `helmert_[source]_parameters.csv` | `CSV/` | Parameters, their accuracy and correlations. |
+| `helmert_[source]_points.csv` | `CSV/` | All points of the source file: transformed coordinates, residuals, tests; the covariance matrix of points that only the source file has. |
+
+---
+
+## 26.5 How it is computed
+
+`target = T + (1 + scale) * R * source`, `R = Rz * Ry * Rx` with the full matrices,
+so the rotations may be of any size. The convention `"coordinate_frame"` has the same
+matrix and the opposite signs of the angles.
+
+- **Method.** Least squares with errors in both systems (Gauss-Helmert model).
+- **How many points.** Three points that are not on a line for all seven parameters;
+  more are needed to find a gross error. With `"a_posteriori"` a point is tested only if
+  the others give a redundancy too, for seven parameters from five points.
+- **Shifts and rotations of a small network** are strongly correlated, because the shift
+  belongs to the origin, for a geocentric system 6000 km away. Their standard deviations
+  are then large although the transformed points are accurate. The protocol therefore also
+  gives the shift at the centroid of the points.
+- **sigma0** is 1 when the points fit as well as their accuracy says.
+- **Test of a point.** The three residuals together, F test (`"a_posteriori"`) or
+  chi-square test (`"a_priori"`). One gross error spoils the residuals of its neighbours too,
+  therefore `"remove"` leaves out only the worst point and computes again.
+- **Accuracy of transformed points** outside the network grows with the distance from it.

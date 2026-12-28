@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `gnss` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -302,6 +302,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   (`GeodesyAnalyzer`, tasks `inverse`, `direct`, `line`, `polygon`; its protocol and CSV
   are in `geodesyReport.cpp`). `Loxodrome` keeps its digits close to a parallel;
   `geodesicPolygon()` gives the area on the ellipsoid, `polygonJacobian()` its accuracy.
+  `loki_helmert` (`HelmertAnalyzer`, report in `helmertReport.cpp`) estimates 7 parameters:
+  `estimateHelmert()` is a Gauss-Helmert model reduced to the centroid, checked against an
+  independent solution with all true coordinates as unknowns. Next: 2D models (3, 4, 6 parameters).
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
@@ -318,7 +321,7 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   committed), `GeodeticGrid` reads GeoTIFF, `findGrid()` looks in `$LOKI_ROOT` and the source tree.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
-- `loki_transform` has no gnuplot plots, only `gui/studio/plots/transform.py`.
+- `loki_transform` and `loki_helmert` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
 
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
@@ -386,6 +389,7 @@ loki/
 |   +-- loki_spatial/
 |   +-- loki_geodesy/
 |   +-- loki_transform/              <- library loki_geodesy
+|   +-- loki_helmert/                <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_climatology/            <- PLANNED

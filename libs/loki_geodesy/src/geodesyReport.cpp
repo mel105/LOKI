@@ -4,6 +4,8 @@
  */
 #include <loki/geodesy/geodesyAnalyzer.hpp>
 
+#include "reportFormat.hpp"
+
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/geodesy/coordConverter.hpp>
@@ -13,9 +15,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <sstream>
 
 using namespace loki;
+using namespace loki::geodesyreport;
 
 namespace loki::geodesy {
 
@@ -27,14 +29,6 @@ constexpr int    DEG_DECIMALS     = 10;    // 0.01 mm on the Earth surface
 constexpr int    AZIMUTH_DECIMALS = 6;
 constexpr int    M_DECIMALS       = 4;
 constexpr int    AREA_DECIMALS    = 3;
-
-std::string fixed(double v, int decimals)
-{
-    if (std::isnan(v)) return "-";
-    std::ostringstream o;
-    o << std::fixed << std::setprecision(decimals) << v;
-    return o.str();
-}
 
 /// Column of a CSV table, one value from each item.
 template <typename Item, typename Value>

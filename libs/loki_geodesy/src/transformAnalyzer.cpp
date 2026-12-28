@@ -1,5 +1,7 @@
 #include <loki/geodesy/transformAnalyzer.hpp>
 
+#include "reportFormat.hpp"
+
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/io/csvTable.hpp>
@@ -10,9 +12,9 @@
 #include <fstream>
 #include <iomanip>
 #include <numbers>
-#include <sstream>
 
 using namespace loki;
+using namespace loki::geodesyreport;
 using namespace loki::math;
 
 namespace loki::geodesy {
@@ -47,20 +49,6 @@ std::array<std::string, 3> axisNames(InputCoordSystem s, const SystemDefinition&
         case InputCoordSystem::ECEF:   break;
     }
     return {"X [m]", "Y [m]", "Z [m]"};
-}
-
-std::string fixed(double v, int decimals)
-{
-    std::ostringstream o;
-    o << std::fixed << std::setprecision(decimals) << v;
-    return o.str();
-}
-
-std::string scientific(double v)
-{
-    std::ostringstream o;
-    o << std::scientific << std::setprecision(4) << v;
-    return o.str();
 }
 
 /// The three positions with decimals that suit degrees and metres.

@@ -32,6 +32,9 @@ int geodesy(int argc, char* argv[]);
 /// @brief Program loki_gnss: same arguments and outputs as the separate binary.
 int gnss(int argc, char* argv[]);
 
+/// @brief Program loki_helmert: same arguments and outputs as the separate binary.
+int helmert(int argc, char* argv[]);
+
 /// @brief Program homogenization: same arguments and outputs as the separate binary.
 int homogeneity(int argc, char* argv[]);
 

@@ -10,6 +10,10 @@ add_library(loki_geodesy STATIC
     src/geodeticGrid.cpp
     src/sjtsk.cpp
     src/coordConverter.cpp
+    src/helmertEstimation.cpp
+    src/helmertConfigLoader.cpp
+    src/helmertAnalyzer.cpp
+    src/helmertReport.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp

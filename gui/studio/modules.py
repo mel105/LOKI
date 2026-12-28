@@ -91,6 +91,9 @@ MODULES: List[Module] = [
            "geodesy.json", "Distances, azimuths and end points with accuracy, geodesics and "
            "loxodromes, areas of polygons.",
            input_key="geodesy.input.file"),
+    Module("helmert", "Helmert", "geodesy", "loki_helmert", "loki_helmert", "helmert.json",
+           "Shift, rotation and scale between two systems from identical points, with accuracy "
+           "and a search for gross errors.", input_key="helmert.source.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),
