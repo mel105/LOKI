@@ -36,6 +36,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `direct_lines.csv` | 6 measured lines: start point, azimuth, distance and their accuracy | geodesy (`geodesy_direct.json`) |
 | `long_lines.csv` | Route Bratislava, Tokyo, San Francisco, Santiago and back | geodesy (`geodesy_line.json`) |
 | `network_old.csv`, `network_new.csv` | Synthetic network in two systems, one point with a gross error | helmert |
+| `site_local.csv`, `site_map.csv` | Synthetic building site in its own axes and in a national plane | helmert (`helmert_2d.json`) |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

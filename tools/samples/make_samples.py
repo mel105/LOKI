@@ -249,6 +249,28 @@ def helmert_points(rng: random.Random) -> None:
         ], rows)
 
 
+def site_points(rng: random.Random) -> None:
+    """A building site in its own axes and in a national plane, Y west and X south."""
+    angle, scale = math.radians(137.0), 1.0 - 1.0e-4
+    local, plan = [], []
+    for k in range(1, 11):
+        x, y = rng.uniform(0.0, 320.0), rng.uniform(0.0, 180.0)
+        moved = (412350.0 + scale * (math.cos(angle) * x - math.sin(angle) * y),
+                 1234870.0 + scale * (math.sin(angle) * x + math.cos(angle) * y))
+        for rows, point, sigma in ((local, (x, y), 5.0), (plan, moved, 12.0)):
+            if rows is plan and k > 6:
+                continue
+            noisy = [v + 0.001 * rng.gauss(0.0, sigma) for v in point]
+            rows.append(f"{100 + k};{noisy[0]:.4f};{noisy[1]:.4f};{sigma:.1f};{sigma:.1f};0")
+    for name, rows, text in (("site_local.csv", local, "own axes of the site, 10 points"),
+                             ("site_map.csv", plan, "national plane, 6 of the points")):
+        write(name, [
+            f"# LOKI sample data -- synthetic building site (not real points), {text}",
+            "# point;X[m];Y[m];s_x[mm];s_y[mm];r_xy" if rows is local
+            else "# point;Y[m];X[m];s_y[mm];s_x[mm];r_yx",
+        ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -261,6 +283,7 @@ def main() -> None:
     long_lines()
     polygon_vertices(rng)
     helmert_points(rng)
+    site_points(rng)
 
 
 if __name__ == "__main__":

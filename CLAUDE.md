@@ -302,9 +302,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   (`GeodesyAnalyzer`, tasks `inverse`, `direct`, `line`, `polygon`; its protocol and CSV
   are in `geodesyReport.cpp`). `Loxodrome` keeps its digits close to a parallel;
   `geodesicPolygon()` gives the area on the ellipsoid, `polygonJacobian()` its accuracy.
-  `loki_helmert` (`HelmertAnalyzer`, report in `helmertReport.cpp`) estimates 7 parameters:
-  `estimateHelmert()` is a Gauss-Helmert model reduced to the centroid, checked against an
-  independent solution with all true coordinates as unknowns. Next: 2D models (3, 4, 6 parameters).
+  `loki_helmert` (`HelmertAnalyzer`, report in `helmertReport.cpp`) estimates 7 parameters in
+  space or 3, 4, 6 in a plane (`TransformModel`): `estimateHelmert()` is a Gauss-Helmert model
+  reduced to the centroid, checked against an independent solution with all true coordinates as unknowns.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).

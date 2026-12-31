@@ -8525,8 +8525,8 @@ the program works; run cmake again later.
 # 26. loki_helmert
 
 `loki_helmert` finds the transformation between two coordinate systems from
-points that have coordinates in both (identical points): three shifts, three
-rotations and a scale. The accuracy of both files is used. Each point is tested
+points that have coordinates in both (identical points): in space three shifts, three
+rotations and a scale, or one of three models in a plane. The accuracy of both files is used. Each point is tested
 for a gross error, and points that only the first file has are transformed.
 
 ---
@@ -8550,9 +8550,10 @@ for a gross error, and points that only the first file has are transformed.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `model` | string | `"similarity_3d"` | `"similarity_3d"`, `"congruent_2d"`, `"similarity_2d"` or `"affine_2d"`, see 26.5. |
 | `source` | object | required | File with the points in the first system, see 26.3. |
 | `target` | object | required | File with the points in the second system, see 26.3. |
-| `estimate.tx` | bool | `true` | Estimate the shift along X; `false` = fixed to zero. |
+| `estimate.tx` | bool | `true` | Estimate the shift along X; `false` = fixed to zero. All `estimate` keys only for `"similarity_3d"`. |
 | `estimate.ty` | bool | `true` | Estimate the shift along Y. |
 | `estimate.tz` | bool | `true` | Estimate the shift along Z. |
 | `estimate.rx` | bool | `true` | Estimate the rotation about X. |
@@ -8560,6 +8561,7 @@ for a gross error, and points that only the first file has are transformed.
 | `estimate.rz` | bool | `true` | Estimate the rotation about Z. |
 | `estimate.scale` | bool | `true` | Estimate the scale. |
 | `rotation_convention` | string | `"position_vector"` | Sign of the angles in the results: `"position_vector"` or `"coordinate_frame"`. |
+| `plane_axes` | string | `"en"` | Axes of the 2D target, only for the map: `"en"` = east, north, `"yx"` = Y to the west, X to the south (S-JTSK). |
 | `variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = multiplied by sigma0, `"a_priori"` = from the given accuracy only. |
 | `outliers` | string | `"report"` | `"report"` = bad points are marked, `"remove"` = they are left out one after another. |
 | `significance` | double | `0.001` | Level of the test for a gross error, in (0, 1). |
@@ -8572,7 +8574,7 @@ for a gross error, and points that only the first file has are transformed.
 |-----|------|---------|-------------|
 | `file` | string | required | Points, relative to `INPUT/`. |
 | `delimiter` | string | `";"` | Column separator. |
-| `coord_system` | string | `"ecef"` | `"ecef"` = X, Y, Z [m] of any Cartesian system, `"geod"` = latitude, longitude [deg], height [m]. |
+| `coord_system` | string | `"ecef"` | `"ecef"` = X, Y, Z [m] of any Cartesian system, `"geod"` = latitude, longitude [deg], height [m]. Not used by the 2D models. |
 | `ellipsoid` | string | `"WGS84"` | Ellipsoid of geodetic coordinates. |
 | `accuracy_format` | string | `"covariance"` | `"covariance"` or `"sigma_correlation"`, see 25.3. |
 | `length_unit` | string | `"m"` | Unit of the accuracy: `"m"`, `"cm"`, `"mm"`. |
@@ -8582,6 +8584,10 @@ One point in a line: its name, three coordinates, then optionally six accuracy
 columns. Lines with `#` are comments. The order of the points may differ, they
 are paired by their names. If only one file has the accuracy, the coordinates of
 the other one are taken as exact; if none has, all points have the same weight.
+
+For the 2D models a line holds the name, two coordinates and optionally three accuracy
+columns: `11, 12, 22` or two standard deviations and the correlation. Without accuracy a
+height may follow the coordinates, it is not used.
 
 ---
 
@@ -8597,7 +8603,19 @@ the other one are taken as exact; if none has, all points have the same weight.
 
 ## 26.5 How it is computed
 
-`target = T + (1 + scale) * R * source`, `R = Rz * Ry * Rx` with the full matrices,
+| Model | Parameters | What it keeps | Points |
+|-------|------------|---------------|--------|
+| `similarity_3d` | TX, TY, TZ, RX, RY, RZ, scale | shapes in space | 3 |
+| `congruent_2d` | TX, TY, R | shapes and sizes | 2 |
+| `similarity_2d` | TX, TY, R, scale | shapes | 2 |
+| `affine_2d` | TX, TY, A11, A12, A21, A22 | straight and parallel lines | 3 |
+
+For the affine model the protocol also gives the scales of both axes, their rotation and
+the angle between them. In a plane `R` is positive from the first axis to the second one.
+If the points fit only after a reflection, the program warns: two axes are swapped or one
+has the opposite direction. The affine model accepts a reflection.
+
+In space `target = T + (1 + scale) * R * source`, `R = Rz * Ry * Rx` with the full matrices,
 so the rotations may be of any size. The convention `"coordinate_frame"` has the same
 matrix and the opposite signs of the angles.
 
@@ -8605,6 +8623,8 @@ matrix and the opposite signs of the angles.
 - **How many points.** Three points that are not on a line for all seven parameters;
   more are needed to find a gross error. With `"a_posteriori"` a point is tested only if
   the others give a redundancy too, for seven parameters from five points.
+- **Coordinates on a map** have a distortion that changes from place to place. Convert
+  them with `loki_transform`; a 2D model suits a building site or a local network.
 - **Shifts and rotations of a small network** are strongly correlated, because the shift
   belongs to the origin, for a geocentric system 6000 km away. Their standard deviations
   are then large although the transformed points are accurate. The protocol therefore also

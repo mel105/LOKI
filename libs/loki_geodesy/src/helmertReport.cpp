@@ -27,6 +27,7 @@ namespace loki::geodesy {
 namespace {
 
 constexpr double RAD2ARCSEC   = 180.0 * 3600.0 / std::numbers::pi;
+constexpr double RAD2DEG      = 180.0 / std::numbers::pi;
 constexpr double PPM          = 1.0e6;
 constexpr double NOT_A_NUMBER = std::numeric_limits<double>::quiet_NaN();
 constexpr int    M_DECIMALS   = 4;
@@ -34,64 +35,101 @@ constexpr int    DEG_DECIMALS = 10;
 
 /// Parameters in the units and the convention of the output.
 struct ReportedParameter {
-    const char* name;
-    const char* unit;
+    std::string name;
+    std::string unit;
+    double      factor;      // from metres, radians and the plain scale, with the sign
     double      value;
     double      sigma;
     int         decimals;
 };
 
-/// Factors from metres, radians and the plain scale to the output, with the sign convention.
-Eigen::Matrix<double, HELMERT_PARAMETERS, 1> outputFactors(bool coordinateFrame)
+std::vector<ReportedParameter> reported(const HelmertEstimate& e, bool coordinateFrame)
 {
-    const double r = coordinateFrame ? -RAD2ARCSEC : RAD2ARCSEC;
-    Eigen::Matrix<double, HELMERT_PARAMETERS, 1> f;
-    f << 1.0, 1.0, 1.0, r, r, r, PPM;
-    return f;
-}
-
-std::array<ReportedParameter, HELMERT_PARAMETERS> reported(const HelmertEstimate& e,
-                                                           bool coordinateFrame)
-{
-    const std::array names{"TX", "TY", "TZ", "RX", "RY", "RZ", "scale"};
-    const auto       f = outputFactors(coordinateFrame);
-    Eigen::Matrix<double, HELMERT_PARAMETERS, 1> v;
-    v << e.transform.translation, e.transform.rotation, e.transform.scale;
-
-    std::array<ReportedParameter, HELMERT_PARAMETERS> out{};
-    for (int i = 0; i < HELMERT_PARAMETERS; ++i) {
-        const char* unit = i < 3 ? "m" : i < 6 ? "arcsec" : "ppm";
-        out[static_cast<std::size_t>(i)] = {names[static_cast<std::size_t>(i)], unit, v(i) * f(i) + 0.0,
-                                            std::sqrt(std::max(0.0, e.covariance(i, i))) * std::abs(f(i)),
-                                            i < 3 ? 5 : i < 6 ? 8 : 6};
+    std::vector<ReportedParameter> out;
+    for (const std::string& name : parameterNames(e.model)) {
+        ReportedParameter p{name, "m", 1.0, 0.0, 0.0, 5};
+        if (name == "scale") {
+            p.unit = "ppm"; p.factor = PPM; p.decimals = 6;
+        } else if (name == "R") {
+            p.unit = "deg"; p.factor = RAD2DEG; p.decimals = DEG_DECIMALS;
+        } else if (name[0] == 'R') {
+            p.unit = "arcsec"; p.factor = coordinateFrame ? -RAD2ARCSEC : RAD2ARCSEC; p.decimals = 8;
+        } else if (name[0] == 'A') {
+            p.unit = "-"; p.decimals = 12;
+        }
+        const auto i = static_cast<Eigen::Index>(out.size());
+        p.value = e.parameters(i) * p.factor + 0.0;
+        p.sigma = std::sqrt(std::max(0.0, e.covariance(i, i))) * std::abs(p.factor);
+        out.push_back(p);
     }
     return out;
 }
 
 /// Correlation of two parameters; NaN when one of them is fixed.
-double correlation(const HelmertEstimate& e, bool coordinateFrame, int i, int k)
+double correlation(const HelmertEstimate& e, const std::vector<ReportedParameter>& p,
+                   std::size_t i, std::size_t k)
 {
-    const double s = std::sqrt(e.covariance(i, i) * e.covariance(k, k));
+    const auto   r = static_cast<Eigen::Index>(i);
+    const auto   c = static_cast<Eigen::Index>(k);
+    const double s = std::sqrt(e.covariance(r, r) * e.covariance(c, c));
     if (!(s > 0.0)) return NOT_A_NUMBER;
-    const auto f = outputFactors(coordinateFrame);
-    return std::clamp(e.covariance(i, k) / s, -1.0, 1.0) * std::copysign(1.0, f(i) * f(k));
+    return std::clamp(e.covariance(r, c) / s, -1.0, 1.0)
+           * std::copysign(1.0, p[i].factor * p[k].factor);
 }
 
-Eigen::Vector3d sigmas(const Eigen::Matrix3d& covariance)
+/// Geometric meaning of the affine matrix with standard deviations.
+std::vector<ReportedParameter> affineGeometry(const HelmertEstimate& e)
+{
+    const Eigen::Matrix2d a  = e.transform.matrix;
+    const double          mx = a.col(0).norm();
+    const double          my = a.col(1).norm();
+    const double          rx = std::atan2(a(1, 0), a(0, 0));     // direction of the new X axis
+    const double          ry = std::atan2(a(1, 1), a(0, 1));     // direction of the new Y axis
+    // Derivatives by A11, A12, A21, A22.
+    Eigen::Matrix4d j = Eigen::Matrix4d::Zero();
+    j.row(0) << a(0, 0) / mx, 0.0, a(1, 0) / mx, 0.0;
+    j.row(1) << 0.0, a(0, 1) / my, 0.0, a(1, 1) / my;
+    j.row(2) << -a(1, 0) / (mx * mx), 0.0, a(0, 0) / (mx * mx), 0.0;
+    j.row(3) << 0.0, -a(1, 1) / (my * my), 0.0, a(0, 1) / (my * my);
+    j.row(3) -= j.row(2);
+    const Eigen::Matrix4d c = j * e.covariance.bottomRightCorner<4, 4>() * j.transpose();
+    const Eigen::Vector4d s = c.diagonal().cwiseMax(0.0).cwiseSqrt();
+    const double angle = std::remainder(ry - rx, 2.0 * std::numbers::pi);
+    return {{"scale of X", "ppm", PPM, (mx - 1.0) * PPM, s(0) * PPM, 4},
+            {"scale of Y", "ppm", PPM, (my - 1.0) * PPM, s(1) * PPM, 4},
+            {"rotation of X", "deg", RAD2DEG, rx * RAD2DEG, s(2) * RAD2DEG, 8},
+            {"X to Y angle", "deg", RAD2DEG, angle * RAD2DEG, s(3) * RAD2DEG, 8}};
+}
+
+CoordVector sigmas(const CoordMatrix& covariance)
 {
     return covariance.diagonal().cwiseMax(0.0).cwiseSqrt();
 }
 
-/// Rotation of a residual to east, north, up; identity for points that are not on the Earth.
-Eigen::Matrix3d localAxes(const HelmertPoint& p)
+/// Rotation of a residual to east, north, up; identity for plane and local coordinates.
+CoordMatrix localAxes(const HelmertPoint& p)
 {
-    return p.geodetic ? ecefEnuRotMat(p.geodetic->lat, p.geodetic->lon) : Eigen::Matrix3d::Identity();
+    const Eigen::Index n = p.transformed.size();
+    if (p.geodetic) return ecefEnuRotMat(p.geodetic->lat, p.geodetic->lon);
+    return CoordMatrix::Identity(n, n);
 }
 
 std::string systemOf(const HelmertSystemConfig& c)
 {
+    if (c.input.stateSize == 2) return "plane coordinates";
     if (c.input.coordSystem == "geod") return "geodetic coordinates, ellipsoid " + c.ellipsoid;
     return "Cartesian coordinates";
+}
+
+const char* modelTitle(TransformModel model)
+{
+    switch (model) {
+        case TransformModel::SIMILARITY_3D: return "3D similarity, 7 parameters";
+        case TransformModel::CONGRUENT_2D:  return "2D congruent, 3 parameters";
+        case TransformModel::SIMILARITY_2D: return "2D similarity, 4 parameters";
+        case TransformModel::AFFINE_2D:     break;
+    }
+    return "2D affine, 6 parameters";
 }
 
 const char* verdict(const HelmertResidual& r)
@@ -119,12 +157,17 @@ void HelmertAnalyzer::_writeProtocol(const HelmertResult& result, const std::str
     const bool             frame = c.rotationConvention == "coordinate_frame";
     const std::string      rule(100, '=');
     const auto cell = [&f](int width, const std::string& text) { f << std::setw(width) << text; };
+    const bool             solid = e.model == TransformModel::SIMILARITY_3D;
+    const bool             affine = e.model == TransformModel::AFFINE_2D;
+    const auto             dim   = static_cast<std::size_t>(dimensionOf(e.model));
+    const auto             parameters = reported(e, frame);
     const auto left = static_cast<std::size_t>(
         std::count_if(e.points.begin(), e.points.end(), [](const auto& r) { return !r.used; }));
 
     f << std::left << rule << "\n  LOKI HELMERT PROTOCOL\n" << rule << "\n"
       << "  Source           : " << c.source.input.file << ", " << systemOf(c.source) << "\n"
       << "  Target           : " << c.target.input.file << ", " << systemOf(c.target) << "\n"
+      << "  Model            : " << modelTitle(e.model) << "\n"
       << "  Identical points : " << e.points.size() << ", left out " << left << "\n"
       << "  Points to convert: " << result.points.size() - e.points.size() << "\n"
       << "  Accuracy of input: " << (result.knownAccuracy ? "from the files"
@@ -146,54 +189,77 @@ void HelmertAnalyzer::_writeProtocol(const HelmertResult& result, const std::str
         f << "  Sigma of a coord.: " << fixed(e.sigma0, M_DECIMALS + 1) << " m, estimated from the fit\n";
     }
 
-    f << "\nPARAMETERS\n"
-      << "  target = T + (1 + scale) * R * source, "
-      << (frame ? "R = Rz(-RZ) * Ry(-RY) * Rx(-RX), coordinate frame convention.\n"
-                : "R = Rz(RZ) * Ry(RY) * Rx(RX), position vector convention.\n")
-      << "  The other convention has the opposite signs of all three angles.\n\n  ";
+    if (e.mirrored) {
+        f << "  WARNING          : the points fit much better after a reflection. Two axes are swapped or\n"
+          << "                     one has the opposite direction in one of the files.\n";
+    }
+
+    f << "\nPARAMETERS\n";
+    if (solid) {
+        f << "  target = T + (1 + scale) * R * source, "
+          << (frame ? "R = Rz(-RZ) * Ry(-RY) * Rx(-RX), coordinate frame convention.\n"
+                    : "R = Rz(RZ) * Ry(RY) * Rx(RX), position vector convention.\n")
+          << "  The other convention has the opposite signs of all three angles.\n\n  ";
+    } else if (affine) {
+        f << "  target = T + A * source, A = (A11 A12; A21 A22).\n\n  ";
+    } else {
+        f << "  target = T + " << (parameters.size() > 3 ? "(1 + scale) * " : "")
+          << "(cos R, -sin R; sin R, cos R) * source.\n"
+          << "  R turns from the first axis towards the second one.\n\n  ";
+    }
     cell(10, "parameter"); cell(22, "value"); cell(18, "sigma"); cell(10, "unit"); f << "value/sigma\n  "
       << std::string(72, '-') << "\n";
-    for (const ReportedParameter& p : reported(e, frame)) {
+    for (const ReportedParameter& p : parameters) {
         f << "  ";
         cell(10, p.name); cell(22, fixed(p.value, p.decimals));
         cell(18, p.sigma > 0.0 ? fixed(p.sigma, p.decimals) : "fixed");
         cell(10, p.unit);
         f << (p.sigma > 0.0 ? fixed(std::abs(p.value) / p.sigma, 1) : "") << "\n";
     }
-    f << "\n  Shift at the centroid of the points (does not depend on the rotations):\n";
-    const Eigen::Vector3d cs = sigmas(e.centroidCovariance);
-    for (int i = 0; i < 3; ++i) {
+    if (affine) {
+        f << "\n  Meaning of the matrix:\n";
+        for (const ReportedParameter& p : affineGeometry(e)) {
+            f << "    ";
+            cell(16, p.name);
+            f << "= " << std::setw(18) << fixed(p.value, p.decimals) << p.unit << ", sigma "
+              << fixed(p.sigma, p.decimals) << "\n";
+        }
+    }
+    f << "\n  Shift at the centroid of the points (does not depend on the other parameters):\n";
+    const CoordVector cs = sigmas(e.centroidCovariance);
+    for (Eigen::Index i = 0; i < cs.size(); ++i) {
         f << "    d" << "XYZ"[i] << " = " << std::setw(18) << fixed(e.centroidShift(i), 5) << "m, sigma "
           << fixed(cs(i), 5) << " m\n";
     }
 
-    f << "\n  Matrix (1 + scale) * R:\n";
-    const Eigen::Matrix3d m = e.transform.matrix();
-    for (int i = 0; i < 3; ++i) {
+    f << "\n  Matrix of the transformation:\n";
+    const CoordMatrix& m = e.transform.matrix;
+    for (Eigen::Index i = 0; i < m.rows(); ++i) {
         f << "    ";
-        for (int k = 0; k < 3; ++k) cell(22, fixed(m(i, k), 15));
+        for (Eigen::Index k = 0; k < m.cols(); ++k) cell(22, fixed(m(i, k), 15));
         f << "\n";
     }
 
     f << "\n  Correlations:\n    " << std::setw(8) << "";
-    const auto parameters = reported(e, frame);
     for (const ReportedParameter& p : parameters) cell(9, p.name);
     f << "\n";
-    for (int i = 0; i < HELMERT_PARAMETERS; ++i) {
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
         f << "    ";
-        cell(8, parameters[static_cast<std::size_t>(i)].name);
-        for (int k = 0; k <= i; ++k) cell(9, fixed(correlation(e, frame, i, k), 3));
+        cell(8, parameters[i].name);
+        for (std::size_t k = 0; k <= i; ++k) cell(9, fixed(correlation(e, parameters, i, k), 3));
         f << "\n";
     }
 
     f << "\nRESIDUALS OF THE IDENTICAL POINTS\n"
       << "  Target minus transformed source [m]"
-      << (result.onEarth ? ", to the east, north and up.\n" : " in the axes X, Y, Z.\n")
+      << (result.onEarth ? ", to the east, north and up.\n" : " in the axes of the target.\n")
       << "  Redundancy: share of an error of the point that its residual shows, 0 - 1.\n"
       << "  p-value: chance of such residuals without a gross error, test level "
       << c.significance << ".\n\n  ";
     cell(14, "point");
-    for (const char* n : result.onEarth ? std::array{"east", "north", "up"} : std::array{"dX", "dY", "dZ"}) cell(12, n);
+    const std::array axes = result.onEarth ? std::array{"east", "north", "up"}
+                                           : std::array{"dX", "dY", "dZ"};
+    for (std::size_t k = 0; k < dim; ++k) cell(12, axes[k]);
     cell(12, "length"); cell(12, "redundancy"); cell(12, "p-value"); f << "test\n  "
       << std::string(98, '-') << "\n";
     for (const HelmertPoint& p : result.points) {
@@ -201,7 +267,7 @@ void HelmertAnalyzer::_writeProtocol(const HelmertResult& result, const std::str
         const HelmertResidual& r = e.points[*p.residual];
         f << "  ";
         cell(14, p.id + " ");
-        for (const double v : Eigen::Vector3d(localAxes(p) * r.residual)) cell(12, fixed(v, M_DECIMALS));
+        for (const double v : CoordVector(localAxes(p) * r.residual)) cell(12, fixed(v, M_DECIMALS));
         cell(12, fixed(r.residual.norm(), M_DECIMALS));
         cell(12, fixed(r.redundancy, 2));
         cell(12, fixed(r.pValue, 5));
@@ -213,16 +279,17 @@ void HelmertAnalyzer::_writeProtocol(const HelmertResult& result, const std::str
           << "  The accuracy has the part of the parameters"
           << (result.knownAccuracy ? " and of the source coordinates.\n\n  "
                                    : " only, the source file has none.\n\n  ");
-        cell(14, "point"); cell(18, "X [m]"); cell(18, "Y [m]"); cell(18, "Z [m]");
-        cell(10, "sigma X"); cell(10, "sigma Y"); f << "sigma Z [m]\n  " << std::string(98, '-') << "\n";
+        cell(14, "point");
+        for (std::size_t k = 0; k < dim; ++k) cell(18, std::string(1, "XYZ"[k]) + " [m]");
+        for (std::size_t k = 0; k < dim; ++k) cell(12, std::string("sigma ") + "XYZ"[k]);
+        f << "\n  " << std::string(98, '-') << "\n";
         for (const HelmertPoint& p : result.points) {
             if (p.residual) continue;
             f << "  ";
             cell(14, p.id + " ");
             for (const double v : p.transformed) cell(18, fixed(v, M_DECIMALS));
-            const Eigen::Vector3d s = sigmas(*p.covariance);
-            cell(10, fixed(s.x(), M_DECIMALS)); cell(10, fixed(s.y(), M_DECIMALS));
-            f << fixed(s.z(), M_DECIMALS) << "\n";
+            for (const double v : sigmas(*p.covariance)) cell(12, fixed(v, M_DECIMALS));
+            f << "\n";
         }
         if (result.onEarth) {
             f << "\n  Geodetic coordinates, ellipsoid " << c.target.ellipsoid << ":\n\n  ";
@@ -250,10 +317,12 @@ void HelmertAnalyzer::_writeCsv(const HelmertResult& result, const std::string& 
     const std::string      base  = "helmert_" + dataset + "_";
     const HelmertEstimate& e     = result.estimate;
     const bool             frame = m_cfg.helmert.rotationConvention == "coordinate_frame";
+    const auto             dim   = static_cast<std::size_t>(dimensionOf(e.model));
     {
+        const auto               parameters = reported(e, frame);
         std::vector<std::string> names, units;
         std::vector<double>      values, sigma;
-        for (const ReportedParameter& p : reported(e, frame)) {
+        for (const ReportedParameter& p : parameters) {
             names.emplace_back(p.name);
             units.emplace_back(p.unit);
             values.push_back(p.value);
@@ -264,14 +333,17 @@ void HelmertAnalyzer::_writeCsv(const HelmertResult& result, const std::string& 
         table.add("value", values);
         table.add("sigma", sigma);
         table.addText("unit", units);
-        for (int k = 0; k < HELMERT_PARAMETERS; ++k) {
+        for (std::size_t k = 0; k < parameters.size(); ++k) {
             std::vector<double> column;
-            for (int i = 0; i < HELMERT_PARAMETERS; ++i) column.push_back(correlation(e, frame, i, k));
-            table.add("correlation_" + names[static_cast<std::size_t>(k)], column);
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                column.push_back(correlation(e, parameters, i, k));
+            }
+            table.add("correlation_" + names[k], column);
         }
         table.add("sigma0", e.sigma0);
         table.add("redundancy", static_cast<double>(e.dof));
-        table.addText("rotation_convention", {m_cfg.helmert.rotationConvention});
+        table.addText("model", {m_cfg.helmert.model});
+        if (dim == 3) table.addText("rotation_convention", {m_cfg.helmert.rotationConvention});
         table.write(m_cfg.csvDir / (base + "parameters.csv"));
     }
 
@@ -290,17 +362,18 @@ void HelmertAnalyzer::_writeCsv(const HelmertResult& result, const std::string& 
         for (const HelmertPoint& p : result.points) column.push_back(value(p));
         table.add(name, column);
     };
-    for (int k = 0; k < 3; ++k) {
-        const char axis = "xyz"[k];
-        add(std::string(1, axis) + "_m", [k](const HelmertPoint& p) { return p.transformed(k); });
+    for (std::size_t k = 0; k < dim; ++k) {
+        const auto i = static_cast<Eigen::Index>(k);
+        add(std::string(1, "xyz"[k]) + "_m", [i](const HelmertPoint& p) { return p.transformed(i); });
     }
     if (result.onEarth) {
         add("lat_deg", [](const HelmertPoint& p) { return p.geodetic->lat; });
         add("lon_deg", [](const HelmertPoint& p) { return p.geodetic->lon; });
         add("h_m", [](const HelmertPoint& p) { return p.geodetic->h; });
     }
-    for (int i = 0; i < 3; ++i) {
-        for (int k = i; k < 3; ++k) {
+    const auto coordinates = static_cast<Eigen::Index>(dim);
+    for (Eigen::Index i = 0; i < coordinates; ++i) {
+        for (Eigen::Index k = i; k < coordinates; ++k) {
             add(std::string("cov_") + "xyz"[i] + "xyz"[k] + "_m2", [i, k](const HelmertPoint& p) {
                 return p.covariance ? (*p.covariance)(i, k) : NOT_A_NUMBER;
             });
@@ -308,19 +381,21 @@ void HelmertAnalyzer::_writeCsv(const HelmertResult& result, const std::string& 
     }
     // Residuals and their standard deviations in the axes of the plots.
     const auto addResiduals = [&](const std::string& axes, auto rotation) {
-        for (int k = 0; k < 3; ++k) {
+        for (Eigen::Index k = 0; k < coordinates; ++k) {
             const std::string axis(1, axes[static_cast<std::size_t>(k)]);
             add("residual_" + axis + "_m", [&, k](const HelmertPoint& p) {
                 return p.residual ? (rotation(p) * e.points[*p.residual].residual)(k) : NOT_A_NUMBER;
             });
             add("sigma_residual_" + axis + "_m", [&, k](const HelmertPoint& p) {
                 if (!p.residual) return NOT_A_NUMBER;
-                const Eigen::Matrix3d r = rotation(p);
+                const CoordMatrix r = rotation(p);
                 return sigmas(r * e.points[*p.residual].covariance * r.transpose())(k);
             });
         }
     };
-    addResiduals("xyz", [](const HelmertPoint&) -> Eigen::Matrix3d { return Eigen::Matrix3d::Identity(); });
+    addResiduals("xyz", [coordinates](const HelmertPoint&) -> CoordMatrix {
+        return CoordMatrix::Identity(coordinates, coordinates);
+    });
     if (result.onEarth) addResiduals("enu", localAxes);
     add("redundancy", [&](const HelmertPoint& p) {
         return p.residual ? e.points[*p.residual].redundancy : NOT_A_NUMBER;
@@ -328,6 +403,7 @@ void HelmertAnalyzer::_writeCsv(const HelmertResult& result, const std::string& 
     add("p_value", [&](const HelmertPoint& p) {
         return p.residual ? e.points[*p.residual].pValue : NOT_A_NUMBER;
     });
+    if (dim == 2) table.addText("axes", {m_cfg.helmert.planeAxes});
     table.add("significance", m_cfg.helmert.significance);
     table.add("sigma0", e.sigma0);
     table.write(m_cfg.csvDir / (base + "points.csv"));

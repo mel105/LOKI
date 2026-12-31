@@ -92,6 +92,7 @@ loki_add_e2e(geodesy_line     loki_geodesy_app)
 loki_add_e2e(geodesy_polygon  loki_geodesy_app)
 loki_add_e2e(transform        loki_transform_app)
 loki_add_e2e(helmert          loki_helmert_app)
+loki_add_e2e(helmert_2d       loki_helmert_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".

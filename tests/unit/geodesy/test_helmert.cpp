@@ -31,7 +31,7 @@ constexpr double SIGMA  = 0.01;
 
 /// Points in a box around a centre, without errors.
 std::vector<IdenticalPoint> network(int n, const Eigen::Vector3d& centre, double size,
-                                    const SimilarityTransform& t, std::uint32_t seed = 3)
+                                    const LinearTransform& t, std::uint32_t seed = 3)
 {
     std::mt19937                           rng(seed);
     std::uniform_real_distribution<double> box(-size, size);
@@ -75,25 +75,34 @@ HelmertAppConfig config()
     return cfg;
 }
 
+/// Transformation that changes nothing.
+const LinearTransform NONE = similarity3d({0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 0.0);
+
 const Eigen::Vector3d EUROPE(3980000.0, 1350000.0, 4780000.0);
 
 } // namespace
 
 TEST_CASE("Helmert: exact points give the exact parameters", "[geodesy][helmert]")
 {
-    const std::vector<SimilarityTransform> cases{
+    struct Case {
+        Eigen::Vector3d translation, rotation;
+        double          scale;
+    };
+    const std::vector<Case> cases{
         {{485.0, 169.5, 483.8}, {-7.8 * ARCSEC, -4.4 * ARCSEC, -4.1 * ARCSEC}, -3.0e-6},
         {{100.0, -200.0, 50.0}, {2.1, -1.2, -2.9}, 0.3},
         {{0.0, 0.0, 0.0}, {-3.1, 1.4, 0.2}, -0.5}};
-    for (const SimilarityTransform& t : cases) {
+    for (const Case& c : cases) {
+        const LinearTransform t = similarity3d(c.translation, c.rotation, c.scale);
         for (const Eigen::Vector3d& centre : {Eigen::Vector3d(0.0, 0.0, 0.0), EUROPE}) {
             const auto            points = network(5, centre, 1.0e5, t);
             const HelmertEstimate e      = estimateHelmert(points, {});
             for (const IdenticalPoint& p : points) {
                 CHECK_THAT((e.transform.apply(p.source) - p.target).norm(), WithinAbs(0.0, 1.0e-7));
             }
-            CHECK_THAT((e.transform.rotation - t.rotation).norm(), WithinAbs(0.0, 1.0e-13));
-            CHECK_THAT(e.transform.scale, WithinAbs(t.scale, 1.0e-13));
+            CHECK_THAT((e.parameters.segment(3, 3) - c.rotation).norm(), WithinAbs(0.0, 1.0e-13));
+            CHECK_THAT(e.parameters(6), WithinAbs(c.scale, 1.0e-13));
+            CHECK_FALSE(e.mirrored);
             CHECK(e.dof == 8);
         }
     }
@@ -104,29 +113,29 @@ TEST_CASE("Helmert: published parameters of ITRF2020 to ETRF2000 are found",
 {
     const FrameTransform frame(ReferenceFrame::ITRF2020, ReferenceFrame::ETRF2000, 2024.0, 2024.0);
     const AffineMap      map = frame.map(3);
-    auto                 points = network(8, Eigen::Vector3d::Zero(), 6.0e6, {});
+    auto                 points = network(8, Eigen::Vector3d::Zero(), 6.0e6, NONE);
     for (IdenticalPoint& p : points) p.target = map.matrix * p.source + map.offset;
     const HelmertEstimate e = estimateHelmert(points, {});
     // The published matrix is linearised: I + scale + rotation.
-    CHECK_THAT((e.transform.translation - Eigen::Vector3d(map.offset)).norm(), WithinAbs(0.0, 1.0e-7));
-    CHECK_THAT(e.transform.scale, WithinAbs(map.matrix(0, 0) - 1.0, 1.0e-13));
-    CHECK_THAT(e.transform.rotation.x(), WithinAbs(map.matrix(2, 1), 1.0e-13));
-    CHECK_THAT(e.transform.rotation.y(), WithinAbs(map.matrix(0, 2), 1.0e-13));
-    CHECK_THAT(e.transform.rotation.z(), WithinAbs(map.matrix(1, 0), 1.0e-13));
+    CHECK_THAT((e.transform.translation - CoordVector(map.offset)).norm(), WithinAbs(0.0, 1.0e-7));
+    CHECK_THAT(e.parameters(6), WithinAbs(map.matrix(0, 0) - 1.0, 1.0e-13));
+    CHECK_THAT(e.parameters(3), WithinAbs(map.matrix(2, 1), 1.0e-13));
+    CHECK_THAT(e.parameters(4), WithinAbs(map.matrix(0, 2), 1.0e-13));
+    CHECK_THAT(e.parameters(5), WithinAbs(map.matrix(1, 0), 1.0e-13));
 }
 
 TEST_CASE("Helmert: fixed parameters stay zero", "[geodesy][helmert]")
 {
     // Only the rotation about Z and the shift in X and Y, a large angle.
-    const SimilarityTransform t{{30.0, -20.0, 0.0}, {0.0, 0.0, 2.7}, 0.0};
+    const LinearTransform t = similarity3d({30.0, -20.0, 0.0}, {0.0, 0.0, 2.7}, 0.0);
     HelmertSettings           s;
     s.estimated = {true, true, false, false, false, true, false};
     const HelmertEstimate e = estimateHelmert(network(3, Eigen::Vector3d::Zero(), 50.0, t), s);
     CHECK_THAT((e.transform.translation - t.translation).norm(), WithinAbs(0.0, 1.0e-11));
-    CHECK_THAT(e.transform.rotation.z(), WithinAbs(2.7, 1.0e-13));
+    CHECK_THAT(e.parameters(5), WithinAbs(2.7, 1.0e-13));
     CHECK(e.transform.translation.z() == 0.0);
-    CHECK(e.transform.rotation.x() == 0.0);
-    CHECK(e.transform.scale == 0.0);
+    CHECK(e.parameters(3) == 0.0);
+    CHECK(e.parameters(6) == 0.0);
     CHECK(e.covariance(2, 2) == 0.0);
     CHECK(e.covariance(3, 3) == 0.0);
     CHECK(e.covariance(5, 5) > 0.0);
@@ -135,7 +144,9 @@ TEST_CASE("Helmert: fixed parameters stay zero", "[geodesy][helmert]")
 
 TEST_CASE("Helmert: accuracy and tests agree with a simulation", "[geodesy][helmert]")
 {
-    const SimilarityTransform t{{10.0, 20.0, 30.0}, {0.5, -0.3, 1.8}, 1.0e-3};
+    const LinearTransform t = similarity3d({10.0, 20.0, 30.0}, {0.5, -0.3, 1.8}, 1.0e-3);
+    Eigen::VectorXd           truth(7);
+    truth << 10.0, 20.0, 30.0, 0.5, -0.3, 1.8, 1.0e-3;
     const auto                exact = network(6, {400.0, 300.0, 100.0}, 100.0, t);
     const Eigen::Vector3d     extra(450.0, 250.0, 180.0);
     HelmertSettings           apriori;
@@ -146,7 +157,7 @@ TEST_CASE("Helmert: accuracy and tests agree with a simulation", "[geodesy][helm
 
     constexpr int     RUNS = 2000;
     std::mt19937      rng(11);
-    HelmertCovariance sum      = HelmertCovariance::Zero();
+    Eigen::MatrixXd   sum      = Eigen::MatrixXd::Zero(7, 7);
     Eigen::Matrix3d   extraSum = Eigen::Matrix3d::Zero();
     double            sigma2 = 0.0;
     int               alarmsPriori = 0, alarmsPosteriori = 0;
@@ -155,9 +166,7 @@ TEST_CASE("Helmert: accuracy and tests agree with a simulation", "[geodesy][helm
         auto points = exact;
         addNoise(points, rng);
         e = estimateHelmert(points, apriori);
-        Eigen::Matrix<double, HELMERT_PARAMETERS, 1> d;
-        d << e.transform.translation - t.translation, e.transform.rotation - t.rotation,
-            e.transform.scale - t.scale;
+        const Eigen::VectorXd d = e.parameters - truth;
         sum += d * d.transpose();
         const Eigen::Vector3d x = e.transform.apply(extra) - t.apply(extra);
         extraSum += x * x.transpose();
@@ -168,7 +177,7 @@ TEST_CASE("Helmert: accuracy and tests agree with a simulation", "[geodesy][helm
         }
     }
     // The standard deviation of a simulated variance is sqrt(2 / RUNS) = 3 %.
-    for (int i = 0; i < HELMERT_PARAMETERS; ++i) {
+    for (int i = 0; i < 7; ++i) {
         CHECK_THAT(sum(i, i) / RUNS, WithinRel(e.covariance(i, i), 0.12));
     }
     const Eigen::Matrix3d extraCovariance = e.transformedCovariance(extra, Eigen::Matrix3d::Zero());
@@ -181,7 +190,7 @@ TEST_CASE("Helmert: accuracy and tests agree with a simulation", "[geodesy][helm
 
 TEST_CASE("Helmert: a gross error is found and left out", "[geodesy][helmert]")
 {
-    const SimilarityTransform t{{485.0, 169.5, 483.8}, {-7.8 * ARCSEC, 0.0, 0.0}, -3.0e-6};
+    const LinearTransform t = similarity3d({485.0, 169.5, 483.8}, {-7.8 * ARCSEC, 0.0, 0.0}, -3.0e-6);
     auto                      points = network(10, EUROPE, 5.0e4, t);
     std::mt19937              rng(5);
     addNoise(points, rng);
@@ -204,7 +213,7 @@ TEST_CASE("Helmert: a gross error is found and left out", "[geodesy][helmert]")
 
 TEST_CASE("Helmert: wrong input is refused", "[geodesy][helmert]")
 {
-    const auto two = network(2, Eigen::Vector3d::Zero(), 100.0, {});
+    const auto two = network(2, Eigen::Vector3d::Zero(), 100.0, NONE);
     CHECK_THROWS_AS(estimateHelmert(two, {}), DataException);
     CHECK_THROWS_AS(estimateHelmert({}, {}), DataException);
 
@@ -216,7 +225,7 @@ TEST_CASE("Helmert: wrong input is refused", "[geodesy][helmert]")
     }
     CHECK_THROWS_AS(estimateHelmert(line, {}), SingularMatrixException);
 
-    auto exact = network(5, Eigen::Vector3d::Zero(), 100.0, {});
+    auto exact = network(5, Eigen::Vector3d::Zero(), 100.0, NONE);
     exact[1].sourceCovariance.setZero();
     CHECK_NOTHROW(estimateHelmert(exact, {}));
     exact[1].targetCovariance.setZero();
@@ -225,7 +234,7 @@ TEST_CASE("Helmert: wrong input is refused", "[geodesy][helmert]")
 
 TEST_CASE("HelmertAnalyzer: points are paired by their names", "[geodesy][helmert]")
 {
-    const SimilarityTransform t{{485.0, 169.5, 483.8}, {-7.8 * ARCSEC, 2.0 * ARCSEC, 0.0}, -3.0e-6};
+    const LinearTransform t = similarity3d({485.0, 169.5, 483.8}, {-7.8 * ARCSEC, 2.0 * ARCSEC, 0.0}, -3.0e-6);
     std::vector<Eigen::Vector3d> source;
     // Points on the Earth in central Europe.
     for (const auto& [lat, lon] : {std::pair{48.0, 17.0}, {49.0, 18.0}, {48.5, 21.0}, {49.2, 20.0},
@@ -296,4 +305,150 @@ TEST_CASE("HelmertConfigLoader: values are checked", "[geodesy][helmert]")
     wrong = j;
     wrong.erase("target");
     CHECK_THROWS_AS(HelmertConfigLoader::parse(wrong), ConfigException);
+}
+
+// -----------------------------------------------------------------------------
+//  Plane models
+// -----------------------------------------------------------------------------
+
+namespace {
+
+std::vector<IdenticalPoint> plan(int n, const Eigen::Vector2d& centre, double size,
+                                 const LinearTransform& t)
+{
+    std::mt19937                           rng(8);
+    std::uniform_real_distribution<double> box(-size, size);
+    std::vector<IdenticalPoint>            points;
+    for (int i = 0; i < n; ++i) {
+        const double          x = box(rng), y = box(rng);
+        const Eigen::Vector2d p = centre + Eigen::Vector2d(x, y);
+        points.push_back({"P" + std::to_string(i), p, t.apply(p),
+                          SIGMA * SIGMA * Eigen::Matrix2d::Identity(),
+                          4.0 * SIGMA * SIGMA * Eigen::Matrix2d::Identity()});
+    }
+    return points;
+}
+
+HelmertSettings plane(TransformModel model)
+{
+    HelmertSettings s;
+    s.model = model;
+    return s;
+}
+
+} // namespace
+
+TEST_CASE("Helmert 2D: exact points give the exact parameters", "[geodesy][helmert]")
+{
+    const Eigen::Vector2d jtsk(480000.0, 1230000.0);
+    for (const double rotation : {0.0, 0.7, 2.9, -3.1}) {
+        const auto t = similarity2d({450000.0, 1200000.0}, rotation, -1.0e-4);
+        const auto e = estimateHelmert(plan(4, jtsk, 500.0, t), plane(TransformModel::SIMILARITY_2D));
+        CHECK_THAT(e.parameters(2), WithinAbs(rotation, 1.0e-12));
+        CHECK_THAT(e.parameters(3), WithinAbs(-1.0e-4, 1.0e-12));
+        CHECK(e.dof == 4);
+        CHECK_FALSE(e.mirrored);
+
+        const auto c = similarity2d({450000.0, 1200000.0}, rotation, 0.0);
+        const auto f = estimateHelmert(plan(4, jtsk, 500.0, c), plane(TransformModel::CONGRUENT_2D));
+        CHECK_THAT(f.parameters(2), WithinAbs(rotation, 1.0e-12));
+        CHECK(f.dof == 5);
+    }
+    LinearTransform a = similarity2d({450000.0, 1200000.0}, 0.0, 0.0);
+    a.matrix << -0.9, 0.3, 0.2, 1.1;              // also a reflection
+    const auto points = plan(5, jtsk, 500.0, a);
+    const auto e      = estimateHelmert(points, plane(TransformModel::AFFINE_2D));
+    CHECK((e.transform.matrix - a.matrix).cwiseAbs().maxCoeff() < 1.0e-11);
+    CHECK((e.transform.apply(points[0].source) - points[0].target).norm() < 1.0e-8);
+    CHECK(e.dof == 4);
+    CHECK_FALSE(e.mirrored);
+}
+
+TEST_CASE("Helmert 2D: accuracy and tests agree with a simulation", "[geodesy][helmert]")
+{
+    LinearTransform affine = similarity2d({1000.0, 5000.0}, 0.4, 0.0);
+    affine.matrix << 0.8, 0.5, -0.4, 1.2;
+    const auto rotated = similarity2d({1000.0, 5000.0}, 2.2, 1.0e-3);
+    for (const auto& [model, t] : {std::pair{TransformModel::SIMILARITY_2D, rotated},
+                                   std::pair{TransformModel::AFFINE_2D, affine}}) {
+        const auto      exact = plan(6, {300.0, 200.0}, 100.0, t);
+        HelmertSettings s     = plane(model);
+        s.scaleBySigma0       = false;
+        s.significance        = 0.05;
+        HelmertSettings posterior = s;
+        posterior.scaleBySigma0   = true;
+        const Eigen::VectorXd truth = estimateHelmert(exact, s).parameters;
+
+        constexpr int    RUNS = 2000;
+        std::mt19937     rng(21);
+        std::normal_distribution<double> normal;
+        Eigen::VectorXd  sum = Eigen::VectorXd::Zero(truth.size());
+        int              alarms = 0, posteriorAlarms = 0;
+        HelmertEstimate  e;
+        for (int r = 0; r < RUNS; ++r) {
+            auto points = exact;
+            for (IdenticalPoint& p : points) {
+                for (int i = 0; i < 2; ++i) {
+                    p.source(i) += SIGMA * normal(rng);
+                    p.target(i) += 2.0 * SIGMA * normal(rng);
+                }
+            }
+            e = estimateHelmert(points, s);
+            sum += (e.parameters - truth).cwiseAbs2();
+            for (const auto& p : e.points) alarms += p.suspicious ? 1 : 0;
+            for (const auto& p : estimateHelmert(points, posterior).points) {
+                posteriorAlarms += p.suspicious ? 1 : 0;
+            }
+        }
+        for (Eigen::Index i = 0; i < truth.size(); ++i) {
+            CHECK_THAT(sum(i) / RUNS, WithinRel(e.covariance(i, i), 0.12));
+        }
+        CHECK_THAT(alarms / (6.0 * RUNS), WithinAbs(0.05, 0.01));
+        CHECK_THAT(posteriorAlarms / (6.0 * RUNS), WithinAbs(0.05, 0.01));
+    }
+}
+
+TEST_CASE("Helmert: swapped axes are recognised", "[geodesy][helmert]")
+{
+    std::mt19937 rng(2);
+    auto         swapped = plan(6, {0.0, 0.0}, 100.0, similarity2d({5.0, 6.0}, 0.3, 0.0));
+    for (IdenticalPoint& p : swapped) p.target = Eigen::Vector2d(p.target(1), p.target(0));
+    CHECK(estimateHelmert(swapped, plane(TransformModel::SIMILARITY_2D)).mirrored);
+
+    auto solid = network(6, Eigen::Vector3d::Zero(), 100.0, NONE);
+    for (IdenticalPoint& p : solid) p.target(2) = -p.target(2);
+    addNoise(solid, rng);
+    CHECK(estimateHelmert(solid, {}).mirrored);
+
+    // A flat network fits with both signs of the third axis: no alarm.
+    auto flat = network(6, Eigen::Vector3d::Zero(), 100.0, NONE);
+    for (IdenticalPoint& p : flat) p.source(2) = p.target(2) = 0.0;
+    addNoise(flat, rng);
+    CHECK_FALSE(estimateHelmert(flat, {}).mirrored);
+}
+
+TEST_CASE("Helmert 2D: files with and without a height", "[geodesy][helmert]")
+{
+    const auto t = similarity2d({450000.0, 1200000.0}, 1.0, 0.0);
+    auto       points = plan(4, {0.0, 0.0}, 100.0, t);
+    CHECK_THROWS_AS(estimateHelmert(points, {}), DataException);       // 2 coordinates, 3D model
+    points.resize(2);
+    CHECK_THROWS_AS(estimateHelmert(points, plane(TransformModel::AFFINE_2D)), DataException);
+
+    const auto path = std::filesystem::temp_directory_path()
+                    / ("loki_test_helmert_" + std::to_string(std::random_device{}()) + ".csv");
+    GeodesyInputConfig input;
+    input.file           = path.string();
+    input.pointNames     = true;
+    input.stateSize      = 2;
+    input.accuracyFormat = "sigma_correlation";
+    const auto load = [&](const std::string& text) {
+        { std::ofstream(path) << text; }
+        return io::GeodesyLoader(AppConfig{}, input).load();
+    };
+    CHECK(load("A;1;2;300\nB;3;4;310\n").covariances.empty());
+    const auto r = load("A;1;2;0.1;0.2;0.5\n");
+    CHECK_THAT(r.covariances[0](0, 1), WithinAbs(0.01, 1.0e-15));
+    CHECK_THROWS_AS(load("A;1;2;300;1;0;0;1;0;1\n"), ParseException);
+    std::filesystem::remove(path);
 }

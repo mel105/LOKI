@@ -1,13 +1,29 @@
 {
+    "helmert.model": {
+        "options": [
+            "similarity_3d",
+            "congruent_2d",
+            "similarity_2d",
+            "affine_2d"
+        ],
+        "help": "similarity_3d = X, Y, Z: three shifts, three rotations and a scale. In a plane: congruent_2d = two shifts and a rotation, sizes stay; similarity_2d = also a scale, shapes stay; affine_2d = each axis has its own scale and direction, parallel lines stay parallel."
+    },
+    "helmert.plane_axes": {
+        "options": [
+            "en",
+            "yx"
+        ],
+        "help": "Axes of the target file of the 2D models, used only to draw the map with the north at the top. en = east, north; yx = Y to the west, X to the south as in S-JTSK."
+    },
     "helmert.source.file": {
-        "help": "File with the points in the first system, relative to INPUT. One point in a line: name, three coordinates, then optionally six accuracy columns. Points are paired by their names."
+        "help": "File with the points in the first system, relative to INPUT. One point in a line: name, coordinates, then optionally the accuracy: six columns for X, Y, Z, three for a plane. Points are paired by their names."
     },
     "helmert.source.coord_system": {
         "options": [
             "ecef",
             "geod"
         ],
-        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]."
+        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]. Not used by the 2D models."
     },
     "helmert.source.ellipsoid": {
         "options": [
@@ -24,7 +40,7 @@
             "covariance",
             "sigma_correlation"
         ],
-        "help": "The six columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33; sigma_correlation = three standard deviations, then the correlations 12, 13, 23."
+        "help": "Columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33 (plane 11, 12, 22); sigma_correlation = the standard deviations, then the correlations 12, 13, 23 (plane 12)."
     },
     "helmert.source.length_unit": {
         "options": [
@@ -43,14 +59,14 @@
         "help": "Unit of the accuracy of latitude and longitude, only for geod. length = in length_unit along the meridian and the parallel."
     },
     "helmert.target.file": {
-        "help": "File with the points in the second system, relative to INPUT. One point in a line: name, three coordinates, then optionally six accuracy columns. Points are paired by their names."
+        "help": "File with the points in the second system, relative to INPUT. One point in a line: name, coordinates, then optionally the accuracy: six columns for X, Y, Z, three for a plane. Points are paired by their names."
     },
     "helmert.target.coord_system": {
         "options": [
             "ecef",
             "geod"
         ],
-        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]."
+        "help": "ecef = X, Y, Z [m] of any Cartesian system, also a local one; geod = latitude, longitude [deg], ellipsoidal height [m]. Not used by the 2D models."
     },
     "helmert.target.ellipsoid": {
         "options": [
@@ -67,7 +83,7 @@
             "covariance",
             "sigma_correlation"
         ],
-        "help": "The six columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33; sigma_correlation = three standard deviations, then the correlations 12, 13, 23."
+        "help": "Columns after the coordinates. covariance = 11, 12, 13, 22, 23, 33 (plane 11, 12, 22); sigma_correlation = the standard deviations, then the correlations 12, 13, 23 (plane 12)."
     },
     "helmert.target.length_unit": {
         "options": [
@@ -110,24 +126,24 @@
         "help": "Level of the test for a gross error, 0.001 = one good point of a thousand is marked by mistake."
     },
     "helmert.estimate.tx": {
-        "help": "Shift along X: on = estimated, off = fixed to zero."
+        "help": "Shift along X: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.ty": {
-        "help": "Shift along Y: on = estimated, off = fixed to zero."
+        "help": "Shift along Y: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.tz": {
-        "help": "Shift along Z: on = estimated, off = fixed to zero."
+        "help": "Shift along Z: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.rx": {
-        "help": "Rotation about X: on = estimated, off = fixed to zero."
+        "help": "Rotation about X: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.ry": {
-        "help": "Rotation about Y: on = estimated, off = fixed to zero."
+        "help": "Rotation about Y: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.rz": {
-        "help": "Rotation about Z: on = estimated, off = fixed to zero."
+        "help": "Rotation about Z: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     },
     "helmert.estimate.scale": {
-        "help": "Scale: on = estimated, off = fixed to zero."
+        "help": "Scale: on = estimated, off = fixed to zero. Only for the model similarity_3d."
     }
 }
