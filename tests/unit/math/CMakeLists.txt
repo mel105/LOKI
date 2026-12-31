@@ -8,6 +8,12 @@ loki_add_test_exe(
 )
 
 loki_add_test_exe(
+    NAME    test_graph
+    SOURCES test_graph.cpp
+    LIBS    loki_core
+)
+
+loki_add_test_exe(
     NAME    test_errorEllipse
     SOURCES test_errorEllipse.cpp
     LIBS    loki_core

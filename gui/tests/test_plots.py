@@ -382,6 +382,21 @@ def program_tables() -> dict:
              {"parameter": ["TX", "RZ", "scale"], "value": [1, 2, 0], "sigma": [0.1, 0.2, 0],
               "unit": ["m", "arcsec", "ppm"], "correlation_TX": [1, 0.5, "nan"],
               "correlation_RZ": [0.5, 1, "nan"]}, ["correlation"])],
+        "network": [
+            ("network_T_points.csv",
+             {"point": ["A", "B", "C"], "role": ["fixed", "weighted", "new"],
+              "x_m": [0, 10, 5], "y_m": [0, 1, 9], "height_m": [100, 101, 102],
+              "sigma_m": [0, 0.001, 0.002], "axes": ["en"]}, ["network_map", "height_accuracy"]),
+            ("network_T_observations.csv",
+             {"from": ["A", "B", "C"], "to": ["B", "C", "A"], "sigma_m": [0.001] * 3,
+              "correction_m": [0.001, -0.002, 0.05], "sigma_correction_m": [0.001] * 3,
+              "test": ["ok", "SUSPICIOUS", "left out"]}, ["corrections"]),
+            ("network_T_closures.csv",
+             {"type": ["loop", "line"], "route": ["A - B - C - A", "A - B"],
+              "closure_m": [0.05, -0.001], "limit_m": [0.004, 0.003]}, ["closures"]),
+            ("network_T_covariance.csv",
+             {"point_1": ["B", "B", "C"], "point_2": ["B", "C", "C"],
+              "covariance_m2": [1e-6, 1e-6, 4e-6], "correlation": [1, 0.5, 1]}, ["correlation"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -434,7 +449,7 @@ class AllProgramsTest(unittest.TestCase):
                     if expected is None:
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
-                                                 "gnss") else "T_c"
+                                                 "network", "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -442,6 +457,27 @@ class AllProgramsTest(unittest.TestCase):
                 self.assertEqual(kinds, set(plots.PLOTTERS[program].suffixes))
                 # Two tables of one run must not write the same image.
                 self.assertEqual(len(drawn), len(set(drawn)))
+
+    def test_network_without_coordinates(self):
+        """A point without coordinates: a scheme; two measurements of one line are both seen."""
+        from studio.plots import network
+        with tempfile.TemporaryDirectory() as tmp:
+            for x in ([480000, 480100, 480050], [480000, "nan", 480050]):
+                path = os.path.join(tmp, "network_T_points.csv")
+                write_table(path, {"point": ["A", "B", "C"], "role": ["fixed", "new", "new"],
+                                   "x_m": x, "y_m": [1230000, 1230020, 1230100],
+                                   "height_m": [1, 2, 3], "sigma_m": [0, 0.001, 0.001],
+                                   "axes": ["yx"]})
+                write_table(os.path.join(tmp, "network_T_observations.csv"),
+                            {"from": ["A", "B", "B"], "to": ["B", "A", "C"],
+                             "sigma_m": [0.001, 0.001, 0.002], "correction_m": [0, 0, 0],
+                             "sigma_correction_m": [0.001, 0.001, 0], "test": ["ok"] * 3})
+                ax = dict(network.figures(path))["network_map"].axes[0]
+                schematic = "nan" in x
+                self.assertEqual(ax.xaxis_inverted(), not schematic)
+                self.assertEqual(len(ax.get_xticks()) == 0, schematic)
+                bends = {a.arrowprops["connectionstyle"] for a in ax.texts if a.arrowprops}
+                self.assertEqual(len(bends), 2)
 
     def test_helmert_in_a_plane(self):
         from studio.plots import helmert
@@ -599,7 +635,7 @@ class GnuplotOffTest(unittest.TestCase):
         """Flags come from the C++ config loaders, so a new one cannot be forgotten."""
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
-            library = "geodesy" if program in ("transform", "helmert") else program
+            library = "geodesy" if program in ("transform", "helmert", "network") else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
@@ -613,7 +649,7 @@ class GnuplotOffTest(unittest.TestCase):
                 parts = re.split(r"\w+PlotConfig \w+::parsePlots\(", source)[1:]
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
-                self.assertTrue(found or program in ("stationarity", "transform", "helmert"), program)
+                self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

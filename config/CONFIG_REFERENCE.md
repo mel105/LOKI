@@ -8634,3 +8634,108 @@ matrix and the opposite signs of the angles.
   chi-square test (`"a_priori"`). One gross error spoils the residuals of its neighbours too,
   therefore `"remove"` leaves out only the worst point and computes again.
 - **Accuracy of transformed points** outside the network grows with the distance from it.
+
+# 27. loki_network
+
+`loki_network` computes heights from measured height differences (levelling).
+It checks the closures of loops, adjusts the network by least squares, gives the
+accuracy of every height and tests every measurement for a gross error.
+
+---
+
+## 27.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "network": {
+        "points":       { "file": "levelling_points.csv" },
+        "observations": { "file": "levelling_lines.csv" }
+    }
+}
+```
+
+---
+
+## 27.2 Keys of the section network
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `points.file` | string | required | Points with known heights, relative to `INPUT/`. |
+| `points.delimiter` | string | `";"` | Column separator. |
+| `observations.file` | string | required | Measured height differences, relative to `INPUT/`. |
+| `observations.delimiter` | string | `";"` | Column separator. |
+| `weights` | string | `"length"` | Fourth column of the measurements: `"length"` [km], `"setups"` or `"sigma"` [mm]. |
+| `unit_sigma_mm` | double | `1.0` | Standard deviation of 1 km or of one setup [mm]. Not used with `"sigma"`. |
+| `closure_limit` | double | `2.5` | Allowed closure, a multiple of its standard deviation. |
+| `plane_axes` | string | `"en"` | Coordinates for the map: `"en"` = east, north, `"yx"` = Y, X of S-JTSK. |
+| `variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = multiplied by sigma0, `"a_priori"` = from the given accuracy only. |
+| `outliers` | string | `"report"` | `"report"` = bad measurements are marked, `"remove"` = they are left out one after another. |
+| `significance` | double | `0.001` | Level of the test for a gross error, in (0, 1). |
+
+---
+
+## 27.3 Input files
+
+Lines with `#` are comments.
+
+**Points**, one in a line, only the name is required:
+
+```
+# point;height[m];sigma[mm];E[m];N[m]
+B1;229.0825;0;480000;5390000
+B3;226.2431;2.0;480600;5398200
+N1;;;482400;5391100
+```
+
+- A height without a sigma or with sigma 0 is fixed. A height with a sigma is a measurement
+  too: it gets a correction and is tested.
+- The coordinates are only for the map. Without them Studio draws a scheme of the network.
+- Points with an unknown height need not be in the file.
+
+**Measurements**: from, to, height difference [m] (height of `to` minus height of `from`)
+and the fourth column given by `weights`:
+
+```
+# from;to;height difference[m];length[km]
+B1;N1;63.74019;3.30
+```
+
+A line measured there and back is two measurements; their loop is the difference of both.
+The standard deviation of a measurement is `unit_sigma_mm` times the square root of the
+length or of the number of setups. All parts of the network must be connected with a known height.
+
+---
+
+## 27.4 Output files
+
+| File | Location | Description |
+|------|----------|-------------|
+| `network_[observations]_protocol.txt` | `PROTOCOLS/` | Closures, heights, corrections and tests, covariance matrix, check by the second method. |
+| `network_[observations]_points.csv` | `CSV/` | Adjusted heights with their accuracy. |
+| `network_[observations]_observations.csv` | `CSV/` | Corrections, adjusted values, redundancy, tests, estimated gross errors. |
+| `network_[observations]_closures.csv` | `CSV/` | Loops and lines between known heights with their closures and limits. |
+| `network_[observations]_covariance.csv` | `CSV/` | Covariance and correlation of each pair of heights. |
+
+---
+
+## 27.5 How it is computed
+
+- **Closures.** The program finds independent loops, as short as possible, and the shortest
+  lines between known heights. The sum of the height differences of a loop should be zero.
+  A limit of `k` mm for the square root of 1 km is `closure_limit = k / unit_sigma_mm`.
+- **Two methods.** The network is adjusted by unknown heights (indirect observations) and by
+  conditions (closures). Both have the same minimum, so the protocol compares them.
+- **sigma0** is 1 when the measurements fit as well as their accuracy says. The protocol also
+  gives the accuracy of 1 km (or of one setup) found from the network.
+- **Test of a measurement.** Its correction divided by its standard deviation, Student test
+  (`"a_posteriori"`) or normal test (`"a_priori"`). One gross error spoils the neighbours too,
+  therefore `"remove"` leaves out only the worst measurement and computes again. A small network
+  hides even large errors with `"a_posteriori"`, because sigma0 grows with them; look at the
+  closures or use `"a_priori"` if you know the accuracy.
+- **Groups.** Measurements that follow one another through a point with no other measurement are
+  checked only together. If one of them is wrong, the network cannot tell which one: they are
+  marked as a group and never left out. The same holds for a line measured only there and back.
+- **Gravity.** The program does not compute corrections for the gravity field (normal
+  heights). For long lines in mountains put corrected height differences into the file.

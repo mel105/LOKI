@@ -94,6 +94,10 @@ MODULES: List[Module] = [
     Module("helmert", "Helmert", "geodesy", "loki_helmert", "loki_helmert", "helmert.json",
            "Shift, rotation and scale between two systems from identical points, with accuracy "
            "and a search for gross errors.", input_key="helmert.source.file"),
+    Module("network", "Network adjustment", "geodesy", "loki_network", "loki_network",
+           "network.json", "Heights from measured height differences by least squares, with "
+           "closures of loops, accuracy and a search for gross errors.",
+           input_key="network.observations.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),

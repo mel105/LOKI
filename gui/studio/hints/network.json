@@ -1,0 +1,46 @@
+{
+    "network.observations.file": {
+        "help": "Measured height differences, relative to INPUT. One in a line: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights."
+    },
+    "network.points.file": {
+        "help": "Points, relative to INPUT. One in a line: name, known height [m], its sigma [mm], east and north [m]. Only the name is required; a height without a sigma is fixed, the coordinates are only for the map."
+    },
+    "network.weights": {
+        "options": [
+            "length",
+            "setups",
+            "sigma"
+        ],
+        "help": "Fourth column of the measurements. length = length of the line [km]; setups = number of setups of the instrument; sigma = standard deviation of the measurement [mm]."
+    },
+    "network.unit_sigma_mm": {
+        "help": "Standard deviation of 1 km (length) or of one setup (setups) in mm. Not used with sigma."
+    },
+    "network.closure_limit": {
+        "help": "Allowed closure of a loop as a multiple of its standard deviation. A limit of 5 mm for the square root of 1 km with 2 mm accuracy is 2.5."
+    },
+    "network.plane_axes": {
+        "options": [
+            "en",
+            "yx"
+        ],
+        "help": "Coordinates of the points for the map. en = east, north; yx = Y, X of S-JTSK (Y to the west, X to the south)."
+    },
+    "network.variance": {
+        "options": [
+            "a_posteriori",
+            "a_priori"
+        ],
+        "help": "Accuracy of the results. a_posteriori = the given accuracy is multiplied by how well the measurements really fit (sigma0); a_priori = the given accuracy is taken as it is."
+    },
+    "network.outliers": {
+        "options": [
+            "report",
+            "remove"
+        ],
+        "help": "report = measurements with a gross error are only marked; remove = the worst one is left out and the computation repeated until all the others pass the test."
+    },
+    "network.significance": {
+        "help": "Level of the test for a gross error, 0.001 = one good measurement of a thousand is marked by mistake."
+    }
+}

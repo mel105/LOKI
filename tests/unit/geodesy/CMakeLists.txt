@@ -54,3 +54,9 @@ loki_add_test_exe(
     SOURCES test_helmert.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_levelling
+    SOURCES test_levelling.cpp
+    LIBS    loki_geodesy loki_core
+)

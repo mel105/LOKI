@@ -25,6 +25,7 @@ target_link_libraries(loki
     PRIVATE loki_kalman_app_cmd
     PRIVATE loki_kriging_app_cmd
     PRIVATE loki_multivariate_app_cmd
+    PRIVATE loki_network_app_cmd
     PRIVATE loki_outlier_app_cmd
     PRIVATE loki_qc_app_cmd
     PRIVATE loki_regression_app_cmd

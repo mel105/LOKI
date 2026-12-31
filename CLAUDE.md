@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `gnss` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -305,6 +305,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   `loki_helmert` (`HelmertAnalyzer`, report in `helmertReport.cpp`) estimates 7 parameters in
   space or 3, 4, 6 in a plane (`TransformModel`): `estimateHelmert()` is a Gauss-Helmert model
   reduced to the centroid, checked against an independent solution with all true coordinates as unknowns.
+  `loki_network` (`NetworkAnalyzer`, `loadNetwork()`, report in `networkReport.cpp`) adjusts a
+  levelling network: `adjustLevelling()` solves it by unknown heights and by conditions and
+  compares them; loops come from `loki::math::shortestLoops()` (`graph.hpp`). Values with fully
+  correlated corrections form a group and are never left out. Next: horizontal networks.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
@@ -321,7 +325,7 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   committed), `GeodeticGrid` reads GeoTIFF, `findGrid()` looks in `$LOKI_ROOT` and the source tree.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
-- `loki_transform` and `loki_helmert` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
+- `loki_transform`, `loki_helmert` and `loki_network` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
 
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
@@ -390,6 +394,7 @@ loki/
 |   +-- loki_geodesy/
 |   +-- loki_transform/              <- library loki_geodesy
 |   +-- loki_helmert/                <- library loki_geodesy
+|   +-- loki_network/                <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_climatology/            <- PLANNED
@@ -415,7 +420,7 @@ loki/
 |   |                          simpleKriging, ordinaryKriging, universalKriging,
 |   |                          krigingFactory, bspline, bsplineFit,
 |   |                          spatialTypes, spatialVariogram, rbf, naturalNeighbor,
-|   |                          ellipsoid, errorEllipse, interpolation,
+|   |                          ellipsoid, errorEllipse, graph, interpolation,
 |   |                          keplerOrbit, sphericalHarmonics, legendrePolynomials,
 |   |                          stokesIntegral)
 |   +-- loki_outlier/

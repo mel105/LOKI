@@ -47,6 +47,9 @@ int kriging(int argc, char* argv[]);
 /// @brief Program loki_multivariate: same arguments and outputs as the separate binary.
 int multivariate(int argc, char* argv[]);
 
+/// @brief Program loki_network: same arguments and outputs as the separate binary.
+int network(int argc, char* argv[]);
+
 /// @brief Program loki_outlier: same arguments and outputs as the separate binary.
 int outlier(int argc, char* argv[]);
 

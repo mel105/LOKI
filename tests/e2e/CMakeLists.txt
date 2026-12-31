@@ -93,6 +93,7 @@ loki_add_e2e(geodesy_polygon  loki_geodesy_app)
 loki_add_e2e(transform        loki_transform_app)
 loki_add_e2e(helmert          loki_helmert_app)
 loki_add_e2e(helmert_2d       loki_helmert_app)
+loki_add_e2e(network          loki_network_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".
@@ -116,6 +117,7 @@ loki_add_e2e_cmd(spatial          spatial)
 loki_add_e2e_cmd(geodesy          geodesy)
 loki_add_e2e_cmd(transform        transform)
 loki_add_e2e_cmd(helmert          helmert)
+loki_add_e2e_cmd(network          network)
 loki_add_e2e_cmd(multivariate     multivariate)
 
 # The same samples with plots on and gnuplot missing.
