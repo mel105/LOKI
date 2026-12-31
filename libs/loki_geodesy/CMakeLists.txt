@@ -15,6 +15,10 @@ add_library(loki_geodesy STATIC
     src/helmertAnalyzer.cpp
     src/helmertReport.cpp
     src/levellingAdjustment.cpp
+    src/networkTests.cpp
+    src/horizontalAdjustment.cpp
+    src/horizontalAnalyzer.cpp
+    src/horizontalReport.cpp
     src/networkConfigLoader.cpp
     src/networkLoader.cpp
     src/networkAnalyzer.cpp

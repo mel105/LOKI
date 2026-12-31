@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loki/geodesy/horizontalAdjustment.hpp>
 #include <loki/geodesy/networkConfig.hpp>
 
 #include <Eigen/Dense>
@@ -27,7 +28,7 @@ struct NetworkObservationRow {
     double      weight;         ///< Length [km], number of setups or sigma [mm].
 };
 
-/// @brief Input of loki_network.
+/// @brief Input of a levelling network.
 struct NetworkData {
     std::vector<NetworkPointRow>       points;
     std::vector<NetworkObservationRow> observations;
@@ -35,12 +36,38 @@ struct NetworkData {
 };
 
 /**
- * @brief Reads both input files of loki_network.
+ * @brief Reads both input files of a levelling network.
  *
  * Empty lines and lines with # are skipped. Cells of the points may be empty.
  *
  * @throws FileNotFoundException, ParseException with the number of the line.
  */
 [[nodiscard]] NetworkData loadNetwork(const NetworkAppConfig& cfg);
+
+/// @brief Input of a horizontal network in metres and radians.
+struct HorizontalData {
+    std::vector<PlanPoint>       points;        ///< Points with measurements.
+    std::vector<PlanObservation> observations;
+    std::vector<std::string>     sets;          ///< Name of every set of directions.
+    std::vector<std::string>     unused;        ///< Points without measurements.
+    std::filesystem::path        observationsPath;
+};
+
+/**
+ * @brief Reads both input files of a horizontal network.
+ *
+ * Points: name; role ("fixed", "weighted", "new"); two coordinates [m]; their sigmas [mm] and
+ * correlation for "weighted". Points that only the measurements have are new.
+ *
+ * Measurements, the first cell is the type; the last ones (accuracy) may be missing:
+ *   distance;  from; to; value [m]; sigma [mm]
+ *   direction; station; target; value; sigma; name of the set
+ *   angle;     station; left target; right target; value; sigma
+ *   bearing;   from; to; value; sigma
+ *   vector;    from; to; two differences [m]; two sigmas [mm]; correlation
+ *
+ * @throws FileNotFoundException, ParseException with the number of the line, DataException.
+ */
+[[nodiscard]] HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg);
 
 } // namespace loki::geodesy

@@ -1,0 +1,44 @@
+# LOKI sample data -- synthetic horizontal network (not real points)
+# direction;station;target;value[gon];sigma[mgon]
+# distance;from;to;value[m]            (accuracy from the config: 2 mm + 2 ppm)
+# vector;from;to;dE[m];dN[m];s_E[mm];s_N[mm];correlation
+direction;A;B;9.0793;1.0
+direction;A;T1;376.9929;1.0
+direction;A;C;324.2947;1.0
+direction;B;A;74.1903;1.0
+direction;B;T1;100.1881;1.0
+direction;B;T2;142.7505;1.0
+direction;B;T4;172.3379;1.0
+direction;C;A;153.5957;1.0
+direction;C;T1;117.8080;1.0
+direction;C;T3;81.7122;1.0
+direction;T1;A;86.9185;1.0
+direction;T1;B;345.0050;1.0
+direction;T1;T2;296.7181;1.0
+direction;T1;T3;233.8188;1.0
+direction;T1;C;198.4356;1.0
+direction;T2;B;234.3593;1.0
+direction;T2;T1;343.5121;1.0
+direction;T2;T3;16.6560;1.0
+direction;T2;T4;94.5993;1.0
+direction;T3;C;363.3622;1.0
+direction;T3;T1;234.8386;1.0
+direction;T3;T2;170.8858;1.0
+direction;T3;T4;106.1329;1.0
+direction;T4;B;138.2190;1.0
+direction;T4;T2;168.8666;1.0
+direction;T4;T3;226.1746;1.0
+distance;A;T1;916.0838
+distance;A;C;1690.7121
+distance;B;T1;1114.0046
+distance;B;T2;774.2094
+distance;B;T4;1356.3508
+distance;C;T1;1265.7390
+distance;C;T3;740.9425
+distance;T1;T2;697.7603
+distance;T1;T3;754.2588
+distance;T2;T3;690.2877
+distance;T2;T4;749.4597
+distance;T3;T4;828.7339
+vector;A;T2;1360.0005;859.9951;4.0;4.0;0
+vector;C;T4;1410.0025;-110.0016;4.0;4.0;0

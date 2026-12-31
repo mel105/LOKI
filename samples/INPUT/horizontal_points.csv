@@ -1,0 +1,5 @@
+# LOKI sample data -- synthetic horizontal network, 3 known points
+# point;role;E[m];N[m];s_E[mm];s_N[mm];correlation
+A;fixed;480120.0000;5390080.0000
+B;fixed;481930.0000;5390310.0000
+C;weighted;480310.0000;5391760.0000;5.0;5.0;0

@@ -60,3 +60,9 @@ loki_add_test_exe(
     SOURCES test_levelling.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_horizontal
+    SOURCES test_horizontal.cpp
+    LIBS    loki_geodesy loki_core
+)

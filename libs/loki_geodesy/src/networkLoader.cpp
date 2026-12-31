@@ -7,6 +7,9 @@
 #include <cstddef>
 #include <fstream>
 #include <functional>
+#include <numbers>
+#include <unordered_map>
+#include <utility>
 
 using namespace loki;
 
@@ -120,6 +123,157 @@ NetworkData loadNetwork(const NetworkAppConfig& cfg)
     }
     LOKI_INFO("NetworkLoader: loaded " + std::to_string(out.points.size()) + " points and "
               + std::to_string(out.observations.size()) + " height differences");
+    return out;
+}
+
+namespace {
+
+constexpr double MM = 1.0e-3;
+
+/// Covariance [m^2] from the cells sigma, sigma [mm], correlation (0 if it is missing).
+Eigen::Matrix2d planCovariance(const Cells& cells, std::size_t first)
+{
+    const double a   = MM * cells.number(first, "the first accuracy");
+    const double b   = MM * cells.number(first + 1, "the second accuracy");
+    const double rho = cells.has(first + 2) ? cells.number(first + 2, "the correlation") : 0.0;
+    if (!(a > 0.0 && b > 0.0 && std::abs(rho) < 1.0)) {
+        throw ParseException(cells.where + ": the accuracy must be positive and the correlation "
+                             "between -1 and 1.");
+    }
+    Eigen::Matrix2d c;
+    c << a * a, rho * a * b, rho * a * b, b * b;
+    return c;
+}
+
+PlanObservationType observationType(const Cells& cells)
+{
+    const std::string& name = cells.text[0];
+    if (name == "distance") return PlanObservationType::DISTANCE;
+    if (name == "direction") return PlanObservationType::DIRECTION;
+    if (name == "angle") return PlanObservationType::ANGLE;
+    if (name == "bearing") return PlanObservationType::BEARING;
+    if (name == "vector") return PlanObservationType::VECTOR;
+    throw ParseException(cells.where + ": unknown measurement '" + name + "'. Valid: distance, "
+                         "direction, angle, bearing, vector.");
+}
+
+} // namespace
+
+HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
+{
+    const NetworkConfig&           c      = cfg.network;
+    const HorizontalNetworkConfig& h      = c.horizontal;
+    const bool                     isGon  = h.angleUnit == "gon";
+    const double                   angle  = std::numbers::pi / (isGon ? 200.0 : 180.0);
+    const double                   sigmaA = angle / (isGon ? 1000.0 : 3600.0);
+    HorizontalData                 out;
+    out.observationsPath = resolve(cfg, c.observations.file);
+
+    // Names of the points first; the indices follow from the file with the points.
+    std::vector<PlanPoint>                       listed;
+    std::unordered_map<std::string, std::size_t> rows;
+    readLines(resolve(cfg, c.points.file), c.points.delimiter[0], 7, [&](const Cells& cells) {
+        PlanPoint p;
+        if (!cells.has(0)) throw ParseException(cells.where + ": the name of the point is missing.");
+        p.id                   = cells.text[0];
+        const std::string role = cells.has(1) ? cells.text[1] : "new";
+        if (role == "fixed") p.role = PlanPointRole::FIXED;
+        else if (role == "weighted") p.role = PlanPointRole::WEIGHTED;
+        else if (role != "new") {
+            throw ParseException(cells.where + ": the second column is '" + role
+                                 + "'. Valid: fixed, weighted, new.");
+        }
+        if (p.role != PlanPointRole::NEW || cells.has(2) || cells.has(3)) {
+            p.position = Eigen::Vector2d(cells.number(2, "the first coordinate"),
+                                         cells.number(3, "the second coordinate"));
+        }
+        if (p.role == PlanPointRole::WEIGHTED) {
+            p.covariance = planCovariance(cells, 4);
+        } else if (cells.text.size() > 4) {
+            throw ParseException(cells.where + ": only a weighted point has an accuracy.");
+        }
+        if (!rows.emplace(p.id, listed.size()).second) {
+            throw DataException("Point '" + p.id + "' is twice in the file with the points.");
+        }
+        listed.push_back(std::move(p));
+    });
+
+    std::vector<bool>                            measured(listed.size(), false);
+    std::unordered_map<std::string, std::size_t> sets;
+    readLines(out.observationsPath, c.observations.delimiter[0], 8, [&](const Cells& cells) {
+        PlanObservation o{};
+        if (!cells.has(0)) throw ParseException(cells.where + ": the type is missing.");
+        o.type = observationType(cells);
+        const auto point = [&](std::size_t i) {
+            if (!cells.has(i)) throw ParseException(cells.where + ": the name of a point is missing.");
+            const auto [it, isNew] = rows.emplace(cells.text[i], listed.size());
+            if (isNew) {
+                listed.push_back({cells.text[i], PlanPointRole::NEW, std::nullopt,
+                                  Eigen::Matrix2d::Zero()});
+                measured.push_back(false);
+            }
+            measured[it->second] = true;
+            return it->second;
+        };
+        const auto single = [&](std::size_t first, double unit, double sigmaUnit, double sigma,
+                                std::size_t columns) {
+            if (cells.text.size() > columns) {
+                throw ParseException(cells.where + ": too many columns for '" + cells.text[0] + "'.");
+            }
+            o.value.x() = unit * cells.number(first, "the measured value");
+            if (cells.has(first + 1)) sigma = cells.number(first + 1, "the accuracy");
+            if (!(sigma > 0.0)) throw ParseException(cells.where + ": the accuracy must be positive.");
+            o.covariance(0, 0) = std::pow(sigma * sigmaUnit, 2);
+        };
+        o.station = point(1);
+        o.target  = point(2);
+        switch (o.type) {
+            case PlanObservationType::DISTANCE: {
+                const double km = cells.number(3, "the distance") / 1000.0;
+                single(3, 1.0, MM, std::hypot(h.distanceSigmaMm, h.distanceSigmaPpm * km), 5);
+                break;
+            }
+            case PlanObservationType::DIRECTION: {
+                single(3, angle, sigmaA, h.directionSigma, 6);
+                const std::string name = cells.text[1] + (cells.has(5) ? ", " + cells.text[5] : "");
+                const auto [it, isNew] = sets.emplace(name, out.sets.size());
+                if (isNew) out.sets.push_back(name);
+                o.set = it->second;
+                break;
+            }
+            case PlanObservationType::ANGLE:
+                o.secondTarget = point(3);
+                single(4, angle, sigmaA, h.directionSigma, 6);
+                break;
+            case PlanObservationType::BEARING:
+                single(3, angle, sigmaA, h.directionSigma, 5);
+                break;
+            case PlanObservationType::VECTOR:
+                o.value      = {cells.number(3, "the first difference"),
+                                cells.number(4, "the second difference")};
+                o.covariance = planCovariance(cells, 5);
+                break;
+        }
+        out.observations.push_back(o);
+    });
+    if (out.observations.empty()) {
+        throw DataException("NetworkLoader: no measurements in '" + out.observationsPath.string()
+                            + "'");
+    }
+
+    std::vector<std::size_t> place(listed.size(), 0);
+    for (std::size_t i = 0; i < listed.size(); ++i) {
+        place[i] = out.points.size();
+        if (measured[i]) out.points.push_back(listed[i]);
+        else out.unused.push_back(listed[i].id);
+    }
+    for (PlanObservation& o : out.observations) {
+        o.station      = place[o.station];
+        o.target       = place[o.target];
+        o.secondTarget = o.type == PlanObservationType::ANGLE ? place[o.secondTarget] : 0;
+    }
+    LOKI_INFO("NetworkLoader: loaded " + std::to_string(out.points.size()) + " points and "
+              + std::to_string(out.observations.size()) + " measurements");
     return out;
 }
 

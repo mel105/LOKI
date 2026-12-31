@@ -9,7 +9,12 @@ network_[dataset]_observations.csv:
 network_[dataset]_closures.csv:
     closures          closures of loops and lines with their limits
 network_[dataset]_covariance.csv:
-    correlation       correlations of the adjusted heights
+    correlation       correlations of the adjusted heights or coordinates
+network_[dataset]_positions.csv (horizontal network):
+    plan              points with error ellipses and measured lines
+network_[dataset]_measurements.csv (horizontal network):
+    residuals         corrections divided by their accuracy
+    reliability       redundancy and influence of errors that are not detected
 """
 
 from __future__ import annotations
@@ -21,12 +26,14 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from . import style
-from .ellipses import length_unit
+from .ellipses import error_ellipses, length_unit
 from .names import series_name, table_kind
 from .table import Table, sibling
 
 CONFIDENCE = 1.96   # standard deviations of a 95 % interval
 MAX_LABELS = 40
+MAX_SIGHTS = 70     # measurements of a horizontal network with their names
+WEAK = 0.3          # redundancy under which an error is hard to find
 MAX_LOOPS = 25      # loops with the closure written in the map
 ROOM = 1.6          # height of the plot of corrections relative to the good ones
 BEND = 0.18         # curvature of the second line between the same points
@@ -50,6 +57,15 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
         yield "corrections", corrections(name, _observations(csv_path))
     elif kind == "_closures":
         yield "closures", closures(name, _closures(csv_path))
+    elif kind == "_positions":
+        t = Table(csv_path, ("point", "role", "x_m", "y_m", "ellipse_a_m"), "loki_network")
+        lines = sibling(csv_path, "_positions", "_measurements")
+        if lines:
+            yield "plan", plan(name, t, _measurements(lines))
+    elif kind == "_measurements":
+        t = _measurements(csv_path)
+        yield "residuals", residuals(name, t)
+        yield "reliability", reliability(name, t)
     else:
         t = Table(csv_path, ("point_1", "point_2", "covariance_m2", "correlation"), "loki_network")
         if 1 < len(set(t.text("point_1"))) <= MAX_LABELS:
@@ -59,6 +75,11 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
 def _observations(path: str) -> Table:
     return Table(path, ("from", "to", "sigma_m", "correction_m", "sigma_correction_m", "test"),
                  "loki_network")
+
+
+def _measurements(path: str) -> Table:
+    return Table(path, ("type", "station", "target", "second_target", "correction",
+                        "sigma_correction", "redundancy", "influence_m", "test"), "loki_network")
 
 
 def _closures(path: str) -> Table:
@@ -94,6 +115,32 @@ def _schematic(names: List[str], lines: Table) -> Tuple[np.ndarray, np.ndarray]:
     values, vectors = np.linalg.eigh(-0.5 * middle @ d ** 2 @ middle)
     xy = vectors[:, -2:] * np.sqrt(np.maximum(values[-2:], 0.0))
     return xy[:, 1], xy[:, 0]
+
+
+def _draw_points(ax, t: Table, x: np.ndarray, y: np.ndarray, roles) -> None:
+    points, role = t.text("point"), np.array(t.text("role"))
+    for key, label, marker, color, size in roles:
+        mine = role == key
+        if mine.any():
+            ax.plot(x[mine], y[mine], ls="none", marker=marker, ms=size, mfc=color, zorder=3,
+                    mec=style.INK if color == "white" else "white", mew=1.0, label=label)
+    if len(points) <= MAX_LABELS:
+        for p, px, py in zip(points, x, y):
+            ax.annotate(p, (px, py), xytext=(8, 7), textcoords="offset points", fontsize=9,
+                        fontweight="bold", zorder=4,
+                        bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7})
+
+
+def _plan_axes(ax, south: bool) -> None:
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.get_major_formatter().set_useOffset(False)
+        axis.get_major_formatter().set_scientific(False)
+    ax.locator_params(nbins=6)
+    if south:                           # north stays at the top
+        ax.invert_xaxis()
+        ax.invert_yaxis()
+    ax.set_xlabel("Y [m]" if south else "East [m]")
+    ax.set_ylabel("X [m]" if south else "North [m]")
 
 
 def network_map(name: str, t: Table, lines: Table, closures_path: str) -> Figure:
@@ -135,17 +182,7 @@ def network_map(name: str, t: Table, lines: Table, closures_path: str) -> Figure
     for key, (label, color, width, dash) in looks.items():
         if key in tests:
             ax.plot([], [], color=color, lw=width, ls=dash, label=label)
-    role = np.array(t.text("role"))
-    for key, label, marker, color, size in ROLES:
-        mine = role == key
-        if mine.any():
-            ax.plot(x[mine], y[mine], ls="none", marker=marker, ms=size, mfc=color, zorder=3,
-                    mec=style.INK if color == "white" else "white", mew=1.0, label=label)
-    if len(points) <= MAX_LABELS:
-        for p, px, py in zip(points, x, y):
-            ax.annotate(p, (px, py), xytext=(8, 7), textcoords="offset points", fontsize=9,
-                        fontweight="bold", zorder=4,
-                        bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7})
+    _draw_points(ax, t, x, y, ROLES)
     if shown is not None and 0 < len(loops) <= MAX_LOOPS:
         value, limit = shown["closure_m"], shown["limit_m"]
         for i in loops:
@@ -164,15 +201,7 @@ def network_map(name: str, t: Table, lines: Table, closures_path: str) -> Figure
         ax.set_yticks([])
         ax.grid(visible=False)
     else:
-        for axis in (ax.xaxis, ax.yaxis):
-            axis.get_major_formatter().set_useOffset(False)
-            axis.get_major_formatter().set_scientific(False)
-        ax.locator_params(nbins=6)
-        if south:                           # north stays at the top
-            ax.invert_xaxis()
-            ax.invert_yaxis()
-        ax.set_xlabel("Y [m]" if south else "East [m]")
-        ax.set_ylabel("X [m]" if south else "North [m]")
+        _plan_axes(ax, south)
     fig.legend(loc="outside lower center", ncols=6)
     return fig
 
@@ -242,6 +271,130 @@ def corrections(name: str, t: Table) -> Figure:
     return fig
 
 
+def plan(name: str, t: Table, m: Table) -> Figure:
+    x, y = t["x_m"], t["y_m"]
+    at = {p: (px, py) for p, px, py in zip(t.text("point"), x, y)}
+    fig = style.figure(f"Horizontal network: {name}",
+                       f"{_count(len(x), 'point')}, {_verdicts(m)}"
+                       + ("; free network" if t.label("datum") == "free" else ""), 7.0)
+    ax = fig.subplots()
+
+    # A line of the map can have several measurements; the worst one gives its look.
+    rank = {LEFT: 1, BAD: 2}
+    lines: Dict[Tuple[str, str], int] = {}
+    vectors = set()
+    for kind, a, b, c, test in zip(m.text("type"), m.text("station"), m.text("target"),
+                                   m.text("second_target"), m.text("test")):
+        for end in (b, c) if kind == "angle" else (b,):
+            pair = (min(a, end), max(a, end))
+            lines[pair] = max(lines.get(pair, 0), rank.get(test, 0))
+            if kind == "vector":
+                vectors.add(pair)
+    looks = (("measured line", style.RAW, 1.3, "-"),
+             ("a measurement left out", style.ORANGE, 2.0, (0, (4, 3))),
+             ("suspicious", style.ORANGE, 2.6, "-"))
+    for (a, b), level in sorted(lines.items(), key=lambda item: item[1]):
+        _, color, width, dash = looks[level]
+        if (a, b) in vectors:
+            ax.plot(*zip(at[a], at[b]), color=style.CATEGORICAL[2], lw=4.5, alpha=0.35, zorder=1)
+        ax.plot(*zip(at[a], at[b]), color=color, lw=width, ls=dash, zorder=1.5)
+    for level, (label, color, width, dash) in enumerate(looks):
+        if level in lines.values():
+            ax.plot([], [], color=color, lw=width, ls=dash, label=label)
+    if vectors:
+        ax.plot([], [], color=style.CATEGORICAL[2], lw=4.5, alpha=0.35, label="vector")
+    text = error_ellipses(ax, t, x, y, degrees=False)
+    if text:
+        ax.plot([], [], color=style.ORANGE, lw=1.4, label=text)
+    _draw_points(ax, t, x, y, (("fixed", "fixed point", "^", style.INK, 10),
+                               ("weighted", "known point with accuracy", "^", "white", 10),
+                               ("new", "adjusted point", "o", style.BLUE, 5)))
+    ax.margins(0.08)
+    ax.set_aspect(1.0, adjustable="datalim")
+    _plan_axes(ax, t.label("axes") == "yx")
+    fig.legend(loc="outside lower center", ncols=4)
+    return fig
+
+
+def _measurement_ticks(ax, m: Table) -> None:
+    short = {"direction": "dir", "distance": "dist", "angle": "ang", "bearing": "brg",
+             "vector": "vec"}
+    names = [f"{short.get(k, k)} {a}-{b}" for k, a, b in
+             zip(m.text("type"), m.text("station"), m.text("target"))]
+    if len(names) > MAX_SIGHTS:
+        ax.set_xlabel("Measurement, in the order of the file")
+    else:
+        ax.set_xticks(np.arange(len(names)), names, rotation=90, fontsize=8)
+
+
+def residuals(name: str, m: Table) -> Figure:
+    test = np.array(m.text("test"))
+    kinds = np.array(m.text("type"))
+    parts = [(m["correction"], m["sigma_correction"])]
+    if "correction_2" in m:
+        parts.append((m["correction_2"], m["sigma_correction_2"]))
+    ratio = np.array([np.divide(v, s, out=np.full(len(v), np.nan), where=s > 0) for v, s in parts])
+    shown = np.nanmax(np.abs(np.where(test == LEFT, np.nan, ratio)), initial=CONFIDENCE)
+    edge = max(ROOM * shown, 4.0)
+    fig = style.figure(f"Corrections of the measurements: {name}",
+                       f"{_verdicts(m)}; corrections divided by their standard deviation, 95 % "
+                       "should be in the band", 5.2)
+    ax = fig.subplots()
+    at = np.arange(len(test))
+    ax.axhspan(-CONFIDENCE, CONFIDENCE, color=style.BAND, lw=0)
+    ax.axhline(0, color="#b5b5b5", lw=0.8)
+    bad, left = test == BAD, test == LEFT
+    for i, kind in enumerate(dict.fromkeys(kinds)):
+        mine = (kinds == kind) & ~bad & ~left
+        color = [c for c in style.CATEGORICAL if c != style.ORANGE][i]
+        for k, v in enumerate(ratio):
+            ax.plot(at[mine], v[mine], ls="none", marker="o", ms=5, color=color,
+                    label=None if k else kind)
+    for mine, marker, label in ((bad, "o", "suspicious"), (left, "X", "left out")):
+        if mine.any():
+            for k, v in enumerate(ratio):
+                ax.plot(at[mine], np.clip(v[mine], -edge, edge), ls="none", marker=marker, ms=8,
+                        color=style.ORANGE, label=None if k else label)
+    for v in ratio:
+        for i in np.flatnonzero(np.abs(np.nan_to_num(v)) > edge):
+            ax.annotate(style.minus(f"{v[i]:.1f}"), (at[i], np.sign(v[i]) * edge), xytext=(8, 0),
+                        textcoords="offset points", va="center", fontsize=9, color=style.ORANGE)
+    ax.set_ylabel("Correction / sigma")
+    ax.grid(axis="x", visible=False)
+    ax.margins(x=0.01)
+    _measurement_ticks(ax, m)
+    fig.legend(loc="outside lower center", ncols=7)
+    return fig
+
+
+def reliability(name: str, m: Table) -> Figure:
+    used = np.array(m.text("test")) != LEFT
+    redundancy = np.where(used, m["redundancy"], np.nan)
+    influence = m["influence_m"]
+    unit, label = length_unit(np.nanmax(influence, initial=0.0))
+    weak = int(np.count_nonzero(redundancy < WEAK))
+    power = m.scalar("power")
+    fig = style.figure(f"Reliability of the network: {name}",
+                       (f"{_count(weak, 'measurement')} with redundancy under {WEAK:g}, an error "
+                        "there is hard to find" if weak else
+                        f"All measurements have redundancy over {WEAK:g}, errors can be found"), 6.6)
+    top, bottom = fig.subplots(2, 1, sharex=True)
+    at = np.arange(len(used))
+    top.bar(at, redundancy, width=0.7,
+            color=[style.ORANGE if r < WEAK else style.BLUE for r in redundancy])
+    top.axhline(WEAK, color=style.INK_SOFT, lw=0.9, ls="--")
+    top.set_ylim(0, 1)
+    top.set_title("Redundancy: share of an error that its correction shows")
+    bottom.bar(at, influence / unit, width=0.7, color=style.BLUE)
+    bottom.set_title(f"Shift of a point by the smallest error that the test finds (with {100 * power:g} %)")
+    bottom.set_ylabel(f"[{label}]")
+    for ax in (top, bottom):
+        ax.grid(axis="x", visible=False)
+        ax.margins(x=0.01)
+    _measurement_ticks(bottom, m)
+    return fig
+
+
 def closures(name: str, t: Table) -> Figure:
     value, limit = t["closure_m"], t["limit_m"]
     kind = t.text("type")
@@ -278,9 +431,9 @@ def correlation(name: str, t: Table) -> Figure:
     matrix = np.full((len(points), len(points)), np.nan)
     for a, b, r in zip(t.text("point_1"), t.text("point_2"), t["correlation"]):
         matrix[index[a], index[b]] = matrix[index[b], index[a]] = r
-    fig = style.figure(f"Correlation of the heights: {name}",
-                       "A high value: the two heights have mostly the same error, their difference "
-                       "is more accurate than the heights", max(4.8, min(9.0, 0.42 * len(points))))
+    fig = style.figure(f"Correlation of the results: {name}",
+                       "A high value: both results have mostly the same error, their difference "
+                       "is more accurate than each of them", max(4.8, min(9.0, 0.42 * len(points))))
     ax = fig.subplots()
     image = style.heatmap(ax, matrix, points, points, style.DIVERGING, -1.0, 1.0,
                           ".2f" if len(points) <= 16 else "")

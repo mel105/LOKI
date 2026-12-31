@@ -305,6 +305,47 @@ def levelling(rng: random.Random) -> None:
     ], rows)
 
 
+def horizontal_network(rng: random.Random) -> None:
+    """Directions, distances and GNSS vectors in a plane, one distance with a gross error."""
+    plan = {"A": (480120.0, 5390080.0), "B": (481930.0, 5390310.0), "C": (480310.0, 5391760.0),
+            "T1": (480860.0, 5390620.0), "T2": (481480.0, 5390940.0), "T3": (480940.0, 5391370.0),
+            "T4": (481720.0, 5391650.0)}
+    sights = [("A", "B"), ("A", "T1"), ("A", "C"), ("B", "A"), ("B", "T1"), ("B", "T2"), ("B", "T4"),
+              ("C", "A"), ("C", "T1"), ("C", "T3"), ("T1", "A"), ("T1", "B"), ("T1", "T2"),
+              ("T1", "T3"), ("T1", "C"), ("T2", "B"), ("T2", "T1"), ("T2", "T3"), ("T2", "T4"),
+              ("T3", "C"), ("T3", "T1"), ("T3", "T2"), ("T3", "T4"), ("T4", "B"), ("T4", "T2"),
+              ("T4", "T3")]
+    direction_sigma, zero = 1.0, {name: rng.uniform(0.0, 400.0) for name in plan}
+    rows = []
+    for a, b in sights:
+        dx, dy = (plan[b][i] - plan[a][i] for i in range(2))
+        reading = math.degrees(math.atan2(dx, dy)) / 0.9 - zero[a]
+        reading += 0.001 * rng.gauss(0.0, direction_sigma)
+        rows.append(f"direction;{a};{b};{reading % 400.0:.4f};{direction_sigma:.1f}")
+    for a, b in sights:
+        length = math.dist(plan[a], plan[b])
+        if (b, a) in sights and a > b or length > 1700.0:
+            continue
+        sigma = math.hypot(2.0, 0.002 * length)
+        measured = length + 0.001 * rng.gauss(0.0, sigma) + (0.05 if (a, b) == ("T1", "T2") else 0.0)
+        rows.append(f"distance;{a};{b};{measured:.4f}")
+    for a, b in (("A", "T2"), ("C", "T4")):
+        dx, dy = (plan[b][i] - plan[a][i] + 0.001 * rng.gauss(0.0, 4.0) for i in range(2))
+        rows.append(f"vector;{a};{b};{dx:.4f};{dy:.4f};4.0;4.0;0")
+    write("horizontal_measurements.csv", [
+        "# LOKI sample data -- synthetic horizontal network (not real points)",
+        "# direction;station;target;value[gon];sigma[mgon]",
+        "# distance;from;to;value[m]            (accuracy from the config: 2 mm + 2 ppm)",
+        "# vector;from;to;dE[m];dN[m];s_E[mm];s_N[mm];correlation",
+    ], rows)
+    write("horizontal_points.csv", [
+        "# LOKI sample data -- synthetic horizontal network, 3 known points",
+        "# point;role;E[m];N[m];s_E[mm];s_N[mm];correlation",
+    ], [f"{name};{role};{plan[name][0]:.4f};{plan[name][1]:.4f}{accuracy}"
+        for name, role, accuracy in (("A", "fixed", ""), ("B", "fixed", ""),
+                                     ("C", "weighted", ";5.0;5.0;0"))])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -319,6 +360,7 @@ def main() -> None:
     helmert_points(rng)
     site_points(rng)
     levelling(rng)
+    horizontal_network(rng)
 
 
 if __name__ == "__main__":

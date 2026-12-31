@@ -13,11 +13,30 @@ struct NetworkFileConfig {
 };
 
 /**
+ * @brief Settings used only by horizontal networks (JSON section "network.horizontal").
+ */
+struct HorizontalNetworkConfig {
+    /// Unit of angles in the files: "gon" (accuracy in mgon) | "deg" (accuracy in arcsec)
+    std::string angleUnit{ "gon" };
+    double      directionSigma{ 1.0 };      ///< Of directions, angles and bearings without their own.
+    double      distanceSigmaMm{ 2.0 };     ///< Constant part, of distances without their own.
+    double      distanceSigmaPpm{ 2.0 };    ///< Part that grows with the distance [mm / km].
+    std::string datum{ "known" };           ///< "known" points | "free" network
+    bool        estimateScale{ false };     ///< Common scale of the distances.
+    double      confidenceLevel{ 0.95 };    ///< Of the error ellipses, in (0, 1).
+    double      power{ 0.8 };               ///< Of finding the smallest detectable error, in (0, 1).
+};
+
+/**
  * @brief Settings of loki_network (JSON section "network").
+ *
+ * The keys weights, unitSigmaMm and closureLimit are only for levelling.
  */
 struct NetworkConfig {
-    NetworkFileConfig points{};         ///< name; height [m]; sigma [mm]; X; Y [m]
-    NetworkFileConfig observations{};   ///< from; to; height difference [m]; weight column
+    std::string type{ "levelling" };    ///< "levelling" | "horizontal"
+    NetworkFileConfig points{};
+    NetworkFileConfig observations{};
+    HorizontalNetworkConfig horizontal{};
     /// Meaning of the weight column: "length" [km] | "setups" | "sigma" [mm]
     std::string weights{ "length" };
     double      unitSigmaMm{ 1.0 };     ///< Of 1 km or of one setup of the instrument.
