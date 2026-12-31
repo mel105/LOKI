@@ -70,6 +70,7 @@ add_subdirectory(apps/loki_spatial)
 add_subdirectory(apps/loki_geodesy)
 add_subdirectory(apps/loki_transform)
 add_subdirectory(apps/loki_helmert)
+add_subdirectory(apps/loki_network)
 add_subdirectory(apps/loki_multivariate)
 add_subdirectory(apps/loki_gnss)
 

@@ -271,6 +271,40 @@ def site_points(rng: random.Random) -> None:
         ], rows)
 
 
+def levelling(rng: random.Random) -> None:
+    """Levelling network with 3 known and 7 unknown heights, one line with a gross error."""
+    plan = {"B1": (0.0, 0.0), "B2": (9.1, 7.4), "B3": (0.6, 8.2), "N1": (2.4, 1.1),
+            "N2": (5.2, 0.3), "N3": (8.3, 2.0), "N4": (1.2, 4.3), "N5": (4.4, 3.9),
+            "N6": (7.2, 4.8), "N7": (4.1, 7.6)}
+    heights = {name: 210.0 + rng.uniform(0.0, 95.0) for name in plan}
+    known = {"B1": 0.0, "B2": 0.0, "B3": 2.0}       # sigma [mm], 0 = fixed
+    lines = [("B1", "N1"), ("N1", "N2"), ("N2", "N3"), ("N3", "N6"), ("N6", "B2"), ("B2", "N7"),
+             ("N7", "B3"), ("B3", "N4"), ("N4", "B1"), ("N1", "N5"), ("N2", "N5"), ("N4", "N5"),
+             ("N5", "N6"), ("N5", "N7"), ("N3", "N5")]
+    rows = []
+    for a, b in lines:
+        length = 1.25 * math.dist(plan[a], plan[b])
+        difference = heights[b] - heights[a] + 0.001 * rng.gauss(0.0, 1.5) * math.sqrt(length)
+        if (a, b) == ("N5", "N6"):
+            difference += 0.060
+        rows.append(f"{a};{b};{difference:.5f};{length:.2f}")
+    write("levelling_lines.csv", [
+        "# LOKI sample data -- synthetic levelling network (not real points), 1.5 mm for 1 km",
+        "# from;to;height difference[m];length[km]",
+    ], rows)
+    rows = []
+    for name, (x, y) in plan.items():
+        cells = ["", ""]
+        if name in known:
+            h = heights[name] + 0.001 * rng.gauss(0.0, known[name])
+            cells = [f"{h:.4f}", f"{known[name]:.1f}"]
+        rows.append(";".join([name, *cells, f"{480000 + 1000 * x:.0f}", f"{5390000 + 1000 * y:.0f}"]))
+    write("levelling_points.csv", [
+        "# LOKI sample data -- synthetic levelling network, 3 known heights (sigma 0 = fixed)",
+        "# point;height[m];sigma[mm];E[m];N[m]",
+    ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -284,6 +318,7 @@ def main() -> None:
     polygon_vertices(rng)
     helmert_points(rng)
     site_points(rng)
+    levelling(rng)
 
 
 if __name__ == "__main__":

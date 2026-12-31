@@ -49,6 +49,7 @@ target_sources(loki_core
         src/math/bsplineFit.cpp
         src/math/interpolation.cpp
         src/math/errorEllipse.cpp
+        src/math/graph.cpp
 )
 
 target_include_directories(loki_core

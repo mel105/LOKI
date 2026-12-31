@@ -1,0 +1,25 @@
+{
+    "workspace": "..",
+
+    "output": {
+        "log_level": "info"
+    },
+
+    "network": {
+        "observations": {
+            "file": "levelling_lines.csv",
+            "delimiter": ";"
+        },
+        "points": {
+            "file": "levelling_points.csv",
+            "delimiter": ";"
+        },
+        "weights": "length",
+        "unit_sigma_mm": 1.5,
+        "closure_limit": 2.5,
+        "plane_axes": "en",
+        "variance": "a_posteriori",
+        "outliers": "report",
+        "significance": 0.001
+    }
+}

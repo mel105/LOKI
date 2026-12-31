@@ -36,6 +36,7 @@ const std::array COMMANDS{
     Command{"kalman", "loki_kalman", "Kalman filter and RTS smoother", &loki::cmd::kalman},
     Command{"kriging", "loki_kriging", "kriging interpolation for time series", &loki::cmd::kriging},
     Command{"multivariate", "loki_multivariate", "multivariate analysis (PCA, VAR, ...)", &loki::cmd::multivariate},
+    Command{"network", "loki_network", "adjustment of a levelling network", &loki::cmd::network},
     Command{"outlier", "loki_outlier", "outlier detection and removal", &loki::cmd::outlier},
     Command{"qc", "loki_qc", "quality control report", &loki::cmd::qc},
     Command{"regression", "loki_regression", "regression analysis", &loki::cmd::regression},

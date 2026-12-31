@@ -32,6 +32,7 @@
 #   geodesy          apps/loki_geodesy/loki_geodesy.exe
 #   transform        apps/loki_transform/loki_transform.exe
 #   helmert          apps/loki_helmert/loki_helmert.exe
+#   network          apps/loki_network/loki_network.exe
 #   multivariate     apps/loki_multivariate/loki_multivariate.exe
 #   gnss             apps/loki_gnss/loki_gnss.exe
 #
@@ -114,6 +115,7 @@ declare -A APP_EXE=(
     [geodesy]="apps/loki_geodesy/loki_geodesy.exe"
     [transform]="apps/loki_transform/loki_transform.exe"
     [helmert]="apps/loki_helmert/loki_helmert.exe"
+    [network]="apps/loki_network/loki_network.exe"
     [multivariate]="apps/loki_multivariate/loki_multivariate.exe"     
     [gnss]="apps/loki_gnss/loki_gnss.exe"      
     [demo_sampling]="tests/demo/demo_sampling.exe"
@@ -142,6 +144,7 @@ declare -A APP_CONFIG=(
     [geodesy]="config/geodesy.json"
     [transform]="config/transform.json"
     [helmert]="config/helmert.json"
+    [network]="config/network.json"
     [multivariate]="config/multivariate.json"
     [gnss]="config/gnss.json"
     [demo_sampling]=""
@@ -176,7 +179,7 @@ ARGS=("$@")
 for (( i=0; i<${#ARGS[@]}; i++ )); do
     arg="${ARGS[$i]}"
     case "${arg}" in
-        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|transform|helmert|multivariate|gnss|all|demo_sampling|demo_bootstrap|demo_permutation)
+        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|transform|helmert|network|multivariate|gnss|all|demo_sampling|demo_bootstrap|demo_permutation)
             APP="${arg}" ;;
         debug|release)
             PRESET="${arg}" ;;

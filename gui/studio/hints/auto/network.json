@@ -1,0 +1,44 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "network.observations.file": {
+        "help": "Measured height differences, relative to INPUT/."
+    },
+    "network.observations.delimiter": {
+        "help": "Column separator."
+    },
+    "network.points.file": {
+        "help": "Points with known heights, relative to INPUT/."
+    },
+    "network.points.delimiter": {
+        "help": "Column separator."
+    },
+    "network.weights": {
+        "help": "Fourth column of the measurements: \"length\" [km], \"setups\" or \"sigma\" [mm]."
+    },
+    "network.unit_sigma_mm": {
+        "help": "Standard deviation of 1 km or of one setup [mm]. Not used with \"sigma\"."
+    },
+    "network.closure_limit": {
+        "help": "Allowed closure, a multiple of its standard deviation."
+    },
+    "network.plane_axes": {
+        "help": "Coordinates for the map: \"en\" = east, north, \"yx\" = Y, X of S-JTSK."
+    },
+    "network.variance": {
+        "help": "Accuracy of the results: \"a_posteriori\" = multiplied by sigma0, \"a_priori\" = from the given accuracy only."
+    },
+    "network.outliers": {
+        "help": "\"report\" = bad measurements are marked, \"remove\" = they are left out one after another."
+    },
+    "network.significance": {
+        "help": "Level of the test for a gross error, in (0, 1)."
+    }
+}
