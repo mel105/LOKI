@@ -209,7 +209,7 @@ For a full description of all configuration options, see [`CONFIG_REFERENCE.md`]
 | [`loki_evt`](libs/loki_evt) | Extreme Value Theory: GPD/POT, GEV/block maxima, profile likelihood CI |
 | [`loki_kriging`](libs/loki_kriging) | Temporal Kriging: Simple, Ordinary, Universal; variogram fitting, LOO CV |
 | [`loki_spline`](libs/loki_spline) | B-spline approximation with k-fold CV for automatic control point selection |
-| [`loki_geodesy`](libs/loki_geodesy) | Both geodetic problems (distances, azimuths, end points) with accuracy, loxodromes, areas of polygons, and coordinate conversion with covariance propagation: maps, S-JTSK, Bpv heights, ITRF and ETRF (program `loki_transform`), Helmert transformation from identical points (program `loki_helmert`), adjustment of levelling and horizontal networks (program `loki_network`), movements between two epochs, strain, and sinking of the crust under a load (program `loki_deformation`) |
+| [`loki_geodesy`](libs/loki_geodesy) | Both geodetic problems (distances, azimuths, end points) with accuracy, loxodromes, areas of polygons, and coordinate conversion with covariance propagation: maps, S-JTSK, Bpv heights, ITRF and ETRF (program `loki_transform`), Helmert transformation from identical points (program `loki_helmert`), adjustment of levelling and horizontal networks (program `loki_network`), movements between two epochs, strain, sinking of the crust under a load and subsidence over a mine (program `loki_deformation`) |
 
 All modules share a common [`loki_core`](libs/loki_core) library providing the `TimeSeries`
 and `TimeStamp` types, data loading, logging, mathematical primitives (LSQ, SVD, Kriging

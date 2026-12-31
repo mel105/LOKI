@@ -27,9 +27,44 @@ DeformationFileConfig parseFile(const nlohmann::json& j, const std::string& name
     return c;
 }
 
+constexpr int MIN_MAP = 5, MAX_MAP = 500;
+
+MiningConfig parseMining(const nlohmann::json& j)
+{
+    constexpr double      MAX_MARGIN = 10.0;
+    constexpr std::size_t MAX_DATES  = 12;
+    const std::string     key        = "ConfigLoader: deformation.mining.";
+    MiningConfig          c;
+    c.file             = j.value("file", c.file);
+    c.pointsFile       = j.value("points_file", c.pointsFile);
+    c.delimiter        = j.value("delimiter", c.delimiter);
+    c.subsidenceFactor = j.value("subsidence_factor", c.subsidenceFactor);
+    c.tanBeta          = j.value("tan_beta", c.tanBeta);
+    c.horizontalFactor = j.value("horizontal_factor", c.horizontalFactor);
+    c.timeRate         = j.value("time_rate", c.timeRate);
+    c.dates            = j.value("dates", c.dates);
+    c.mapPoints        = j.value("map_points", c.mapPoints);
+    c.mapMargin        = j.value("map_margin", c.mapMargin);
+    if (c.file.empty()) throw ConfigException(key + "file must not be empty.");
+    if (c.delimiter.size() != 1) throw ConfigException(key + "delimiter must be one character.");
+    if (!(c.subsidenceFactor > 0.0 && c.subsidenceFactor <= 1.0)) {
+        throw ConfigException(key + "subsidence_factor must be in (0, 1].");
+    }
+    if (!(c.tanBeta > 0.0)) throw ConfigException(key + "tan_beta must be positive.");
+    if (!(c.horizontalFactor >= 0.0)) throw ConfigException(key + "horizontal_factor must not be negative.");
+    if (!(c.timeRate >= 0.0)) throw ConfigException(key + "time_rate must not be negative.");
+    if (c.dates.size() > MAX_DATES) throw ConfigException(key + "dates can have at most 12 items.");
+    if (c.mapPoints < MIN_MAP || c.mapPoints > MAX_MAP) {
+        throw ConfigException(key + "map_points must be in [5, 500].");
+    }
+    if (!(c.mapMargin >= 0.0 && c.mapMargin <= MAX_MARGIN)) {
+        throw ConfigException(key + "map_margin must be in [0, 10].");
+    }
+    return c;
+}
+
 CrustLoadConfig parseLoad(const nlohmann::json& j)
 {
-    constexpr int    MIN_MAP = 5, MAX_MAP = 500;
     constexpr double MAX_MARGIN = 20.0;
     CrustLoadConfig  c;
     c.file        = j.value("file", c.file);
@@ -77,10 +112,14 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
     DeformationConfig cfg;
     cfg.task                = j.value("task", cfg.task);
     cfg.planeAxes           = j.value("plane_axes", cfg.planeAxes);
-    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load"});
+    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load", "mining"});
     geodesyjson::requireOneOf("deformation.plane_axes", cfg.planeAxes, {"en", "yx"});
     if (cfg.task == "load") {
         cfg.load = parseLoad(j.value("load", nlohmann::json::object()));
+        return cfg;
+    }
+    if (cfg.task == "mining") {
+        cfg.mining = parseMining(j.value("mining", nlohmann::json::object()));
         return cfg;
     }
     cfg.epoch1              = parseFile(j, "epoch1");

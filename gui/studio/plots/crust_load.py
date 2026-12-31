@@ -50,9 +50,11 @@ def _table(path: str) -> Table:
 
 
 class Plan:
-    """Regular map with the outlines of the loads and the points."""
+    """Regular map with outlines of loads or mined panels and with points."""
 
-    def __init__(self, t: Table, outline: Optional[Table], sites: Optional[Table]):
+    def __init__(self, t: Table, outline: Optional[Table], sites: Optional[Table],
+                 area: str = "load"):
+        self.area = area
         self.geodetic = "lon_deg" in t
         self.keys = ("lon_deg", "lat_deg") if self.geodetic else ("x_m", "y_m")
         self.south = t.label("axes") == "yx"
@@ -72,15 +74,15 @@ class Plan:
         middle = self.x.mean()
         return x - 360.0 * np.round((x - middle) / 360.0) if self.geodetic else x
 
-    def draw(self, ax) -> None:
+    def draw(self, ax, names: bool = True) -> None:
         if self.outline is not None:
             x, y = self.turn(self.outline[self.keys[0]]), self.outline[self.keys[1]]
-            load = np.array(self.outline.text("load"))
+            load = np.array(self.outline.text(self.area))
             for k, one in enumerate(dict.fromkeys(load)):
                 i = np.flatnonzero(load == one)
                 i = np.append(i, i[0])
                 ax.plot(x[i], y[i], color=style.INK, lw=1.4, zorder=3,
-                        label="load" if k == 0 else None)
+                        label=self.area if k == 0 else None)
         ax.set_xlim(self.x[0], self.x[-1])
         ax.set_ylim(self.y[0], self.y[-1])
         if self.sites is not None:
@@ -88,7 +90,7 @@ class Plan:
             inside = ((x >= self.x[0]) & (x <= self.x[-1]) & (y >= self.y[0]) & (y <= self.y[-1]))
             ax.plot(x[inside], y[inside], ls="none", marker="o", ms=6, color=style.ORANGE,
                     mec="white", zorder=5, label="point")
-            if inside.sum() <= MAX_LABELS:
+            if names and inside.sum() <= MAX_LABELS:
                 text = np.array(self.sites.text("point"))
                 for p, px, py in zip(text[inside], x[inside], y[inside]):
                     ax.annotate(p, (px, py), xytext=(-7, 6), textcoords="offset points", fontsize=9,
@@ -103,11 +105,12 @@ class Plan:
             ax.set_ylabel("Latitude [deg]")
 
 
-def _unit(largest: float) -> Tuple[float, str]:
+def unit_of(largest: float) -> Tuple[float, str]:
     return (1e-2, "cm") if largest >= 0.1 else (1e-3, "mm")
 
 
-def _surface(fig: Figure, ax, plan: Plan, v: np.ndarray, label: str) -> None:
+def surface(fig: Figure, ax, plan: Plan, v: np.ndarray, label: str,
+            contours: bool = True) -> None:
     """Colours with contour lines; v in the unit of the label."""
     grid = plan.grid(v)
     both = v.min() < 0 < v.max()
@@ -115,11 +118,25 @@ def _surface(fig: Figure, ax, plan: Plan, v: np.ndarray, label: str) -> None:
     image = ax.pcolormesh(plan.x, plan.y, grid, shading="gouraud", rasterized=True,
                           cmap=style.DIVERGING if both else style.SEQUENTIAL,
                           vmin=-limit if both else v.min(), vmax=limit if both else v.max())
-    if np.ptp(v) > 0:
+    if contours and np.ptp(v) > 0:
         lines = ax.contour(plan.x, plan.y, grid, levels=8, colors="white", linewidths=0.7,
                            linestyles="solid")
         ax.clabel(lines, fontsize=8, fmt="%g")
     style.colorbar(fig, image, ax, label)
+
+
+def arrows(ax, plan: Plan, dx: np.ndarray, dy: np.ndarray, floor: float = 0.0) -> None:
+    """Directions of a movement; none where it is shorter than floor."""
+    length = np.hypot(dx, dy)
+    step = max(1, math.ceil(max(len(plan.x), len(plan.y)) / ARROWS))
+    pick = (slice(step // 2, None, step), slice(step // 2, None, step))
+    x, y = np.meshgrid(plan.x, plan.y)
+    sign = -1.0 if plan.south else 1.0      # both axes are turned on the paper
+    size = np.where(length > floor, length, np.nan)
+    # All have one length, a small arrow would not be seen.
+    u, v = (plan.grid(sign * d / size)[pick] for d in (dx, dy))
+    ax.quiver(x[pick], y[pick], u, v, angles="uv", pivot="mid", color=style.INK, zorder=4,
+              scale=1.6 * ARROWS, width=0.0028)
 
 
 def _mass(t: Table) -> str:
@@ -128,12 +145,12 @@ def _mass(t: Table) -> str:
 
 def subsidence(name: str, t: Table, plan: Plan) -> Figure:
     down = -t["up_m"]
-    unit, label = _unit(np.abs(down).max())
+    unit, label = unit_of(np.abs(down).max())
     fig = style.figure(f"Subsidence of the surface: {name}",
                        f"Largest {down.max() / unit:.3g} {label}, {_mass(t)}; elastic movement, "
                        "it goes away with the load", 7.2)
     ax = fig.subplots()
-    _surface(fig, ax, plan, down / unit, f"Subsidence [{label}]"
+    surface(fig, ax, plan, down / unit, f"Subsidence [{label}]"
              + (", negative = uplift" if down.min() < 0 else ""))
     plan.draw(ax)
     if plan.outline is not None or plan.sites is not None:
@@ -144,21 +161,13 @@ def subsidence(name: str, t: Table, plan: Plan) -> Figure:
 def horizontal(name: str, t: Table, plan: Plan) -> Figure:
     dx, dy = t["movement_x_m"], t["movement_y_m"]
     length = np.hypot(dx, dy)
-    unit, label = _unit(length.max())
+    unit, label = unit_of(length.max())
     fig = style.figure(f"Horizontal movement of the surface: {name}",
                        f"Largest {length.max() / unit:.3g} {label}, {_mass(t)}; "
                        "arrows show the direction", 7.2)
     ax = fig.subplots()
-    _surface(fig, ax, plan, length / unit, f"Horizontal movement [{label}]")
-    step = max(1, math.ceil(max(len(plan.x), len(plan.y)) / ARROWS))
-    pick = (slice(step // 2, None, step), slice(step // 2, None, step))
-    x, y = np.meshgrid(plan.x, plan.y)
-    sign = -1.0 if plan.south else 1.0      # both axes are turned on the paper
-    size = np.where(length > 0, length, 1.0)
-    # The length is in the colour, a small arrow would not be seen.
-    u, v = (plan.grid(sign * d / size)[pick] for d in (dx, dy))
-    ax.quiver(x[pick], y[pick], u, v, angles="uv", pivot="mid", color=style.INK, zorder=4,
-              scale=1.6 * ARROWS, width=0.0028)
+    surface(fig, ax, plan, length / unit, f"Horizontal movement [{label}]")
+    arrows(ax, plan, dx, dy)
     plan.draw(ax)
     if plan.outline is not None or plan.sites is not None:
         fig.legend(loc="outside lower center", ncols=2)

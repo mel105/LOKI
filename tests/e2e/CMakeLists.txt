@@ -97,6 +97,7 @@ loki_add_e2e(network          loki_network_app)
 loki_add_e2e(network_horizontal loki_network_app)
 loki_add_e2e(deformation      loki_deformation_app)
 loki_add_e2e(deformation_load loki_deformation_app)
+loki_add_e2e(deformation_mining loki_deformation_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".

@@ -8833,7 +8833,7 @@ vector;A;T2;1360.0005;859.9987;4;4;0        from, to, dE, dN [m], s_E, s_N [mm],
 tests which points really moved and which differ only by the errors of the measurements, and
 computes the strain tensor of the area: how it stretches, shrinks, shears and rotates.
 With `"task": "load"` it computes how much the surface of the Earth sinks and moves under water,
-snow or another load.
+snow or another load, and with `"task": "mining"` the subsidence over a mine.
 
 ---
 
@@ -8863,13 +8863,16 @@ The movement of the surface under a load:
 }
 ```
 
+The subsidence over a mine: `"task": "mining"` and
+`"mining": { "file": "panels.csv", "points_file": "points.csv" }`.
+
 ---
 
 ## 28.2 Keys of the section deformation
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load. |
+| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load, `"mining"` = subsidence over mined panels. |
 | `epoch1.file` | string | required | Coordinates of the first epoch, relative to `INPUT/`; a file that is not there is looked for in the CSV results. |
 | `epoch1.delimiter` | string | `";"` | Column separator. |
 | `epoch2.file` | string | required | Coordinates of the second epoch, same rules as `epoch1.file`. |
@@ -8895,6 +8898,21 @@ With `"task": "load"` only `plane_axes` and these keys are used:
 | `load.density` | double | `1000.0` | Density of the load [kg/m3] when it is not in the file. |
 | `load.map_points` | int | `61` | Nodes along the longer side of the map, in [5, 500]. |
 | `load.map_margin` | double | `1.0` | Space around the loads in the map, share of their extent, in [0, 20]. |
+
+With `"task": "mining"` only `plane_axes` and these keys are used:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `mining.file` | string | required | Mined panels, relative to `INPUT/`. |
+| `mining.points_file` | string | `""` | Points where the deformation is wanted. Empty = only the maps. |
+| `mining.delimiter` | string | `";"` | Column separator of both files. |
+| `mining.subsidence_factor` | double | `0.8` | Largest subsidence / thickness, in (0, 1], when it is not in the file. |
+| `mining.tan_beta` | double | `2.0` | Tangent of the angle of main influences. |
+| `mining.horizontal_factor` | double | `0.4` | Horizontal movement / (radius of influences x tilt). |
+| `mining.time_rate` | double | `0.0` | Knothe's coefficient c [1/year]. `0` = the surface sinks at once. |
+| `mining.dates` | array | `[]` | Dates of the maps before the final state, `"2027-06-30"` or `"2027.5"`, at most 12. |
+| `mining.map_points` | int | `61` | Nodes along the longer side of the map, in [5, 500]. |
+| `mining.map_margin` | double | `1.2` | Space around the panels in the map, in radii of influences, in [0, 10]. |
 
 ### `datum` options
 
@@ -8945,6 +8963,22 @@ columns are latitude and longitude.
 Own upper layers, from the surface down: `thickness[km];density[kg/m3];vp[km/s];vs[km/s]`.
 PREM continues below them.
 
+### Files of the task mining
+
+Panels, one vertex in a line, in order around the panel:
+
+```
+# panel;E[m];N[m];thickness[m];depth[m];start;end;subsidence factor
+P1;481200;5390300;2.4;480;2024-02-01;2025-01-15;0.8
+P1;481420;5390300
+P1;481420;5391250
+P1;481200;5391250
+```
+
+The values are enough in the first line of a panel. The face starts at the side between the first
+two vertices and moves evenly to the other end. Without `end` the panel is mined at once, without
+`start` in all panels only the final state is computed. Points: `name;E[m];N[m]`.
+
 ---
 
 ## 28.4 Output files
@@ -8964,6 +8998,16 @@ With `"task": "load"`:
 | `deformation_[load]_map.csv` | `CSV/` | Movement in the nodes of a regular map. |
 | `deformation_[load]_outline.csv` | `CSV/` | Vertices of the loads. |
 | `deformation_[load]_distance.csv` | `CSV/` | Movement by a load of 1 kg at one point, by the distance from it. |
+
+With `"task": "mining"`:
+
+| File | Location | Description |
+|------|----------|-------------|
+| `deformation_[panels]_protocol.txt` | `PROTOCOLS/` | Panels, largest values by dates, final state of the points, largest values during mining. |
+| `deformation_[panels]_ground.csv` | `CSV/` | Subsidence, tilt, movement, strain and curvature in a regular map, by dates. |
+| `deformation_[panels]_places.csv` | `CSV/` | Final state of the points. |
+| `deformation_[panels]_history.csv` | `CSV/` | The same values of the points in time. |
+| `deformation_[panels]_panels.csv` | `CSV/` | Vertices of the panels. |
 
 ---
 
@@ -9003,3 +9047,19 @@ With `"task": "load"`:
 - **How reliable it is.** The numerical error is far below 0.01 mm. What matters is the rock:
   near a small load the movement is inversely proportional to Young's modulus of the uppermost
   layer, and that is often lower than in PREM. Use `load.crust_file` when you know it.
+
+### Subsidence over a mine
+
+- **Model.** Every mined piece makes a small trough of the shape of the Gauss curve (Knothe).
+  The troughs are added. The radius of influences is depth / tan beta; farther from the panel
+  the surface sinks by less than 1 % of the largest value.
+- **Tilt and curvature** are the first and the second derivative of the subsidence.
+- **Horizontal movement** goes to the mined area and is proportional to the tilt, **strain** to
+  the curvature (Budryk). At the edge of the trough the ground extends, above the panel it is
+  compressed.
+- **Time.** The surface follows the mining with a delay: 1 - exp(-c t) of the final value is
+  reached t years after a piece was mined. The panel is divided into strips not wider than a tenth
+  of the radius, each mined at its own time. While the face passes under a point, its tilt and
+  strain can be larger than at the end.
+- **Limits.** The seam is horizontal in each panel and the rock without large faults. The
+  parameters differ from mine to mine: find them from levelling over panels already mined out.

@@ -6,6 +6,8 @@
 #include <loki/geodesy/deformationAnalyzer.hpp>
 #include <loki/geodesy/deformationConfigLoader.hpp>
 #include <loki/geodesy/deformationLoader.hpp>
+#include <loki/geodesy/miningAnalyzer.hpp>
+#include <loki/geodesy/miningLoader.hpp>
 
 #include <cstdlib>
 
@@ -13,7 +15,7 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_deformation",
-    .description   = "Movements between two epochs with strain, movements by a load on the surface",
+    .description   = "Movements between two epochs with strain, movements by a load and over a mine",
     .defaultConfig = "config/deformation.json",
     .extraHelp     =
         "\ndeformation.task \"epochs\" (default):\n"
@@ -35,6 +37,11 @@ const loki::app::AppSpec SPEC{
         "  load.points_file  points: name; X; Y\n"
         "  load.crust_file   layers: thickness [km]; density [kg/m^3]; vp; vs [km/s]\n"
         "  load.coordinates  plane, or geodetic = latitude; longitude\n"
+        "\ndeformation.task \"mining\": subsidence, tilt, horizontal movement and strain over mined\n"
+        "panels and their development in time (Knothe, Budryk)\n"
+        "  mining.file         panels: name; X; Y; thickness [m]; depth [m]; start; end; factor\n"
+        "  mining.points_file  points: name; X; Y\n"
+        "  mining.time_rate    Knothe's coefficient c [1/year], 0 = the surface sinks at once\n"
 };
 
 } // namespace
@@ -45,6 +52,8 @@ int loki::cmd::deformation(int argc, char* argv[])
         [](loki::DeformationAppConfig& cfg) {
             if (cfg.deformation.task == "load") {
                 loki::geodesy::CrustLoadAnalyzer(cfg).run(loki::geodesy::loadCrustLoads(cfg));
+            } else if (cfg.deformation.task == "mining") {
+                loki::geodesy::MiningAnalyzer(cfg).run(loki::geodesy::loadMining(cfg));
             } else {
                 loki::geodesy::DeformationAnalyzer(cfg).run(loki::geodesy::loadEpochs(cfg));
             }

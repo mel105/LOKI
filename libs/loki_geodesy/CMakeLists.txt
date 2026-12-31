@@ -29,6 +29,11 @@ add_library(loki_geodesy STATIC
     src/earthModel.cpp
     src/loadLove.cpp
     src/loadGreen.cpp
+    src/areaTable.cpp
+    src/miningSubsidence.cpp
+    src/miningLoader.cpp
+    src/miningAnalyzer.cpp
+    src/miningReport.cpp
     src/crustLoad.cpp
     src/crustLoadLoader.cpp
     src/crustLoadAnalyzer.cpp

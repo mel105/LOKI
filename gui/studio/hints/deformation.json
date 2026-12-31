@@ -2,9 +2,10 @@
     "deformation.task": {
         "options": [
             "epochs",
-            "load"
+            "load",
+            "mining"
         ],
-        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks and moves under water, snow or another load, settings in the section load."
+        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks under water, snow or another load, settings in the section load; mining = subsidence over mined panels, settings in the section mining."
     },
     "deformation.epoch1.file": {
         "help": "Task epochs. Coordinates of the first epoch, relative to INPUT. One point in a line: name, two coordinates [m], their sigmas [mm] and correlation. A result of loki_network can be used too: network_..._positions.csv."
@@ -73,5 +74,35 @@
     },
     "deformation.load.map_margin": {
         "help": "Space around the loads in the map as a share of their extent. 1 = the map is three times as large as the longer side of the loads."
+    },
+    "deformation.mining.file": {
+        "help": "Mined panels, relative to INPUT, one vertex in a line: name, two coordinates [m], thickness [m], depth [m], start and end of mining, subsidence factor. Values are enough in the first line of a panel. The face starts at its first side. Example: samples/INPUT/mining_panels.csv."
+    },
+    "deformation.mining.points_file": {
+        "help": "Points where the deformation is wanted, relative to INPUT: name and two coordinates. Empty = only the maps."
+    },
+    "deformation.mining.delimiter": {
+        "help": "Column separator of both files."
+    },
+    "deformation.mining.subsidence_factor": {
+        "help": "Largest subsidence divided by the thickness of the seam, when it is not in the file. Caving of the roof 0.7 to 0.85, hydraulic backfill 0.15 to 0.25."
+    },
+    "deformation.mining.tan_beta": {
+        "help": "Tangent of the angle of main influences. The radius of influences = depth / tan beta. Often about 2 for coal; softer rock has a smaller value."
+    },
+    "deformation.mining.horizontal_factor": {
+        "help": "Horizontal movement = factor x radius of influences x tilt. Budryk: 0.4; 0.32 was found in Upper Silesia."
+    },
+    "deformation.mining.time_rate": {
+        "help": "Knothe's coefficient c [1/year]: how fast the surface follows the mining. 2 = half of the subsidence after 4 months, 95 % after 1.5 years. 0 = at once. Find it from repeated levelling."
+    },
+    "deformation.mining.dates": {
+        "help": "Dates of the maps before the final state, e.g. 2027-06-30, at most 12. The panels need the start of mining."
+    },
+    "deformation.mining.map_points": {
+        "help": "Number of map nodes along its longer side, 5 to 500."
+    },
+    "deformation.mining.map_margin": {
+        "help": "Space around the panels in the map, in radii of influences. Farther than 1 the surface hardly moves."
     }
 }

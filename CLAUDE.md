@@ -318,7 +318,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   covariances of free networks are accepted. `deformation.task` = "load" runs `CrustLoadAnalyzer`
   (report in `crustLoadReport.cpp`): `loadLoveNumber()` integrates an `EarthModel` (PREM, own crust
   from a file), `LoadGreen` sums the Love numbers (Farrell 1972), `loadMovement()` integrates a
-  polygon along its sides. Plots are in `plots/crust_load.py`. Next: Knothe.
+  polygon along its sides. Plots are in `plots/crust_load.py`. "mining" runs `MiningAnalyzer`
+  (report in `miningReport.cpp`, plots in `plots/mining.py`): `finalState()` of the Knothe model is
+  exact along the sides of a panel, `minedStrips()` divides it by the time of mining. Tables with
+  areas and points of both tasks are read by `src/areaTable.hpp`.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
