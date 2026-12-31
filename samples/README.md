@@ -39,6 +39,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `site_local.csv`, `site_map.csv` | Synthetic building site in its own axes and in a national plane | helmert (`helmert_2d.json`) |
 | `levelling_lines.csv`, `levelling_points.csv` | Synthetic levelling network, 10 points, one line with a gross error | network |
 | `horizontal_measurements.csv`, `horizontal_points.csv` | Synthetic network of directions, distances and GNSS vectors, 7 points, one distance with a gross error | network (`network_horizontal.json`) |
+| `deformation_epoch1.csv`, `deformation_epoch2.csv` | Synthetic slope in two epochs, 12 points, 4 of them moved | deformation |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

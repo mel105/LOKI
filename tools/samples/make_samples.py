@@ -346,6 +346,29 @@ def horizontal_network(rng: random.Random) -> None:
                                      ("C", "weighted", ";5.0;5.0;0"))])
 
 
+def deformation(rng: random.Random) -> None:
+    """Two epochs of a synthetic network; a slope with 4 points moved, epoch 2 is turned a little."""
+    plan = {"1": (0.0, 0.0), "2": (420.0, -60.0), "3": (850.0, 40.0), "4": (-90.0, 390.0),
+            "5": (330.0, 340.0), "6": (640.0, 420.0), "7": (960.0, 430.0), "8": (60.0, 800.0),
+            "9": (480.0, 720.0), "10": (830.0, 790.0), "11": (330.0, 1090.0), "12": (700.0, 1130.0)}
+    moved = {"5": (0.012, -0.021), "6": (0.019, -0.034), "9": (0.009, -0.016), "10": (0.011, -0.012)}
+    turn, sigma, rho = 12.0e-6, 2.0, 0.2
+    epochs = ([], [])
+    for name, (x, y) in plan.items():
+        dx, dy = moved.get(name, (0.0, 0.0))
+        true = ((x, y), (x + dx + turn * y + 0.018, y + dy - turn * x - 0.007))
+        for rows, (px, py) in zip(epochs, true):
+            a, b = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+            px += 0.001 * sigma * a
+            py += 0.001 * sigma * (rho * a + math.sqrt(1.0 - rho * rho) * b)
+            rows.append(f"{name};{481000.0 + px:.4f};{5390000.0 + py:.4f};{sigma};{sigma};{rho}")
+    for number, rows in enumerate(epochs, start=1):
+        write(f"deformation_epoch{number}.csv", [
+            f"# LOKI sample data -- synthetic slope, epoch {number} (not real points)",
+            "# point;E[m];N[m];s_E[mm];s_N[mm];correlation",
+        ], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -361,6 +384,7 @@ def main() -> None:
     site_points(rng)
     levelling(rng)
     horizontal_network(rng)
+    deformation(rng)
 
 
 if __name__ == "__main__":

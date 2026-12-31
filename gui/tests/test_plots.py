@@ -399,6 +399,9 @@ def program_tables() -> dict:
               "covariance_m2": [1e-6, 1e-6, 4e-6], "correlation": [1, 0.5, 1]}, ["correlation"]),
             ("network_T_positions.csv", plan_points(), ["plan"]),
             ("network_T_measurements.csv", plan_measurements(), ["residuals", "reliability"])],
+        "deformation": [
+            ("deformation_T_points.csv", epoch_points(), ["movements", "movement_test"]),
+            ("deformation_T_strain.csv", epoch_strain(), ["strain"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -443,6 +446,24 @@ def plan_measurements() -> dict:
             "test": ["left out", "ok", "SUSPICIOUS", "ok"], "power": [0.8]}
 
 
+def epoch_points() -> dict:
+    nan = "nan"
+    return {"point": ["A", "B", "C", "D"], "result": ["fixed", "stable", "not significant", "MOVED"],
+            "x_m": [0, 900, 800, 100], "y_m": [0, 50, 900, 850],
+            "movement_x_m": [0, 0.001, 0.003, 0.03], "movement_y_m": [0, 0, -0.002, 0.02],
+            "ellipse_a_m": [nan, 0.004, 0.005, 0.005], "ellipse_b_m": [nan, 0.003, 0.004, 0.004],
+            "ellipse_azimuth_deg": [nan, 20, 110, 40], "detectable_m": [nan, 0.007, 0.008, 0.008],
+            "confidence": [0.95], "power": [0.8], "axes": ["yx"], "datum": ["given"]}
+
+
+def epoch_strain() -> dict:
+    return {"region": ["area", "triangle", "triangle"], "point_1": ["-", "A", "A"],
+            "point_2": ["-", "B", "C"], "point_3": ["-", "C", "D"], "x_m": [450, 566, 300],
+            "y_m": [450, 316, 583], "largest_ppm": [10, 2, 40], "smallest_ppm": [-5, 1, -20],
+            "azimuth_deg": [30, 10, 50], "dilatation_ppm": [5, 3, 20], "p_value": [0.001, 0.4, 0],
+            "significance": [0.01]}
+
+
 def write_table(path: str, columns: dict) -> None:
     """Semicolon table; cells missing at the end of a shorter column stay empty."""
     n = max(len(v) for v in columns.values())
@@ -469,7 +490,7 @@ class AllProgramsTest(unittest.TestCase):
                     if expected is None:
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
-                                                 "network", "gnss") else "T_c"
+                                                 "network", "deformation", "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -498,6 +519,23 @@ class AllProgramsTest(unittest.TestCase):
                 self.assertEqual(len(ax.get_xticks()) == 0, schematic)
                 bends = {a.arrowprops["connectionstyle"] for a in ax.texts if a.arrowprops}
                 self.assertEqual(len(bends), 2)
+
+    def test_deformation(self):
+        """Only triangles that really deformed have a cross; without the points there is no map."""
+        from studio.plots import deformation
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deformation_T_strain.csv")
+            write_table(path, epoch_strain())
+            self.assertEqual(dict(deformation.figures(path)), {})
+            points = os.path.join(tmp, "deformation_T_points.csv")
+            write_table(points, epoch_points())
+            ax = dict(deformation.figures(path))["strain"].axes[0]
+            self.assertTrue(ax.xaxis_inverted() and ax.yaxis_inverted())
+            self.assertEqual(sum(len(line.get_xdata()) == 2 for line in ax.lines), 2)
+            ax = dict(deformation.figures(points))["movements"].axes[0]
+            arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
+                      and "color" in a.arrowprops]
+            self.assertEqual(len(arrows), 3)
 
     def test_horizontal_network(self):
         """Fixed points have no ellipse; a left out value outside the axis is written there."""
@@ -670,7 +708,8 @@ class GnuplotOffTest(unittest.TestCase):
         """Flags come from the C++ config loaders, so a new one cannot be forgotten."""
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
-            library = "geodesy" if program in ("transform", "helmert", "network") else program
+            library = "geodesy" if program in ("transform", "helmert", "network",
+                                                  "deformation") else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
@@ -684,7 +723,8 @@ class GnuplotOffTest(unittest.TestCase):
                 parts = re.split(r"\w+PlotConfig \w+::parsePlots\(", source)[1:]
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
-                self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network"), program)
+                self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
+                                                   "deformation"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

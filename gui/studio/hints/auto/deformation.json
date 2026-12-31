@@ -1,0 +1,53 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "deformation.epoch1.file": {
+        "help": "Coordinates of the first epoch, relative to INPUT/; a file that is not there is looked for in the CSV results."
+    },
+    "deformation.epoch1.delimiter": {
+        "help": "Column separator."
+    },
+    "deformation.epoch2.file": {
+        "help": "Coordinates of the second epoch, same rules as epoch1.file."
+    },
+    "deformation.epoch2.delimiter": {
+        "help": "Column separator."
+    },
+    "deformation.plane_axes": {
+        "help": "Axes of the coordinates: \"en\" = east, north, \"yx\" = Y, X of S-JTSK."
+    },
+    "deformation.datum": {
+        "help": "Difference of the systems of both epochs, see below.",
+        "options": [
+            "given",
+            "shift",
+            "rigid",
+            "similarity"
+        ]
+    },
+    "deformation.reference_points": {
+        "help": "Names of points that may be stable. Empty = all points."
+    },
+    "deformation.significance": {
+        "help": "Level of all tests, in (0, 1)."
+    },
+    "deformation.power": {
+        "help": "Probability with which the smallest detectable movement is found, in (0, 1)."
+    },
+    "deformation.confidence_level": {
+        "help": "Probability of the error ellipses, in (0, 1)."
+    },
+    "deformation.degrees_of_freedom": {
+        "help": "Redundancy from which the accuracy was estimated. 0 = the accuracy is known, or it is taken from both networks."
+    },
+    "deformation.min_triangle_angle_deg": {
+        "help": "Triangles with a smaller angle are left out, in [0, 60)."
+    }
+}

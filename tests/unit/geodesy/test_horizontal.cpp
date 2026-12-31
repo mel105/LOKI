@@ -377,9 +377,11 @@ TEST_CASE("horizontal: networks that cannot be computed", "[horizontal]")
 
 namespace {
 
+/// Own directory of every test case, they can run at the same time.
 class Workspace {
 public:
-    Workspace() : m_root(std::filesystem::temp_directory_path() / "loki_test_horizontal")
+    Workspace() : m_root(std::filesystem::temp_directory_path()
+                         / ("loki_test_horizontal_" + std::to_string(std::random_device{}())))
     {
         std::filesystem::remove_all(m_root);
         std::filesystem::create_directories(m_root / "INPUT");

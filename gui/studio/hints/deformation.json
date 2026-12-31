@@ -1,0 +1,42 @@
+{
+    "deformation.epoch1.file": {
+        "help": "Coordinates of the first epoch, relative to INPUT. One point in a line: name, two coordinates [m], their sigmas [mm] and correlation. A result of loki_network can be used too: network_..._positions.csv."
+    },
+    "deformation.epoch2.file": {
+        "help": "Coordinates of the second epoch, the same format as the first one. Points are matched by name."
+    },
+    "deformation.plane_axes": {
+        "options": [
+            "en",
+            "yx"
+        ],
+        "help": "Axes of the coordinates. en = east, north; yx = Y, X of S-JTSK (Y to the west, X to the south)."
+    },
+    "deformation.datum": {
+        "options": [
+            "given",
+            "shift",
+            "rigid",
+            "similarity"
+        ],
+        "help": "What the systems of both epochs may differ in. given = nothing, the same known points; shift = two shifts; rigid = shifts and rotation, for two free networks; similarity = also a scale, for free networks without distances. Except for given, the systems are fitted to the points that did not move."
+    },
+    "deformation.reference_points": {
+        "help": "Names of points that may be stable, e.g. on rock outside the slope. Empty = all points, the program finds those that moved."
+    },
+    "deformation.significance": {
+        "help": "Level of the tests, 0.01 = one stable point of a hundred is marked as moved by mistake."
+    },
+    "deformation.power": {
+        "help": "Probability with which the test finds the smallest detectable movement, e.g. 0.8."
+    },
+    "deformation.confidence_level": {
+        "help": "Probability of the error ellipses, e.g. 0.95."
+    },
+    "deformation.degrees_of_freedom": {
+        "help": "Number of redundant measurements from which the accuracy was estimated. 0 = the accuracy is known, or it is taken from the results of loki_network."
+    },
+    "deformation.min_triangle_angle_deg": {
+        "help": "Triangles with a smaller angle are too narrow for a reliable strain and are left out [deg]."
+    }
+}

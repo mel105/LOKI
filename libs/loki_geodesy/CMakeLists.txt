@@ -23,6 +23,13 @@ add_library(loki_geodesy STATIC
     src/networkLoader.cpp
     src/networkAnalyzer.cpp
     src/networkReport.cpp
+    src/textTable.cpp
+    src/epochComparison.cpp
+    src/strain.cpp
+    src/deformationConfigLoader.cpp
+    src/deformationLoader.cpp
+    src/deformationAnalyzer.cpp
+    src/deformationReport.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp
