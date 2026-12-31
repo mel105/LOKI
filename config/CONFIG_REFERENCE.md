@@ -8826,3 +8826,103 @@ vector;A;T2;1360.0005;859.9987;4;4;0        from, to, dE, dN [m], s_E, s_N [mm],
   never left out.
 - **Scale.** `estimate_scale` finds a wrong scale of the distance meter or a forgotten reduction.
   It needs two known points or vectors, otherwise nothing gives the true size.
+
+# 28. loki_deformation
+
+`loki_deformation` compares the coordinates of the same points measured in two epochs. It
+tests which points really moved and which differ only by the errors of the measurements, and
+computes the strain tensor of the area: how it stretches, shrinks, shears and rotates.
+
+---
+
+## 28.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "deformation": {
+        "epoch1": { "file": "epoch_2024.csv" },
+        "epoch2": { "file": "epoch_2026.csv" }
+    }
+}
+```
+
+---
+
+## 28.2 Keys of the section deformation
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `epoch1.file` | string | required | Coordinates of the first epoch, relative to `INPUT/`; a file that is not there is looked for in the CSV results. |
+| `epoch1.delimiter` | string | `";"` | Column separator. |
+| `epoch2.file` | string | required | Coordinates of the second epoch, same rules as `epoch1.file`. |
+| `epoch2.delimiter` | string | `";"` | Column separator. |
+| `plane_axes` | string | `"en"` | Axes of the coordinates: `"en"` = east, north, `"yx"` = Y, X of S-JTSK. |
+| `datum` | string | `"given"` | Difference of the systems of both epochs, see below. |
+| `reference_points` | array | `[]` | Names of points that may be stable. Empty = all points. |
+| `significance` | double | `0.01` | Level of all tests, in (0, 1). |
+| `power` | double | `0.8` | Probability with which the smallest detectable movement is found, in (0, 1). |
+| `confidence_level` | double | `0.95` | Probability of the error ellipses, in (0, 1). |
+| `degrees_of_freedom` | int | `0` | Redundancy from which the accuracy was estimated. `0` = the accuracy is known, or it is taken from both networks. |
+| `min_triangle_angle_deg` | double | `10.0` | Triangles with a smaller angle are left out, in [0, 60). |
+
+### `datum` options
+
+| Value | Description |
+|-------|-------------|
+| `given` | No difference. Both epochs have the same known points. |
+| `shift` | Two shifts. |
+| `rigid` | Two shifts and a rotation. For two free networks with measured distances. |
+| `similarity` | Two shifts, a rotation and a scale. For two free networks without distances. |
+
+---
+
+## 28.3 Input files
+
+Lines with `#` are comments. One point in a line, plane coordinates [m], their accuracy [mm]
+and correlation (0 when it is missing):
+
+```
+# point;E[m];N[m];s_E[mm];s_N[mm];correlation
+P1;481000.0013;5390000.0024;2.0;2.0;0.2
+```
+
+A result of `loki_network` can be used directly: set the file to
+`network_[observations]_positions.csv`. The file `network_[observations]_covariance.csv` next to
+it gives the correlations of all points. Points are matched by name; those that are only in
+one epoch are listed in the protocol and not used.
+
+GNSS coordinates must be converted to a plane with `loki_transform` first, both epochs in the
+same reference frame. Otherwise the movement of the continent would be a part of the result.
+
+---
+
+## 28.4 Output files
+
+| File | Location | Description |
+|------|----------|-------------|
+| `deformation_[epoch2]_protocol.txt` | `PROTOCOLS/` | Tests, movements with accuracy, strain of the area and of triangles. |
+| `deformation_[epoch2]_points.csv` | `CSV/` | Movement of every point, error ellipse, p-value, smallest detectable movement. |
+| `deformation_[epoch2]_strain.csv` | `CSV/` | Strain of the area (first row) and of every triangle. |
+
+---
+
+## 28.5 How it is computed
+
+- **Test of a point.** The movement is compared with its error ellipse. `MOVED` = a stable point
+  would show such a movement with a probability smaller than `significance`. `not significant`
+  does not mean that the point is stable: the protocol says how large a movement could stay hidden.
+- **Stable points.** With every `datum` except `"given"` the two epochs are first fitted
+  together. If the shape changed more than the errors allow, the point that disturbs it most is
+  left out and the fit is repeated. The movements are then relative to the points that remain.
+  At least 3 of them are needed (2 for `"shift"`). The search assumes that most of the points
+  are stable; if you know which ones can be, list them in `reference_points`.
+- **Strain tensor.** One tensor is fitted to the movements of all points. In triangles between
+  neighbouring points it is computed exactly. Unit 1 ppm = 1 mm per 1 km, extension is
+  positive. The strain does not depend on shifts and rotations between the epochs, but with
+  `"similarity"` an extension common to all stable points cannot be seen.
+- **Is the strain the same everywhere.** When one tensor does not fit all points, the protocol
+  says so and multiplies the accuracy of the common tensor by sigma0. Then look at the triangles.
+- **Large deformations.** The tensor is linear. Over 1000 ppm the program warns that it is only
+  approximate.

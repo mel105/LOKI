@@ -98,6 +98,9 @@ MODULES: List[Module] = [
            "network.json", "Levelling and horizontal networks by least squares: heights or "
            "coordinates, closures, error ellipses and a search for gross errors.",
            input_key="network.observations.file"),
+    Module("deformation", "Deformations", "geodesy", "loki_deformation", "loki_deformation",
+           "deformation.json", "Movements of points between two epochs with a test of what really "
+           "moved, and the strain tensor of the area.", input_key="deformation.epoch1.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),

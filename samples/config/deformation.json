@@ -1,0 +1,26 @@
+{
+    "workspace": "../samples",
+
+    "output": {
+        "log_level": "info"
+    },
+
+    "deformation": {
+        "epoch1": {
+            "file": "deformation_epoch1.csv",
+            "delimiter": ";"
+        },
+        "epoch2": {
+            "file": "deformation_epoch2.csv",
+            "delimiter": ";"
+        },
+        "plane_axes": "en",
+        "datum": "rigid",
+        "reference_points": [],
+        "significance": 0.01,
+        "power": 0.8,
+        "confidence_level": 0.95,
+        "degrees_of_freedom": 0,
+        "min_triangle_angle_deg": 10.0
+    }
+}

@@ -4,12 +4,12 @@
  */
 #include <loki/geodesy/horizontalAnalyzer.hpp>
 
+#include "planEllipse.hpp"
 #include "reportFormat.hpp"
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/io/csvTable.hpp>
-#include <loki/math/errorEllipse.hpp>
 
 #include <algorithm>
 #include <array>
@@ -88,23 +88,9 @@ Eigen::Matrix2d covarianceOf(const HorizontalEstimate& e, std::size_t p)
     return e.covariance.block<2, 2>(i, i);
 }
 
-/// Confidence ellipse; the azimuth is a bearing of the major axis in [0, 180) degrees.
-struct Ellipse {
-    double a{NOT_A_NUMBER};
-    double b{NOT_A_NUMBER};
-    double azimuthRad{NOT_A_NUMBER};
-};
-
-Ellipse ellipseOf(const HorizontalEstimate& e, std::size_t p, double confidence)
+PlanEllipse ellipseOf(const HorizontalEstimate& e, std::size_t p, double confidence)
 {
-    const Eigen::Matrix2d c = covarianceOf(e, p);
-    if (!(c.trace() > 0.0)) return {};
-    const loki::math::ErrorEllipse s = loki::math::errorEllipse(0.5 * (c + c.transpose()));
-    const double k = loki::math::confidenceScale(confidence, 2);
-    // The angle is from the first axis, a bearing from the second one.
-    double azimuth = std::fmod(0.5 * std::numbers::pi - s.angleRad, std::numbers::pi);
-    if (azimuth < 0.0) azimuth += std::numbers::pi;
-    return {k * s.a, k * s.b, azimuth};
+    return planEllipse(covarianceOf(e, p), confidence);
 }
 
 std::string observationName(const HorizontalData& d, const PlanObservation& o)
@@ -197,7 +183,7 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
     f << "note\n  " << line << "\n";
     for (std::size_t p = 0; p < data.points.size(); ++p) {
         const Eigen::Matrix2d q     = covarianceOf(e, p);
-        const Ellipse         s     = ellipseOf(e, p, h.confidenceLevel);
+        const PlanEllipse     s     = ellipseOf(e, p, h.confidenceLevel);
         const PlanPoint&      point = data.points[p];
         f << "  ";
         cell(14, point.id + " ");
@@ -366,6 +352,7 @@ void HorizontalAnalyzer::_writeCsv(const HorizontalData& data, const HorizontalE
         t.addText("datum", {h.datum});
         t.add("sigma0", e.sigma0);
         t.add("redundancy", static_cast<double>(e.dof));
+        t.addText("variance", {c.variance});
         t.write(m_cfg.csvDir / (base + "positions.csv"));
     }
     {

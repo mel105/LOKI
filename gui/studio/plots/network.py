@@ -26,7 +26,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from . import style
-from .ellipses import error_ellipses, length_unit
+from .ellipses import error_ellipses, length_unit, plan_axes
 from .names import series_name, table_kind
 from .table import Table, sibling
 
@@ -131,18 +131,6 @@ def _draw_points(ax, t: Table, x: np.ndarray, y: np.ndarray, roles) -> None:
                         bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7})
 
 
-def _plan_axes(ax, south: bool) -> None:
-    for axis in (ax.xaxis, ax.yaxis):
-        axis.get_major_formatter().set_useOffset(False)
-        axis.get_major_formatter().set_scientific(False)
-    ax.locator_params(nbins=6)
-    if south:                           # north stays at the top
-        ax.invert_xaxis()
-        ax.invert_yaxis()
-    ax.set_xlabel("Y [m]" if south else "East [m]")
-    ax.set_ylabel("X [m]" if south else "North [m]")
-
-
 def network_map(name: str, t: Table, lines: Table, closures_path: str) -> Figure:
     points = t.text("point")
     x, y = t["x_m"], t["y_m"]
@@ -201,7 +189,7 @@ def network_map(name: str, t: Table, lines: Table, closures_path: str) -> Figure
         ax.set_yticks([])
         ax.grid(visible=False)
     else:
-        _plan_axes(ax, south)
+        plan_axes(ax, south)
     fig.legend(loc="outside lower center", ncols=6)
     return fig
 
@@ -311,7 +299,7 @@ def plan(name: str, t: Table, m: Table) -> Figure:
                                ("new", "adjusted point", "o", style.BLUE, 5)))
     ax.margins(0.08)
     ax.set_aspect(1.0, adjustable="datalim")
-    _plan_axes(ax, t.label("axes") == "yx")
+    plan_axes(ax, t.label("axes") == "yx")
     fig.legend(loc="outside lower center", ncols=4)
     return fig
 

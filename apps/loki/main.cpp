@@ -27,6 +27,7 @@ const std::array COMMANDS{
     Command{"arima", "loki_arima", "ARIMA/SARIMA modelling", &loki::cmd::arima},
     Command{"clustering", "loki_clustering", "k-means and DBSCAN clustering", &loki::cmd::clustering},
     Command{"decomposition", "loki_decomposition", "classical and STL decomposition", &loki::cmd::decomposition},
+    Command{"deformation", "loki_deformation", "movements of points between two epochs and strain", &loki::cmd::deformation},
     Command{"evt", "loki_evt", "extreme value theory (GPD/GEV, return levels)", &loki::cmd::evt},
     Command{"filter", "loki_filter", "signal filtering", &loki::cmd::filter},
     Command{"geodesy", "loki_geodesy", "geodesic distances and azimuths", &loki::cmd::geodesy},

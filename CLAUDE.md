@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `gnss` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -312,6 +312,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   runs `HorizontalAnalyzer` (report in `horizontalReport.cpp`): `adjustHorizontal()` takes
   distances, directions, angles, bearings and plane vectors; approximate coordinates come from
   `approximatePositions()`; tests shared with levelling are in `src/networkTests.hpp`.
+  `loki_deformation` (`DeformationAnalyzer`, `loadEpochs()`, report in `deformationReport.cpp`):
+  `compareEpochs()` fits the systems of two epochs to the stable points (congruence test, the worst
+  point is left out), `estimateStrain()` / `triangleStrains()` give the strain tensor. Singular
+  covariances of free networks are accepted. Next: load of the crust (Farrell), Knothe.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
@@ -328,7 +332,7 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   committed), `GeodeticGrid` reads GeoTIFF, `findGrid()` looks in `$LOKI_ROOT` and the source tree.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
-- `loki_transform`, `loki_helmert` and `loki_network` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
+- `loki_transform`, `loki_helmert`, `loki_network` and `loki_deformation` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
 
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
@@ -398,6 +402,7 @@ loki/
 |   +-- loki_transform/              <- library loki_geodesy
 |   +-- loki_helmert/                <- library loki_geodesy
 |   +-- loki_network/                <- library loki_geodesy
+|   +-- loki_deformation/            <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_climatology/            <- PLANNED
