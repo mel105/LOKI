@@ -8637,9 +8637,12 @@ matrix and the opposite signs of the angles.
 
 # 27. loki_network
 
-`loki_network` computes heights from measured height differences (levelling).
-It checks the closures of loops, adjusts the network by least squares, gives the
-accuracy of every height and tests every measurement for a gross error.
+`loki_network` adjusts geodetic networks by least squares, gives the accuracy of every
+point and tests every measurement for a gross error. The key `type` chooses the network:
+
+- `"levelling"`: heights from measured height differences, with closures of loops;
+- `"horizontal"`: plane coordinates from distances, directions, angles, bearings and GNSS
+  vectors, all in one adjustment, with error ellipses and reliability (sections 27.6 to 27.8).
 
 ---
 
@@ -8662,21 +8665,35 @@ accuracy of every height and tests every measurement for a gross error.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `points.file` | string | required | Points with known heights, relative to `INPUT/`. |
+| `type` | string | `"levelling"` | `"levelling"` = heights, `"horizontal"` = plane coordinates. |
+| `points.file` | string | required | Points of the network, relative to `INPUT/`. |
 | `points.delimiter` | string | `";"` | Column separator. |
-| `observations.file` | string | required | Measured height differences, relative to `INPUT/`. |
+| `observations.file` | string | required | Measurements, relative to `INPUT/`. |
 | `observations.delimiter` | string | `";"` | Column separator. |
-| `weights` | string | `"length"` | Fourth column of the measurements: `"length"` [km], `"setups"` or `"sigma"` [mm]. |
-| `unit_sigma_mm` | double | `1.0` | Standard deviation of 1 km or of one setup [mm]. Not used with `"sigma"`. |
-| `closure_limit` | double | `2.5` | Allowed closure, a multiple of its standard deviation. |
-| `plane_axes` | string | `"en"` | Coordinates for the map: `"en"` = east, north, `"yx"` = Y, X of S-JTSK. |
+| `weights` | string | `"length"` | Levelling: fourth column of the measurements: `"length"` [km], `"setups"` or `"sigma"` [mm]. |
+| `unit_sigma_mm` | double | `1.0` | Levelling: standard deviation of 1 km or of one setup [mm]. Not used with `"sigma"`. |
+| `closure_limit` | double | `2.5` | Levelling: allowed closure, a multiple of its standard deviation. |
+| `plane_axes` | string | `"en"` | Axes of the coordinates: `"en"` = east, north, `"yx"` = Y, X of S-JTSK. |
 | `variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = multiplied by sigma0, `"a_priori"` = from the given accuracy only. |
 | `outliers` | string | `"report"` | `"report"` = bad measurements are marked, `"remove"` = they are left out one after another. |
 | `significance` | double | `0.001` | Level of the test for a gross error, in (0, 1). |
 
+The section `network.horizontal` is used only with `type` = `"horizontal"`:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `horizontal.angle_unit` | string | `"gon"` | Unit of the measured angles: `"gon"` (accuracy in mgon) or `"deg"` (decimal degrees, accuracy in arcseconds). |
+| `horizontal.direction_sigma` | double | `1.0` | Standard deviation of directions, angles and bearings without their own one [mgon or arcsec]. |
+| `horizontal.distance_sigma_mm` | double | `2.0` | Constant part of the standard deviation of a distance [mm]. |
+| `horizontal.distance_sigma_ppm` | double | `2.0` | Part that grows with the distance [mm per km]. |
+| `horizontal.datum` | string | `"known"` | `"known"` = the known points hold the network, `"free"` = free network, all points are unknown. |
+| `horizontal.estimate_scale` | bool | `false` | Estimate one common scale of all distances. |
+| `horizontal.confidence_level` | double | `0.95` | Probability that the error ellipse contains the point, in (0, 1). |
+| `horizontal.power` | double | `0.8` | Probability with which the test finds the smallest detectable error, in (0, 1). |
+
 ---
 
-## 27.3 Input files
+## 27.3 Input files of a levelling network
 
 Lines with `#` are comments.
 
@@ -8708,7 +8725,7 @@ length or of the number of setups. All parts of the network must be connected wi
 
 ---
 
-## 27.4 Output files
+## 27.4 Output files of a levelling network
 
 | File | Location | Description |
 |------|----------|-------------|
@@ -8720,7 +8737,7 @@ length or of the number of setups. All parts of the network must be connected wi
 
 ---
 
-## 27.5 How it is computed
+## 27.5 How a levelling network is computed
 
 - **Closures.** The program finds independent loops, as short as possible, and the shortest
   lines between known heights. The sum of the height differences of a loop should be zero.
@@ -8739,3 +8756,73 @@ length or of the number of setups. All parts of the network must be connected wi
   marked as a group and never left out. The same holds for a line measured only there and back.
 - **Gravity.** The program does not compute corrections for the gravity field (normal
   heights). For long lines in mountains put corrected height differences into the file.
+
+---
+
+## 27.6 Input files of a horizontal network
+
+A complete example is `samples/config/network_horizontal.json`.
+
+**Points**: name, role, two coordinates [m], accuracy [mm] and its correlation:
+
+```
+# point;role;E[m];N[m];s_E[mm];s_N[mm];correlation
+A;fixed;480120.0000;5390080.0000
+C;weighted;480310.0000;5391760.0000;5.0;5.0;0
+T1;new;480860;5390620
+```
+
+- `fixed` = does not change, `weighted` = known with an accuracy: it gets a correction and is
+  tested, `new` = unknown. The coordinates of a new point are only approximate and can be
+  missing; the program then computes them from the measurements. New points need not be in the file.
+- With `plane_axes` = `"yx"` the order is Y, X of S-JTSK.
+
+**Measurements**, the first column is the type. The accuracy can be left out for everything
+except vectors, the values from the configuration are then used:
+
+```
+distance;A;T1;916.0838;2.7                  from, to, distance [m], sigma [mm]
+direction;A;T1;376.9929;1.0;1               station, target, reading, sigma, set
+angle;T1;A;B;258.0865;1.5                   station, left target, right target, value, sigma
+bearing;A;B;91.9524;3.0                     from, to, bearing, sigma
+vector;A;T2;1360.0005;859.9987;4;4;0        from, to, dE, dN [m], s_E, s_N [mm], correlation
+```
+
+- Directions of one set have a common unknown zero of the circle. A station without a set
+  number has one set.
+- Angles and bearings are clockwise, bearings from the N axis (from the X axis of S-JTSK).
+- **Everything must be in the plane of the map.** Reduce slope distances to the horizontal, to the
+  ellipsoid and by the scale of the projection. A vector is a difference of plane
+  coordinates: convert both ends of a GNSS vector with `loki_transform` first.
+
+---
+
+## 27.7 Output files of a horizontal network
+
+| File | Location | Description |
+|------|----------|-------------|
+| `network_[observations]_protocol.txt` | `PROTOCOLS/` | Coordinates with error ellipses, corrections, tests, reliability, covariance matrix. |
+| `network_[observations]_positions.csv` | `CSV/` | Adjusted coordinates, accuracy, error ellipses, corrections of known points. |
+| `network_[observations]_measurements.csv` | `CSV/` | Corrections, tests, redundancy, smallest detectable errors and their influence. |
+| `network_[observations]_covariance.csv` | `CSV/` | Covariance and correlation of each pair of coordinates. |
+
+---
+
+## 27.8 How a horizontal network is computed
+
+- **Adjustment.** Corrections of all measurements together are as small as possible (least
+  squares with weights from the accuracy). The equations are not linear, so the computation
+  starts from approximate coordinates and is repeated until nothing changes.
+- **Error ellipse** contains the true point with the probability `confidence_level`.
+- **Free network.** Distances and angles know the shape, not the position and rotation.
+  With `"free"` the roles are ignored and the network is placed as near as possible to the
+  coordinates in the file. The accuracy then describes the shape only. Use it to check the
+  measurements before connecting the network to known points.
+- **Redundancy** of a measurement (0 to 1) is the share of its error that its own correction
+  shows. With 0 nothing checks the measurement, an error goes fully into the points.
+- **Smallest detectable error** is found by the test (level `significance`) with the probability
+  `power`. **Influence** is how far such an error moves the most sensitive point.
+- **Suspicious groups.** Measurements whose errors cannot be told apart are marked together and
+  never left out.
+- **Scale.** `estimate_scale` finds a wrong scale of the distance meter or a forgotten reduction.
+  It needs two known points or vectors, otherwise nothing gives the true size.

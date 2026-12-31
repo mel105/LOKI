@@ -396,7 +396,9 @@ def program_tables() -> dict:
               "closure_m": [0.05, -0.001], "limit_m": [0.004, 0.003]}, ["closures"]),
             ("network_T_covariance.csv",
              {"point_1": ["B", "B", "C"], "point_2": ["B", "C", "C"],
-              "covariance_m2": [1e-6, 1e-6, 4e-6], "correlation": [1, 0.5, 1]}, ["correlation"])],
+              "covariance_m2": [1e-6, 1e-6, 4e-6], "correlation": [1, 0.5, 1]}, ["correlation"]),
+            ("network_T_positions.csv", plan_points(), ["plan"]),
+            ("network_T_measurements.csv", plan_measurements(), ["residuals", "reliability"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -421,6 +423,24 @@ def program_tables() -> dict:
             ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
              ["trajectory", "motion"])],
     }
+
+
+def plan_points() -> dict:
+    return {"point": ["A", "B", "C"], "role": ["fixed", "weighted", "new"],
+            "x_m": [480000, 480900, 480400], "y_m": [1230000, 1230100, 1230800],
+            "ellipse_a_m": ["nan", 0.004, 0.009], "ellipse_b_m": ["nan", 0.003, 0.005],
+            "ellipse_azimuth_deg": ["nan", 20, 110], "confidence": [0.95], "axes": ["yx"],
+            "datum": ["known"]}
+
+
+def plan_measurements() -> dict:
+    nan = "nan"
+    return {"type": ["distance", "angle", "direction", "vector"], "station": ["A", "C", "A", "B"],
+            "target": ["C", "A", "C", "C"], "second_target": ["-", "B", "-", "-"],
+            "correction": [-60, 0.5, 4, 1], "sigma_correction": [3, 1, 1, 2],
+            "correction_2": [nan, nan, nan, -2], "sigma_correction_2": [nan, nan, nan, 2],
+            "redundancy": [nan, 0.2, 0.6, 0.7], "influence_m": [nan, 0.004, 0.002, 0.005],
+            "test": ["left out", "ok", "SUSPICIOUS", "ok"], "power": [0.8]}
 
 
 def write_table(path: str, columns: dict) -> None:
@@ -478,6 +498,21 @@ class AllProgramsTest(unittest.TestCase):
                 self.assertEqual(len(ax.get_xticks()) == 0, schematic)
                 bends = {a.arrowprops["connectionstyle"] for a in ax.texts if a.arrowprops}
                 self.assertEqual(len(bends), 2)
+
+    def test_horizontal_network(self):
+        """Fixed points have no ellipse; a left out value outside the axis is written there."""
+        from studio.plots import network
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "network_T_positions.csv")
+            lines = os.path.join(tmp, "network_T_measurements.csv")
+            write_table(path, plan_points())
+            write_table(lines, plan_measurements())
+            ax = dict(network.figures(path))["plan"].axes[0]
+            self.assertTrue(ax.xaxis_inverted() and ax.yaxis_inverted())
+            self.assertEqual({t.get_text() for t in ax.texts}, {"A", "B", "C"})
+            figures = dict(network.figures(lines))
+            self.assertIn("\u221220.0", [t.get_text() for t in figures["residuals"].axes[0].texts])
+            self.assertEqual(len(figures["reliability"].axes), 2)
 
     def test_helmert_in_a_plane(self):
         from studio.plots import helmert

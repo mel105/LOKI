@@ -28,11 +28,43 @@ NetworkFileConfig parseFile(const nlohmann::json& j, const std::string& name)
     return c;
 }
 
+void requireShare(const std::string& key, double value)
+{
+    if (!(value > 0.0 && value < 1.0)) {
+        throw ConfigException("ConfigLoader: " + key + " must be in (0, 1).");
+    }
+}
+
 void requirePositive(const std::string& key, double value)
 {
     if (!(value > 0.0) || !std::isfinite(value)) {
         throw ConfigException("ConfigLoader: " + key + " must be positive.");
     }
+}
+
+HorizontalNetworkConfig parseHorizontal(const nlohmann::json& j)
+{
+    HorizontalNetworkConfig c;
+    const std::string       key = "network.horizontal.";
+    c.angleUnit        = j.value("angle_unit", c.angleUnit);
+    c.directionSigma   = j.value("direction_sigma", c.directionSigma);
+    c.distanceSigmaMm  = j.value("distance_sigma_mm", c.distanceSigmaMm);
+    c.distanceSigmaPpm = j.value("distance_sigma_ppm", c.distanceSigmaPpm);
+    c.datum            = j.value("datum", c.datum);
+    c.estimateScale    = j.value("estimate_scale", c.estimateScale);
+    c.confidenceLevel  = j.value("confidence_level", c.confidenceLevel);
+    c.power            = j.value("power", c.power);
+    geodesyjson::requireOneOf(key + "angle_unit", c.angleUnit, {"gon", "deg"});
+    geodesyjson::requireOneOf(key + "datum", c.datum, {"known", "free"});
+    requirePositive(key + "direction_sigma", c.directionSigma);
+    if (!(c.distanceSigmaMm >= 0.0 && c.distanceSigmaPpm >= 0.0
+          && c.distanceSigmaMm + c.distanceSigmaPpm > 0.0)) {
+        throw ConfigException("ConfigLoader: " + key + "distance_sigma_mm and distance_sigma_ppm "
+                              "must not be negative and one of them must be positive.");
+    }
+    requireShare(key + "confidence_level", c.confidenceLevel);
+    requireShare(key + "power", c.power);
+    return c;
 }
 
 } // namespace
@@ -49,6 +81,9 @@ NetworkConfig NetworkConfigLoader::parse(const nlohmann::json& j)
 {
     using namespace geodesyjson;
     NetworkConfig cfg;
+    cfg.type         = j.value("type", cfg.type);
+    requireOneOf("network.type", cfg.type, {"levelling", "horizontal"});
+    cfg.horizontal   = parseHorizontal(j.value("horizontal", nlohmann::json::object()));
     cfg.points       = parseFile(j, "points");
     cfg.observations = parseFile(j, "observations");
     cfg.weights      = j.value("weights", cfg.weights);
@@ -64,9 +99,7 @@ NetworkConfig NetworkConfigLoader::parse(const nlohmann::json& j)
     requireOneOf("network.plane_axes", cfg.planeAxes, {"en", "yx"});
     requireOneOf("network.variance", cfg.variance, {"a_posteriori", "a_priori"});
     requireOneOf("network.outliers", cfg.outliers, {"report", "remove"});
-    if (!(cfg.significance > 0.0 && cfg.significance < 1.0)) {
-        throw ConfigException("ConfigLoader: network.significance must be in (0, 1).");
-    }
+    requireShare("network.significance", cfg.significance);
     return cfg;
 }
 

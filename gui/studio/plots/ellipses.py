@@ -47,17 +47,20 @@ def error_ellipses(ax, t: Table, x: np.ndarray, y: np.ndarray, degrees: bool,
     major, minor = t["ellipse_a_m"], t["ellipse_b_m"]
     kx, ky = metres_per_unit(y, degrees)
     width = width or max(np.ptp(x) * kx, np.ptp(y) * ky)
-    if not major.max() > 0 or not width > 0:
+    drawn = np.isfinite(major)              # fixed points have no ellipse
+    largest = np.max(major[drawn], initial=0.0)
+    if not largest > 0 or not width > 0:
         return ""
     ax.set_aspect(ky / kx, adjustable="datalim")
-    factor = round_down(share * width / major.max())
+    factor = round_down(share * width / largest)
     angle = np.linspace(0, 2 * np.pi, 100)
-    for px, py, a, b, azimuth in zip(x, y, major, minor, np.radians(t["ellipse_azimuth_deg"])):
+    for px, py, a, b, azimuth in zip(x[drawn], y[drawn], major[drawn], minor[drawn],
+                                    np.radians(t["ellipse_azimuth_deg"][drawn])):
         u, v = factor * a * np.cos(angle), factor * b * np.sin(angle)
         ax.plot(px + (u * np.sin(azimuth) + v * np.cos(azimuth)) / kx,
                 py + (u * np.cos(azimuth) - v * np.sin(azimuth)) / ky,
                 color=style.ORANGE, lw=1.4)
-    unit, label = length_unit(major.max())
+    unit, label = length_unit(largest)
     size = f"{factor:,.0f}" if factor >= 1 else f"{factor:g}"
     return (f"{100 * t.scalar('confidence'):g} % error ellipses "
-            f"(largest {major.max() / unit:.3g} {label})\nenlarged {size} times")
+            f"(largest {largest / unit:.3g} {label})\nenlarged {size} times")

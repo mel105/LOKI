@@ -8,29 +8,32 @@
             "error"
         ]
     },
+    "network.type": {
+        "help": "\"levelling\" = heights, \"horizontal\" = plane coordinates."
+    },
     "network.observations.file": {
-        "help": "Measured height differences, relative to INPUT/."
+        "help": "Measurements, relative to INPUT/."
     },
     "network.observations.delimiter": {
         "help": "Column separator."
     },
     "network.points.file": {
-        "help": "Points with known heights, relative to INPUT/."
+        "help": "Points of the network, relative to INPUT/."
     },
     "network.points.delimiter": {
         "help": "Column separator."
     },
     "network.weights": {
-        "help": "Fourth column of the measurements: \"length\" [km], \"setups\" or \"sigma\" [mm]."
+        "help": "Levelling: fourth column of the measurements: \"length\" [km], \"setups\" or \"sigma\" [mm]."
     },
     "network.unit_sigma_mm": {
-        "help": "Standard deviation of 1 km or of one setup [mm]. Not used with \"sigma\"."
+        "help": "Levelling: standard deviation of 1 km or of one setup [mm]. Not used with \"sigma\"."
     },
     "network.closure_limit": {
-        "help": "Allowed closure, a multiple of its standard deviation."
+        "help": "Levelling: allowed closure, a multiple of its standard deviation."
     },
     "network.plane_axes": {
-        "help": "Coordinates for the map: \"en\" = east, north, \"yx\" = Y, X of S-JTSK."
+        "help": "Axes of the coordinates: \"en\" = east, north, \"yx\" = Y, X of S-JTSK."
     },
     "network.variance": {
         "help": "Accuracy of the results: \"a_posteriori\" = multiplied by sigma0, \"a_priori\" = from the given accuracy only."
@@ -40,5 +43,29 @@
     },
     "network.significance": {
         "help": "Level of the test for a gross error, in (0, 1)."
+    },
+    "network.horizontal.angle_unit": {
+        "help": "Unit of the measured angles: \"gon\" (accuracy in mgon) or \"deg\" (decimal degrees, accuracy in arcseconds)."
+    },
+    "network.horizontal.direction_sigma": {
+        "help": "Standard deviation of directions, angles and bearings without their own one [mgon or arcsec]."
+    },
+    "network.horizontal.distance_sigma_mm": {
+        "help": "Constant part of the standard deviation of a distance [mm]."
+    },
+    "network.horizontal.distance_sigma_ppm": {
+        "help": "Part that grows with the distance [mm per km]."
+    },
+    "network.horizontal.datum": {
+        "help": "\"known\" = the known points hold the network, \"free\" = free network, all points are unknown."
+    },
+    "network.horizontal.estimate_scale": {
+        "help": "Estimate one common scale of all distances."
+    },
+    "network.horizontal.confidence_level": {
+        "help": "Probability that the error ellipse contains the point, in (0, 1)."
+    },
+    "network.horizontal.power": {
+        "help": "Probability with which the test finds the smallest detectable error, in (0, 1)."
     }
 }

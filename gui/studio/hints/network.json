@@ -1,9 +1,16 @@
 {
+    "network.type": {
+        "options": [
+            "levelling",
+            "horizontal"
+        ],
+        "help": "levelling = heights from measured height differences; horizontal = plane coordinates from distances, directions, angles, bearings and GNSS vectors, settings in the section horizontal."
+    },
     "network.observations.file": {
-        "help": "Measured height differences, relative to INPUT. One in a line: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights."
+        "help": "Measurements, relative to INPUT, one in a line. Levelling: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights. Horizontal: the first column is distance, direction, angle, bearing or vector; then points, value and accuracy. Example: samples/INPUT/horizontal_measurements.csv."
     },
     "network.points.file": {
-        "help": "Points, relative to INPUT. One in a line: name, known height [m], its sigma [mm], east and north [m]. Only the name is required; a height without a sigma is fixed, the coordinates are only for the map."
+        "help": "Points, relative to INPUT, one in a line. Levelling: name, known height [m], its sigma [mm], east and north [m]; only the name is required, a height without a sigma is fixed. Horizontal: name, role (fixed, weighted, new), two coordinates [m], their sigmas [mm] and correlation; new points can be without coordinates."
     },
     "network.weights": {
         "options": [
@@ -11,20 +18,20 @@
             "setups",
             "sigma"
         ],
-        "help": "Fourth column of the measurements. length = length of the line [km]; setups = number of setups of the instrument; sigma = standard deviation of the measurement [mm]."
+        "help": "Levelling only. Fourth column of the measurements. length = length of the line [km]; setups = number of setups of the instrument; sigma = standard deviation of the measurement [mm]."
     },
     "network.unit_sigma_mm": {
-        "help": "Standard deviation of 1 km (length) or of one setup (setups) in mm. Not used with sigma."
+        "help": "Levelling only. Standard deviation of 1 km (length) or of one setup (setups) in mm. Not used with sigma."
     },
     "network.closure_limit": {
-        "help": "Allowed closure of a loop as a multiple of its standard deviation. A limit of 5 mm for the square root of 1 km with 2 mm accuracy is 2.5."
+        "help": "Levelling only. Allowed closure of a loop as a multiple of its standard deviation. A limit of 5 mm for the square root of 1 km with 2 mm accuracy is 2.5."
     },
     "network.plane_axes": {
         "options": [
             "en",
             "yx"
         ],
-        "help": "Coordinates of the points for the map. en = east, north; yx = Y, X of S-JTSK (Y to the west, X to the south)."
+        "help": "Axes of the coordinates of the points. en = east, north; yx = Y, X of S-JTSK (Y to the west, X to the south)."
     },
     "network.variance": {
         "options": [
@@ -42,5 +49,37 @@
     },
     "network.significance": {
         "help": "Level of the test for a gross error, 0.001 = one good measurement of a thousand is marked by mistake."
+    },
+    "network.horizontal.angle_unit": {
+        "options": [
+            "gon",
+            "deg"
+        ],
+        "help": "Unit of measured directions, angles and bearings. gon = accuracy in mgon; deg = decimal degrees, accuracy in arcseconds."
+    },
+    "network.horizontal.direction_sigma": {
+        "help": "Standard deviation of one direction, angle or bearing that has none in the file, in mgon or arcseconds."
+    },
+    "network.horizontal.distance_sigma_mm": {
+        "help": "Accuracy of distances without a sigma in the file: constant part in mm. A distance meter 2 mm + 2 ppm has 2 here."
+    },
+    "network.horizontal.distance_sigma_ppm": {
+        "help": "Accuracy of distances without a sigma in the file: part that grows with the distance, in mm per km."
+    },
+    "network.horizontal.datum": {
+        "options": [
+            "known",
+            "free"
+        ],
+        "help": "known = the known points hold the network; free = all points are unknown and the network is only placed near the given coordinates, it shows the accuracy of the shape."
+    },
+    "network.horizontal.estimate_scale": {
+        "help": "Estimate one common scale of all distances. It finds a wrong distance meter or a forgotten reduction to the map."
+    },
+    "network.horizontal.confidence_level": {
+        "help": "Probability that the error ellipse contains the point, e.g. 0.95."
+    },
+    "network.horizontal.power": {
+        "help": "Probability with which the test finds the smallest detectable error of a measurement, e.g. 0.8. Used for the reliability of the network."
     }
 }

@@ -308,7 +308,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   `loki_network` (`NetworkAnalyzer`, `loadNetwork()`, report in `networkReport.cpp`) adjusts a
   levelling network: `adjustLevelling()` solves it by unknown heights and by conditions and
   compares them; loops come from `loki::math::shortestLoops()` (`graph.hpp`). Values with fully
-  correlated corrections form a group and are never left out. Next: horizontal networks.
+  correlated corrections form a group and are never left out. `network.type` = "horizontal"
+  runs `HorizontalAnalyzer` (report in `horizontalReport.cpp`): `adjustHorizontal()` takes
+  distances, directions, angles, bearings and plane vectors; approximate coordinates come from
+  `approximatePositions()`; tests shared with levelling are in `src/networkTests.hpp`.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).

@@ -1,5 +1,7 @@
 #include <loki/geodesy/levellingAdjustment.hpp>
 
+#include "networkTests.hpp"
+
 #include <loki/core/exceptions.hpp>
 #include <loki/math/graph.hpp>
 #include <loki/math/lsq.hpp>
@@ -18,7 +20,6 @@ namespace loki::geodesy {
 namespace {
 
 constexpr double NOT_A_NUMBER    = std::numeric_limits<double>::quiet_NaN();
-constexpr double MIN_REDUNDANCY  = 1.0e-9;    // smaller means that nothing checks the value
 constexpr double SAME_CORRECTION = 1.0e-6;    // 1 - correlation of values that cannot be separated
 
 Eigen::Index idx(std::size_t i) { return static_cast<Eigen::Index>(i); }
@@ -258,7 +259,7 @@ LevellingComparison compareWithConditions(const Network& n, const LevellingEstim
     return out;
 }
 
-/// Values that can be tested and the covariance of their normalised corrections.
+/// Values that can be tested and the correlation of their corrections.
 struct Tests {
     std::vector<LevellingResidual*> values;
     Eigen::MatrixXd                 correlation;
@@ -269,34 +270,17 @@ void testValues(const Tests& t, const LevellingEstimate& e, double vTPv,
                 const LevellingSettings& settings)
 {
     for (LevellingResidual* r : t.values) {
-        r->pValue = NOT_A_NUMBER;
-        r->grossError = NOT_A_NUMBER;
         if (!(r->redundancy > MIN_REDUNDANCY)) continue;
-        r->grossError  = -r->correction / r->redundancy;
-        const double w = r->statistic * r->statistic;
-        if (!settings.scaleBySigma0) {
-            r->pValue = 1.0 - stats::chi2Cdf(w, 1.0);
-        } else {
-            // The variance must come from the other measurements only.
-            const double rest = std::max(0.0, vTPv - w);
-            const int    dof  = e.dof - 1;
-            if (dof < 1) continue;
-            // P(F(1, n) > x) = P(F(n, 1) < 1 / x), without a loss of digits for a small one.
-            r->pValue = w > 0.0 ? stats::fCdf(rest / dof / w, dof, 1.0) : 1.0;
-        }
+        r->grossError = -r->correction / r->redundancy;
+        r->pValue     = correctionPValue(r->statistic * r->statistic, 1, vTPv, e.dof,
+                                         settings.scaleBySigma0);
         r->suspicious = r->pValue < settings.significance;
     }
-    std::size_t groups = 0;
-    for (std::size_t i = 0; i < t.values.size(); ++i) {
-        if (!t.values[i]->suspicious || t.values[i]->group != 0) continue;
-        for (std::size_t k = i + 1; k < t.values.size(); ++k) {
-            // The p-values are equal up to rounding, the other one may be just above the limit.
-            if (!(std::abs(t.correlation(idx(i), idx(k))) > 1.0 - SAME_CORRECTION)) continue;
-            if (t.values[i]->group == 0) t.values[i]->group = ++groups;
-            t.values[k]->group      = t.values[i]->group;
-            t.values[k]->suspicious = true;
-        }
-    }
+    markGroups(t.values.size(),
+               [&t](std::size_t i) -> LevellingResidual& { return *t.values[i]; },
+               [&t](std::size_t i, std::size_t k) {
+                   return std::abs(t.correlation(idx(i), idx(k))) > 1.0 - SAME_CORRECTION;
+               });
 }
 
 LevellingEstimate adjustOnce(const Network& n, const LevellingSettings& settings)

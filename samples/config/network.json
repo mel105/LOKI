@@ -6,6 +6,7 @@
     },
 
     "network": {
+        "type": "levelling",
         "observations": {
             "file": "levelling_lines.csv",
             "delimiter": ";"
@@ -20,6 +21,16 @@
         "plane_axes": "en",
         "variance": "a_posteriori",
         "outliers": "remove",
-        "significance": 0.001
+        "significance": 0.001,
+        "horizontal": {
+            "angle_unit": "gon",
+            "direction_sigma": 1.0,
+            "distance_sigma_mm": 2.0,
+            "distance_sigma_ppm": 2.0,
+            "datum": "known",
+            "estimate_scale": false,
+            "confidence_level": 0.95,
+            "power": 0.8
+        }
     }
 }
