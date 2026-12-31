@@ -6,6 +6,7 @@ deformation_[dataset]_points.csv:
     movement_test  length of every movement and the smallest one that the test finds
 deformation_[dataset]_strain.csv:
     strain         triangles coloured by the change of the area, with principal strains
+Tables of the task "load" are drawn by crust_load.py.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import numpy as np
 from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 
-from . import style
+from . import crust_load, style
 from .ellipses import error_ellipses, length_unit, plan_axes, round_down
 from .names import PLOTTERS
 from .table import Table, sibling
@@ -36,7 +37,10 @@ CROSS = 0.42        # longest principal strain, share of the size of a typical t
 def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     stem = os.path.splitext(os.path.basename(csv_path))[0]
     name = PLOTTERS["deformation"].series_name(stem)
-    if PLOTTERS["deformation"].suffix(stem) == "_points":
+    kind = PLOTTERS["deformation"].suffix(stem)
+    if kind in ("_map", "_distance"):
+        yield from crust_load.figures(csv_path)
+    elif kind == "_points":
         t = _points(csv_path)
         yield "movements", movements(name, t)
         yield "movement_test", movement_test(name, t)

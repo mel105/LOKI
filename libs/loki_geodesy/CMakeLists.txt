@@ -26,6 +26,13 @@ add_library(loki_geodesy STATIC
     src/textTable.cpp
     src/epochComparison.cpp
     src/strain.cpp
+    src/earthModel.cpp
+    src/loadLove.cpp
+    src/loadGreen.cpp
+    src/crustLoad.cpp
+    src/crustLoadLoader.cpp
+    src/crustLoadAnalyzer.cpp
+    src/crustLoadReport.cpp
     src/deformationConfigLoader.cpp
     src/deformationLoader.cpp
     src/deformationAnalyzer.cpp

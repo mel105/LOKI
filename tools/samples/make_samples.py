@@ -369,6 +369,28 @@ def deformation(rng: random.Random) -> None:
         ], rows)
 
 
+def crust_load() -> None:
+    """Synthetic reservoir: 25 m of water everywhere, 35 m more in the deep part at the dam."""
+    lake = [(0, 0), (700, 150), (1500, 1100), (2700, 1500), (3900, 2600), (5300, 3000), (6400, 4100),
+            (6100, 4400), (5000, 3600), (3600, 3300), (2300, 2300), (900, 1900), (-100, 800)]
+    deep = [(100, 150), (650, 350), (1400, 1250), (2500, 1700), (2300, 2000), (950, 1650), (100, 750)]
+    rows = []
+    for name, height, vertices in (("lake", 25.0, lake), ("deep part", 35.0, deep)):
+        for i, (x, y) in enumerate(vertices):
+            rows.append(f"{name};{481000 + x};{5390000 + y}" + (f";{height}" if i == 0 else ""))
+    write("load_reservoir.csv", [
+        "# LOKI sample data -- synthetic water reservoir (not a real one)",
+        "# Areas lie on each other: the deep part has 25 m + 35 m of water.",
+        "# load;E[m];N[m];height[m];density[kg/m3], both only in the first line of an area",
+    ], rows)
+    points = {"dam": (-60, 350), "bridge": (3100, 2150), "north": (1200, 4200), "east": (6900, 1500),
+              "town": (12500, 5200), "hill": (-9000, -7500)}
+    write("load_points.csv", [
+        "# LOKI sample data -- points around the synthetic reservoir",
+        "# point;E[m];N[m]",
+    ], [f"{name};{481000 + x};{5390000 + y}" for name, (x, y) in points.items()])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -385,6 +407,7 @@ def main() -> None:
     levelling(rng)
     horizontal_network(rng)
     deformation(rng)
+    crust_load()
 
 
 if __name__ == "__main__":

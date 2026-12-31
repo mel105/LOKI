@@ -6,6 +6,7 @@
     },
 
     "deformation": {
+        "task": "epochs",
         "epoch1": {
             "file": "deformation_epoch1.csv",
             "delimiter": ";"
@@ -21,6 +22,16 @@
         "power": 0.8,
         "confidence_level": 0.95,
         "degrees_of_freedom": 0,
-        "min_triangle_angle_deg": 10.0
+        "min_triangle_angle_deg": 10.0,
+        "load": {
+            "file": "load_reservoir.csv",
+            "points_file": "load_points.csv",
+            "crust_file": "",
+            "delimiter": ";",
+            "coordinates": "plane",
+            "density": 1000.0,
+            "map_points": 61,
+            "map_margin": 1.0
+        }
     }
 }

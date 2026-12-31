@@ -72,3 +72,9 @@ loki_add_test_exe(
     SOURCES test_deformation.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_crust_load
+    SOURCES test_crust_load.cpp
+    LIBS    loki_geodesy loki_core
+)

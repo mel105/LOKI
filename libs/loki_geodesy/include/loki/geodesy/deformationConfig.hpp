@@ -13,10 +13,26 @@ struct DeformationFileConfig {
     std::string delimiter{ ";" };
 };
 
+/// @brief Settings of the task "load" (JSON section "deformation.load").
+struct CrustLoadConfig {
+    std::string file{};                 ///< Areas under the load, relative to INPUT/.
+    std::string pointsFile{};           ///< Points where the movement is wanted, empty = only the map.
+    std::string crustFile{};            ///< Own upper layers of the Earth, empty = PREM.
+    std::string delimiter{ ";" };       ///< Of all three files.
+    /// "plane" (axes by plane_axes) | "geodetic" (latitude, longitude)
+    std::string coordinates{ "plane" };
+    double      density{ 1000.0 };      ///< Of the load [kg/m^3], unless it is in the file.
+    int         mapPoints{ 61 };        ///< Along the longer side of the map, in [5, 500].
+    double      mapMargin{ 1.0 };       ///< Around the loads, share of their extent, in [0, 20].
+};
+
 /**
  * @brief Settings of loki_deformation (JSON section "deformation").
  */
 struct DeformationConfig {
+    /// "epochs" = movements between two epochs | "load" = movement by a load on the surface
+    std::string task{ "epochs" };
+    CrustLoadConfig load{};
     DeformationFileConfig epoch1{};
     DeformationFileConfig epoch2{};
     /// Axes of the coordinates: "en" = east, north | "yx" = west, south (S-JTSK).

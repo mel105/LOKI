@@ -1,0 +1,20 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "deformation": {
+        "task": "load",
+        "plane_axes": "en",
+        "load": {
+            "file": "load_reservoir.csv",
+            "points_file": "load_points.csv",
+            "crust_file": "",
+            "delimiter": ";",
+            "coordinates": "plane",
+            "density": 1000.0,
+            "map_points": 61,
+            "map_margin": 0.8
+        }
+    }
+}
