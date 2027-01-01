@@ -84,3 +84,9 @@ loki_add_test_exe(
     SOURCES test_mining.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_sky
+    SOURCES test_sky.cpp
+    LIBS    loki_geodesy loki_core
+)

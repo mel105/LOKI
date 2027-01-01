@@ -98,6 +98,9 @@ loki_add_e2e(network_horizontal loki_network_app)
 loki_add_e2e(deformation      loki_deformation_app)
 loki_add_e2e(deformation_load loki_deformation_app)
 loki_add_e2e(deformation_mining loki_deformation_app)
+loki_add_e2e(sky              loki_sky_app)
+loki_add_e2e(sky_sun          loki_sky_app)
+loki_add_e2e(sky_time         loki_sky_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".
@@ -123,6 +126,7 @@ loki_add_e2e_cmd(transform        transform)
 loki_add_e2e_cmd(helmert          helmert)
 loki_add_e2e_cmd(network          network)
 loki_add_e2e_cmd(deformation      deformation)
+loki_add_e2e_cmd(sky              sky)
 loki_add_e2e_cmd(multivariate     multivariate)
 
 # The same samples with plots on and gnuplot missing.

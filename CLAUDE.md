@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `gnss` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -322,6 +322,13 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   (report in `miningReport.cpp`, plots in `plots/mining.py`): `finalState()` of the Knothe model is
   exact along the sides of a panel, `minedStrips()` divides it by the time of mining. Tables with
   areas and points of both tasks are read by `src/areaTable.hpp`.
+  `loki_sky` (`SkyAnalyzer`, report in `skyReport.cpp`, config in `skyConfig.hpp`): tasks `time`, `sun`,
+  `daylight`. `SkyTime` holds one instant (TAI as two parts) and converts UTC, UT1, TAI, TT, GPS and
+  sidereal time by ERFA; do not add seconds to UTC fractions of a day, days with a leap second are longer.
+  `TimeZone` = EU summer time by calendar arithmetic. `SunEphemeris` (0.01" against DE421),
+  `refraction()` (refro of SLALIB, 0.001"), `sunDays()` = sunrise and twilight. UT1 - UTC is in
+  `src/ut1Table.hpp`, made by `tools/sky/make_ut1_table.py` from the IERS file C04; run it again
+  once a year, after its end `ut1Known()` is false and the last value is kept.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
@@ -338,7 +345,7 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   committed), `GeodeticGrid` reads GeoTIFF, `findGrid()` looks in `$LOKI_ROOT` and the source tree.
 - `checkPropagation()` compares the propagated covariance with a simulation,
   `loki::math::errorEllipse()` / `helmertRadius()` / `confidenceScale()` are in loki_core.
-- `loki_transform`, `loki_helmert`, `loki_network` and `loki_deformation` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
+- `loki_transform`, `loki_helmert`, `loki_network`, `loki_deformation` and `loki_sky` have no gnuplot plots, only `gui/studio/plots/<program>.py`.
 
 ### Rules
 - Every module is a separate CMake library with its own `include/` and `src/` tree.
@@ -409,6 +416,7 @@ loki/
 |   +-- loki_helmert/                <- library loki_geodesy
 |   +-- loki_network/                <- library loki_geodesy
 |   +-- loki_deformation/            <- library loki_geodesy
+|   +-- loki_sky/                    <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_climatology/            <- PLANNED
@@ -515,6 +523,7 @@ loki/
 | `nlohmann_json` | 3.11.3 | Configuration files |
 | `Catch2` | 3.5.2 | Unit and integration tests |
 | `GeographicLib` (C) | 2.2 | Geodesics on the ellipsoid (loki_geodesy) |
+| `ERFA` (C) | 2.0.1 | Time scales, sidereal time, position of the Earth (loki_geodesy) |
 | `zlib` | system | gzip decompression in rinexObsParser (links as `-lz`) |
 | `SQLite3` | system | Persistent data storage (planned, loki_core/db) |
 

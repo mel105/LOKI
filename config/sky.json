@@ -1,0 +1,41 @@
+{
+    "workspace": "..",
+    "output": {
+        "log_level": "info"
+    },
+    "sky": {
+        "task": "daylight",
+        "time_zone": "CET",
+        "ut1": "table",
+        "dut1_s": 0.0,
+        "site": {
+            "name": "Banska_Bystrica",
+            "lat": 48.7363,
+            "lon": 19.1462,
+            "h": 405.0
+        },
+        "atmosphere": {
+            "pressure_hpa": 0.0,
+            "temperature_c": 10.0,
+            "humidity": 0.5
+        },
+        "time": {
+            "file": "sky_times.csv",
+            "delimiter": ";",
+            "format": "calendar",
+            "scale": "utc"
+        },
+        "sun": {
+            "file": "",
+            "delimiter": ";",
+            "start": "2027-06-21 04:00",
+            "end": "2027-06-21 21:30",
+            "step_minutes": 10.0
+        },
+        "daylight": {
+            "start": "2027-01-01",
+            "end": "2027-12-31",
+            "horizon_deg": 0.0
+        }
+    }
+}

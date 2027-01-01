@@ -1,0 +1,80 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "sky.task": {
+        "help": "\"daylight\" = sunrise, sunset and length of days, \"sun\" = position of the Sun, \"time\" = time scales."
+    },
+    "sky.time_zone": {
+        "help": "Time of the clock: \"UTC\", \"WET\", \"CET\", \"EET\" (with European summer time), or a difference such as \"+05:30\"."
+    },
+    "sky.ut1": {
+        "help": "\"table\" = UT1 from a table of the IERS in the program, \"value\" = UTC + dut1_s."
+    },
+    "sky.dut1_s": {
+        "help": "UT1 - UTC [s], from -0.9 to 0.9."
+    },
+    "sky.site.name": {
+        "help": "Name of the place, also a part of the names of the output files."
+    },
+    "sky.site.lat": {
+        "help": "Latitude [deg]."
+    },
+    "sky.site.lon": {
+        "help": "Longitude [deg], east is positive."
+    },
+    "sky.site.h": {
+        "help": "Height [m], from -500 to 9000."
+    },
+    "sky.atmosphere.pressure_hpa": {
+        "help": "Pressure at the place [hPa]. 0 = standard pressure at its height."
+    },
+    "sky.atmosphere.temperature_c": {
+        "help": "Temperature of the air [C]."
+    },
+    "sky.atmosphere.humidity": {
+        "help": "Relative humidity, in [0, 1]."
+    },
+    "sky.time.file": {
+        "help": "Task time: times, one in a line, relative to INPUT/."
+    },
+    "sky.time.delimiter": {
+        "help": "Column separator."
+    },
+    "sky.time.format": {
+        "help": "\"calendar\", \"jd\", \"mjd\" or \"gps_week\"."
+    },
+    "sky.time.scale": {
+        "help": "Scale of the input: \"local\", \"utc\", \"ut1\", \"tai\", \"tt\" or \"gps\"."
+    },
+    "sky.sun.file": {
+        "help": "Task sun: places and times, relative to INPUT/. Empty = the site from sun.start to sun.end."
+    },
+    "sky.sun.delimiter": {
+        "help": "Column separator."
+    },
+    "sky.sun.start": {
+        "help": "First local date and time."
+    },
+    "sky.sun.end": {
+        "help": "Last local date and time."
+    },
+    "sky.sun.step_minutes": {
+        "help": "Step [min]."
+    },
+    "sky.daylight.start": {
+        "help": "Task daylight: first date."
+    },
+    "sky.daylight.end": {
+        "help": "Last date, at most 10 years after the first one."
+    },
+    "sky.daylight.horizon_deg": {
+        "help": "Elevation of the real horizon for sunrise and sunset [deg], in [-3, 45]."
+    }
+}

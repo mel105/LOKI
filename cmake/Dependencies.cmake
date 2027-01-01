@@ -8,6 +8,7 @@
 #   nlohmann_json  3.11.3   Configuration files (loki.json)
 #   Catch2         3.5.2    Unit and integration tests
 #   GeographicLib  2.2      Geodesics (C version, one source file, MIT licence)
+#   ERFA           2.0.1    Time scales, Earth rotation and position of the Sun (IAU, BSD licence)
 # ─────────────────────────────────────────────────────────────────────────────
 
 include(FetchContent)
@@ -50,6 +51,23 @@ FetchContent_MakeAvailable(geographiclib_c)
 add_library(geodesic STATIC ${geographiclib_c_SOURCE_DIR}/src/geodesic.c)
 target_include_directories(geodesic SYSTEM PUBLIC ${geographiclib_c_SOURCE_DIR}/src)
 target_compile_features(geodesic PRIVATE c_std_99)
+
+# ── ERFA (Essential Routines for Fundamental Astronomy) ───────────────────────
+# The project builds with Meson; its C files are compiled here. erfaversion.c needs
+# its configuration and is not used, t_erfa_c*.c are its tests.
+FetchContent_Declare(
+    erfa
+    GIT_REPOSITORY https://github.com/liberfa/erfa.git
+    GIT_TAG        v2.0.1
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  not-built-here
+)
+FetchContent_MakeAvailable(erfa)
+file(GLOB LOKI_ERFA_SOURCES ${erfa_SOURCE_DIR}/src/*.c)
+list(FILTER LOKI_ERFA_SOURCES EXCLUDE REGEX "/(t_erfa_c.*|erfaversion)\\.c$")
+add_library(erfa STATIC ${LOKI_ERFA_SOURCES})
+target_include_directories(erfa SYSTEM PUBLIC ${erfa_SOURCE_DIR}/src)
+target_compile_features(erfa PRIVATE c_std_99)
 
 # ── Catch2 (only when tests are enabled) ─────────────────────────────────────
 if(LOKI_BUILD_TESTS)

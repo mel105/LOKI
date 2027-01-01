@@ -187,6 +187,44 @@ def small(n: int, start: float = 1.0, step: float = 1.0) -> list:
     return [start + step * i for i in range(n)]
 
 
+def sky_sun():
+    """One place through a day and one place at a single time."""
+    n = 24
+    elevation = [-50 + 100 * math.sin(math.pi * k / n) for k in range(n)]
+    return {"place": ["A"] * n + ["B"], "local": ["2027-06-21 12:00:00.000"] * (n + 1),
+            "mjd_local": [61577 + k / n for k in range(n)] + [61577.5],
+            "azimuth_deg": [(200 + 15 * k) % 360 for k in range(n)] + [180],
+            "elevation_deg": elevation + [40],
+            "seen_elevation_deg": [e if e > 0 else "nan" for e in elevation] + [40]}
+
+
+def sky_days():
+    """Polar night, usual days, sunset after midnight, polar day."""
+    def row(rise, sunset, dawn, dusk, noon):
+        return rise, sunset, dawn, dusk, noon
+    rows = [row("nan", "nan", 9, 15, -2), row(10, 14, 8, 16, 1), row(4, 20, 2, 22, 30),
+            row(1, 24.4, "nan", "nan", 40), row("nan", "nan", "nan", "nan", 44)]
+    rise, sunset, dawn, dusk, noon = (list(c) for c in zip(*rows))
+    return {"date": [f"2027-01-0{k}" for k in range(1, 6)], "mjd": [61406 + k for k in range(5)],
+            "sunrise_h": rise, "sunset_h": sunset, "noon_h": [12] * 5,
+            "civil_dawn_h": dawn, "civil_dusk_h": dusk, "nautical_dawn_h": ["nan"] * 5,
+            "nautical_dusk_h": ["nan"] * 5, "astronomical_dawn_h": ["nan"] * 5,
+            "astronomical_dusk_h": ["nan"] * 5, "length_h": [0, 4, 16, 23.4, 24],
+            "noon_elevation_deg": noon, "equation_of_time_min": [-3, -3.5, -4, -4.4, -4.9],
+            "season": ["spring (March equinox)"], "season_local": ["2027-01-03 21:24:41"],
+            "time_zone": ["CET"]}
+
+
+def sky_paths(latitude=48):
+    """Two days and two hours; the azimuth goes through the north."""
+    az = [(190 + 20 * k) % 360 for k in range(18)]
+    up = [60 * math.cos(math.radians(a - 180)) for a in az]
+    return {"kind": ["day"] * 36 + ["hour"] * 6, "line": ["21 Jun"] * 18 + ["21 Dec"] * 18
+            + ["9 h"] * 3 + ["12 h"] * 3, "azimuth_deg": az * 2 + [120, 125, 130, 178, 180, 182],
+            "elevation_deg": up + [e - 30 for e in up] + [20, 30, 40, 20, 40, 60],
+            "latitude_deg": [latitude], "year": [2027]}
+
+
 def program_tables() -> dict:
     """One small table of every kind: {program: [(file name, columns, plot types)]}."""
     a, b, c = wave(1), wave(2), wave(3)
@@ -414,6 +452,14 @@ def program_tables() -> dict:
              {"point": [f"P{k}" for k in range(8) for _ in range(3)], "year": [2024, 2025, 2026] * 8,
               "subsidence_m": [k * i / 10 for k in range(8) for i in range(3)],
               "tilt_x_mm_m": [1] * 24, "tilt_y_mm_m": [0] * 24}, ["mine_history"])],
+        "sky": [
+            ("sky_T_times.csv", {"utc": ["2027-01-01 00:00:00"]}, None),
+            ("sky_T_ut1.csv", {"mjd": [60000, 60010, 60020], "ut1_minus_utc_s": [0.1, 0.2, 0.15],
+                               "time_mjd": [60010, 61800], "time_ut1_minus_utc_s": [0.2, 0.15],
+                               "time_known": [1, 0]}, ["ut1"]),
+            ("sky_T_sun.csv", sky_sun(), ["sun_position"]),
+            ("sky_T_days.csv", sky_days(), ["daylight", "day_length"]),
+            ("sky_T_paths.csv", sky_paths(), ["sun_paths"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -520,7 +566,7 @@ class AllProgramsTest(unittest.TestCase):
                     if expected is None:
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
-                                                 "network", "deformation", "gnss") else "T_c"
+                                                 "network", "deformation", "sky", "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -566,6 +612,26 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_sky(self):
+        """Night, twilight and day of the polar regions; paths of the southern hemisphere."""
+        import numpy as np
+        from studio.plots import sky
+        from studio.plots.table import Table
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sky_T_days.csv")
+            write_table(path, sky_days())
+            light = sky.light(Table(path, ("date",), "loki_sky"))
+            noon, late = light[light.shape[0] // 2], light[0]
+            self.assertEqual(list(noon), [3, 4, 4, 4, 4])     # civil twilight, then the day
+            self.assertEqual(late[4], 4)                      # sunset 24.4 h belongs to the next day
+            self.assertEqual(late[2], 2)                      # nothing is darker than nautical twilight
+            self.assertTrue(np.all(light[:, 4] == 4))
+            path = os.path.join(tmp, "sky_T_paths.csv")
+            for latitude, centre in ((48, 180), (-30, 0)):
+                write_table(path, sky_paths(latitude))
+                ax = dict(sky.figures(path))["sun_paths"].axes[0]
+                self.assertAlmostEqual(sum(ax.get_xlim()) / 2, centre)
 
     def test_crust_load(self):
         """Arrows point to the load also with the axes of S-JTSK; an uplift has two colours."""
@@ -773,7 +839,7 @@ class GnuplotOffTest(unittest.TestCase):
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
             library = "geodesy" if program in ("transform", "helmert", "network",
-                                                  "deformation") else program
+                                                  "deformation", "sky") else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
@@ -788,7 +854,7 @@ class GnuplotOffTest(unittest.TestCase):
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
                 self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
-                                                   "deformation"), program)
+                                                   "deformation", "sky"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

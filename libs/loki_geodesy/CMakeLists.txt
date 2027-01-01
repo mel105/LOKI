@@ -42,6 +42,15 @@ add_library(loki_geodesy STATIC
     src/deformationLoader.cpp
     src/deformationAnalyzer.cpp
     src/deformationReport.cpp
+    src/skyTime.cpp
+    src/timeZone.cpp
+    src/refraction.cpp
+    src/sunPosition.cpp
+    src/sunDay.cpp
+    src/skyConfigLoader.cpp
+    src/skyLoader.cpp
+    src/skyAnalyzer.cpp
+    src/skyReport.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp
@@ -64,6 +73,7 @@ target_link_libraries(loki_geodesy
         loki_core
     PRIVATE
         geodesic         # GeographicLib
+        erfa             # time scales, position of the Sun
         -lz              # compressed grids
 )
 
