@@ -40,6 +40,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `levelling_lines.csv`, `levelling_points.csv` | Synthetic levelling network, 10 points, one line with a gross error | network |
 | `horizontal_measurements.csv`, `horizontal_points.csv` | Synthetic network of directions, distances and GNSS vectors, 7 points, one distance with a gross error | network (`network_horizontal.json`) |
 | `spatial_measurements.csv`, `spatial_points.csv` | Synthetic network in the mountains: slope distances, zenith angles, directions, levelling and GNSS vectors, 8 points, one zenith angle with a gross error | network (`network_spatial.json`) |
+| `dam_measurements.csv`, `dam_points.csv` | Plan of a survey of a synthetic dam, 9 points, the measurements have no values | network (`network_plan.json`) |
 | `deformation_epoch1.csv`, `deformation_epoch2.csv` | Synthetic slope in two epochs, 12 points, 4 of them moved | deformation |
 | `load_reservoir.csv`, `load_points.csv` | Synthetic water reservoir with two depths and points around it | deformation_load |
 | `mining_panels.csv`, `mining_points.csv` | Synthetic coal mine, 3 panels with dates of mining, 10 points across them | deformation_mining |

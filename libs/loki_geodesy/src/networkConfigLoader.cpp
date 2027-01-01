@@ -118,6 +118,12 @@ NetworkConfig NetworkConfigLoader::parse(const nlohmann::json& j)
     NetworkConfig cfg;
     cfg.type         = j.value("type", cfg.type);
     requireOneOf("network.type", cfg.type, {"levelling", "horizontal", "spatial"});
+    cfg.task         = j.value("task", cfg.task);
+    requireOneOf("network.task", cfg.task, {"adjust", "plan"});
+    if (cfg.isPlan() && cfg.type == "levelling") {
+        throw ConfigException("ConfigLoader: network.task 'plan' needs network.type 'horizontal' or "
+                              "'spatial'.");
+    }
     parseSights(j.value("horizontal", nlohmann::json::object()), "network.horizontal.", cfg.horizontal);
     cfg.spatial      = parseSpatial(j.value("spatial", nlohmann::json::object()));
     cfg.points       = parseFile(j, "points");

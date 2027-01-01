@@ -60,6 +60,7 @@ struct MeasurementText {
     std::string second;                     ///< Second target of an angle, otherwise empty.
     bool        isLength{true};             ///< Values in metres, not angles.
     std::vector<std::string> components;    ///< Names of the components of a vector.
+    std::string influencePoint{};           ///< The point that its error moves most.
 };
 
 template <int D>
@@ -103,8 +104,9 @@ inline void fillSettings(NetworkSettings& s, const NetworkConfig& c, const Horiz
 {
     s.free           = h.datum == "free";
     s.estimateScale  = h.estimateScale;
-    s.scaleBySigma0  = c.variance == "a_posteriori";
-    s.removeOutliers = c.outliers == "remove";
+    // The values of a plan fit exactly, there is no sigma0 and no outlier.
+    s.scaleBySigma0  = c.variance == "a_posteriori" && !c.isPlan();
+    s.removeOutliers = c.outliers == "remove" && !c.isPlan();
     s.significance   = c.significance;
     s.power          = h.power;
 }
@@ -121,6 +123,15 @@ void writeSummary(std::ostream& f, const NetworkEstimate<D>& e, const NetworkCon
                   bool estimateScale, const std::string& scaleNote)
 {
     using geodesyreport::fixed;
+    if (c.isPlan()) {
+        f << "  Unknowns         : " << e.unknowns << "\n"
+          << "  Redundancy       : " << e.dof << "\n"
+          << "  Accuracy below   : expected, from the coordinates and the accuracy of the instruments\n";
+        if (estimateScale) {
+            f << "  Scale of distances: unknown, sigma " << fixed(e.sigmaScale * PPM, 3) << " ppm\n";
+        }
+        return;
+    }
     f << "  Unknowns         : " << e.unknowns << ", iterations " << e.iterations << "\n"
       << "  Redundancy       : " << e.dof << "\n"
       << "  Sigma0           : " << fixed(e.sigma0, 4)
@@ -193,6 +204,61 @@ void writeMeasurementTable(std::ostream& f, const std::vector<MeasurementText>& 
     if (std::any_of(residuals.begin(), residuals.end(), [](const auto& r) { return r.group > 0; })) {
         f << "\n  Group: one of its measurements is wrong, but the network cannot tell which one, because\n"
           << "  they are checked only together. They are never left out. Measure them again.\n";
+    }
+}
+
+/// Table of planned measurements: how accurate they will be and which errors will be found.
+template <int D>
+void writePlanTable(std::ostream& f, const std::vector<MeasurementText>& texts,
+                    const std::vector<Eigen::Matrix<double, D, 1>>& values,
+                    const std::vector<Eigen::Matrix<double, D, 1>>& sigmas,
+                    const std::vector<NetworkResidual<D>>& residuals, const AngleUnit& unit,
+                    double significance, double power)
+{
+    using geodesyreport::fixed;
+    const auto cell = [&f](int width, const std::string& text) { f << std::setw(width) << text; };
+    f << "\nPLANNED MEASUREMENTS\n"
+      << "  Expected values in m and " << unit.name << ", accuracy and errors in mm and " << unit.smallName
+      << ". Sigma: of the instrument, adj.: after the adjustment.\n"
+      << "  Redund.: share of an error of the measurement that its correction shows, 0 - 1.\n"
+      << "  Detect.: smallest error that the test (level " << significance << ") finds with a probability of "
+      << fixed(100.0 * power, 0) << " %.\n"
+      << "  Influence: how far such an error moves the point in the last column [mm].\n\n  ";
+    cell(5, "no."); cell(11, "type"); cell(24, "points"); cell(16, "expected"); cell(9, "sigma");
+    cell(9, "adj."); cell(9, "redund."); cell(10, "detect."); cell(11, "influence");
+    f << "point\n  " << std::string(118, '-') << "\n";
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        const MeasurementText&    o     = texts[i];
+        const NetworkResidual<D>& r     = residuals[i];
+        const double              big   = o.isLength ? 1.0 : unit.perRadian;
+        const double              small = o.isLength ? TO_MM : unit.smallPerRadian;
+        for (int k = 0; k < r.dimension; ++k) {
+            f << "  ";
+            cell(5, k == 0 ? std::to_string(i + 1) : "");
+            cell(11, o.type + (r.dimension > 1 ? " " + o.components[static_cast<std::size_t>(k)] : ""));
+            cell(24, k == 0 ? o.station + " - " + o.target
+                                  + (o.second.empty() ? "" : " - " + o.second) + " " : "");
+            cell(16, fixed(values[i](k) * big + 0.0, o.isLength ? M_DECIMALS : ANGLE_DECIMALS));
+            cell(9, fixed(sigmas[i](k) * small, MM_DECIMALS));
+            cell(9, fixed(r.sigmaAdjusted(k) * small, MM_DECIMALS));
+            if (k == 0) {
+                cell(9, fixed(r.redundancy, 2));
+                if (std::isnan(r.detectable)) {
+                    f << "no error can be found";
+                } else {
+                    cell(10, fixed(r.detectable * small, 1));
+                    cell(11, fixed(r.influence * TO_MM, 1));
+                    f << o.influencePoint;
+                }
+            }
+            f << "\n";
+        }
+    }
+    const auto unchecked = std::count_if(residuals.begin(), residuals.end(),
+                                         [](const auto& r) { return std::isnan(r.detectable); });
+    if (unchecked > 0) {
+        f << "\n  Nothing checks " << unchecked << " measurement(s). Their errors would go to the coordinates "
+          << "unseen, add other ones.\n";
     }
 }
 
@@ -295,7 +361,7 @@ void writeMeasurementCsv(const std::filesystem::path& path, const std::vector<Me
                          const std::vector<Eigen::Matrix<double, D, 1>>& values,
                          const std::vector<Eigen::Matrix<double, D, 1>>& sigmas,
                          const std::vector<NetworkResidual<D>>& residuals, const AngleUnit& unit,
-                         double significance, double power)
+                         double significance, double power, bool isPlan)
 {
     constexpr double NONE = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> type, station, target, second, units, test;
@@ -305,7 +371,9 @@ void writeMeasurementCsv(const std::filesystem::path& path, const std::vector<Me
         target.push_back(texts[i].target);
         second.push_back(texts[i].second.empty() ? "-" : texts[i].second);
         units.push_back(texts[i].isLength ? "mm" : unit.smallName);
-        test.emplace_back(verdict(residuals[i]));
+        // Values that fit exactly would pass every test.
+        const bool untested = std::isnan(residuals[i].detectable);
+        test.emplace_back(!isPlan ? verdict(residuals[i]) : untested ? "cannot be tested" : "planned");
     }
     loki::io::CsvTable t;
     t.addText("type", type);
@@ -326,18 +394,27 @@ void writeMeasurementCsv(const std::filesystem::path& path, const std::vector<Me
                 return k < residuals[i].dimension ? vector(i)(k) * factor(i) : NONE;
             });
         };
-        component("measured", [&](std::size_t i) { return values[i]; }, big);
+        component(isPlan ? "expected" : "measured", [&](std::size_t i) { return values[i]; }, big);
         component("sigma", [&](std::size_t i) { return sigmas[i]; }, small);
-        component("correction", [&](std::size_t i) { return residuals[i].correction; }, small);
+        if (!isPlan) {
+            component("correction", [&](std::size_t i) { return residuals[i].correction; }, small);
+        }
         component("sigma_correction", [&](std::size_t i) { return residuals[i].sigmaCorrection; }, small);
         component("sigma_adjusted", [&](std::size_t i) { return residuals[i].sigmaAdjusted; }, small);
-        component("gross_error", [&](std::size_t i) { return residuals[i].grossError; }, small);
+        if (!isPlan) {
+            component("gross_error", [&](std::size_t i) { return residuals[i].grossError; }, small);
+        }
     }
     t.addText("unit", units);
     add("redundancy", [&](std::size_t i) { return residuals[i].redundancy; });
-    add("p_value", [&](std::size_t i) { return residuals[i].pValue; });
+    if (!isPlan) add("p_value", [&](std::size_t i) { return residuals[i].pValue; });
     add("detectable", [&](std::size_t i) { return residuals[i].detectable * small(i); });
     add("influence_m", [&](std::size_t i) { return residuals[i].influence; });
+    if (isPlan) {
+        std::vector<std::string> moved;
+        for (const MeasurementText& o : texts) moved.push_back(o.influencePoint);
+        t.addText("influence_point", moved);
+    }
     t.addText("test", test);
     add("group", [&](std::size_t i) { return static_cast<double>(residuals[i].group); });
     t.add("significance", significance);

@@ -1,0 +1,11 @@
+# LOKI sample data -- approximate coordinates of a synthetic dam
+# point;role;E[m];N[m];height[m];s_E[mm];s_N[mm];s_U[mm]
+A;fixed;1000;5000;320
+B;weighted;1390;5030;342;2.0;2.0;3.0
+S1;new;1060;5260;331
+S2;new;1330;5290;338
+D1;new;1090;5410;352
+D2;new;1150;5430;352
+D3;new;1210;5436;352
+D4;new;1270;5430;352
+D5;new;1330;5410;352

@@ -7,6 +7,7 @@
 
     "network": {
         "type": "levelling",
+        "task": "adjust",
         "observations": {
             "file": "levelling_lines.csv",
             "delimiter": ";"

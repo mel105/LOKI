@@ -68,6 +68,8 @@ struct HorizontalData {
  *   bearing;   from; to; value; sigma
  *   vector;    from; to; two differences [m]; two sigmas [mm]; correlation
  *
+ * The task "plan" ignores the measured values, they may be empty; every point needs coordinates.
+ *
  * @throws FileNotFoundException, ParseException with the number of the line, DataException.
  */
 [[nodiscard]] HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg);
@@ -99,6 +101,7 @@ struct SpatialData {
  *   vector;    from; to; three differences [m]; three sigmas [mm]; correlations 12; 13; 23
  *
  * Vectors are geocentric (dX, dY, dZ); with the coordinates "local" they are dE, dN, dU.
+ * The task "plan" ignores the measured values, they may be empty; every point needs coordinates.
  *
  * @throws FileNotFoundException, ParseException with the number of the line, DataException.
  */

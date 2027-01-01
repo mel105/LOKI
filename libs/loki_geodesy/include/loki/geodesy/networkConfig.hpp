@@ -50,6 +50,8 @@ struct SpatialNetworkConfig : HorizontalNetworkConfig {
  */
 struct NetworkConfig {
     std::string type{ "levelling" };    ///< "levelling" | "horizontal" | "spatial"
+    /// "adjust" | "plan" = expected accuracy from approximate coordinates, not for levelling
+    std::string task{ "adjust" };
     NetworkFileConfig points{};
     NetworkFileConfig observations{};
     HorizontalNetworkConfig horizontal{};
@@ -63,6 +65,9 @@ struct NetworkConfig {
     std::string variance{ "a_posteriori" };   ///< "a_posteriori" | "a_priori"
     std::string outliers{ "report" };         ///< "report" | "remove"
     double      significance{ 0.001 };        ///< Of the test of a measurement, in (0, 1)
+
+    /// @brief True when the values of the measurements are not known yet.
+    [[nodiscard]] bool isPlan() const { return task == "plan"; }
 };
 
 /**

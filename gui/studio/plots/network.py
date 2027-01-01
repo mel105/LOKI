@@ -16,6 +16,7 @@ network_[dataset]_positions.csv (horizontal network, network in space):
 network_[dataset]_measurements.csv (horizontal network, network in space):
     residuals         corrections divided by their accuracy
     reliability       redundancy and influence of errors that are not detected
+The same tables of a plan (network.task "plan") have the expected accuracy and no corrections.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ MAX_LOOPS = 25      # loops with the closure written in the map
 ROOM = 1.6          # height of the plot of corrections relative to the good ones
 BEND = 0.18         # curvature of the second line between the same points
 GOOD, BAD, LEFT = "ok", "SUSPICIOUS", "left out"
+PLANNED, UNCHECKED = "planned", "cannot be tested"
 ROLES = (("fixed", "fixed height", "^", style.INK, 11),
          ("weighted", "known height with accuracy", "^", "white", 11),
          ("new", "adjusted height", "o", style.BLUE, 7))
@@ -67,7 +69,8 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
             yield "spatial_accuracy", spatial_accuracy(name, t)
     elif kind == "_measurements":
         t = _measurements(csv_path)
-        yield "residuals", residuals(name, t)
+        if "correction" in t:
+            yield "residuals", residuals(name, t)
         yield "reliability", reliability(name, t)
     else:
         t = Table(csv_path, ("point_1", "point_2", "covariance_m2", "correlation"), "loki_network")
@@ -81,8 +84,8 @@ def _observations(path: str) -> Table:
 
 
 def _measurements(path: str) -> Table:
-    return Table(path, ("type", "station", "target", "second_target", "correction",
-                        "sigma_correction", "redundancy", "influence_m", "test"), "loki_network")
+    return Table(path, ("type", "station", "target", "second_target", "sigma_correction",
+                        "redundancy", "influence_m", "test"), "loki_network")
 
 
 def _closures(path: str) -> Table:
@@ -95,6 +98,10 @@ def _count(n: int, noun: str) -> str:
 
 def _verdicts(t: Table) -> str:
     test = t.text("test")
+    if PLANNED in test:
+        unchecked = test.count(UNCHECKED)
+        return (_count(len(test), "planned measurement")
+                + (f", {unchecked} not checked by the others" if unchecked else ""))
     parts = [_count(len(test), "measurement")]
     if BAD in test:
         parts.append(f"{test.count(BAD)} suspicious")
@@ -266,13 +273,15 @@ def plan(name: str, t: Table, m: Table) -> Figure:
     x, y = t["x_m"], t["y_m"]
     at = {p: (px, py) for p, px, py in zip(t.text("point"), x, y)}
     spatial = "sigma_up_m" in t
-    fig = style.figure(f"{'Network in space' if spatial else 'Horizontal network'}: {name}",
+    planned = "task" in t and t.label("task") == "plan"
+    title = "network in space" if spatial else "horizontal network"
+    fig = style.figure(f"{'Plan of a ' + title if planned else title.capitalize()}: {name}",
                        f"{_count(len(x), 'point')}, {_verdicts(m)}"
                        + ("; free network" if t.label("datum") == "free" else ""), 7.0)
     ax = fig.subplots()
 
     # A line of the map can have several measurements; the worst one gives its look.
-    rank = {LEFT: 1, BAD: 2}
+    rank = {UNCHECKED: 2} if planned else {LEFT: 1, BAD: 2}
     lines: Dict[Tuple[str, str], int] = {}
     vectors = set()
     for kind, a, b, c, test in zip(m.text("type"), m.text("station"), m.text("target"),
@@ -282,9 +291,9 @@ def plan(name: str, t: Table, m: Table) -> Figure:
             lines[pair] = max(lines.get(pair, 0), rank.get(test, 0))
             if kind == "vector":
                 vectors.add(pair)
-    looks = (("measured line", style.RAW, 1.3, "-"),
+    looks = (("planned line" if planned else "measured line", style.RAW, 1.3, "-"),
              ("a measurement left out", style.ORANGE, 2.0, (0, (4, 3))),
-             ("suspicious", style.ORANGE, 2.6, "-"))
+             ("nothing checks a measurement" if planned else "suspicious", style.ORANGE, 2.6, "-"))
     for (a, b), level in sorted(lines.items(), key=lambda item: item[1]):
         _, color, width, dash = looks[level]
         if (a, b) in vectors:
@@ -300,7 +309,8 @@ def plan(name: str, t: Table, m: Table) -> Figure:
         ax.plot([], [], color=style.ORANGE, lw=1.4, label=text)
     _draw_points(ax, t, x, y, (("fixed", "fixed point", "^", style.INK, 10),
                                ("weighted", "known point with accuracy", "^", "white", 10),
-                               ("new", "adjusted point", "o", style.BLUE, 5)))
+                               ("new", "new point" if planned else "adjusted point", "o",
+                                style.BLUE, 5)))
     ax.margins(0.08)
     ax.set_aspect(1.0, adjustable="datalim")
     plan_axes(ax, t.label("axes") == "yx")
@@ -317,7 +327,8 @@ def spatial_accuracy(name: str, t: Table) -> Figure:
     shown = np.flatnonzero(sum(v for _, v in parts) > 0)        # fixed points have no errors
     largest = [np.max(v[shown], initial=0.0) for _, v in parts]
     unit, label = length_unit(max(largest))
-    fig = style.figure(f"Accuracy of the coordinates: {name}",
+    planned = "task" in t and t.label("task") == "plan"
+    fig = style.figure(f"{'Expected accuracy' if planned else 'Accuracy'} of the coordinates: {name}",
                        "Standard deviations, largest "
                        + ", ".join(f"{key} {v / unit:.2g} {label}" for (key, _), v in zip(parts, largest)),
                        4.6)
@@ -389,12 +400,16 @@ def reliability(name: str, m: Table) -> Figure:
     redundancy = np.where(used, m["redundancy"], np.nan)
     influence = m["influence_m"]
     unit, label = length_unit(np.nanmax(influence, initial=0.0))
-    weak = int(np.count_nonzero(redundancy < WEAK))
+    unchecked = used & np.isnan(influence)
+    weak = int(np.count_nonzero((redundancy < WEAK) & ~unchecked))
+    notes = [f"{_count(weak, 'measurement')} with redundancy under {WEAK:g}, an error there is hard "
+             "to find"] if weak else []
+    if unchecked.any():
+        notes.append(f"{_count(int(unchecked.sum()), 'measurement')} without any check (bands)")
     power = m.scalar("power")
     fig = style.figure(f"Reliability of the network: {name}",
-                       (f"{_count(weak, 'measurement')} with redundancy under {WEAK:g}, an error "
-                        "there is hard to find" if weak else
-                        f"All measurements have redundancy over {WEAK:g}, errors can be found"), 6.6)
+                       "; ".join(notes) or
+                       f"All measurements have redundancy over {WEAK:g}, errors can be found", 6.6)
     top, bottom = fig.subplots(2, 1, sharex=True)
     at = np.arange(len(used))
     top.bar(at, redundancy, width=0.7,
@@ -406,6 +421,9 @@ def reliability(name: str, m: Table) -> Figure:
     bottom.set_title(f"Shift of a point by the smallest error that the test finds (with {100 * power:g} %)")
     bottom.set_ylabel(f"[{label}]")
     for ax in (top, bottom):
+        # An empty place would look like an error that does no harm.
+        for i in np.flatnonzero(unchecked):
+            ax.axvspan(i - 0.5, i + 0.5, color=style.ORANGE, alpha=0.25, lw=0)
         ax.grid(axis="x", visible=False)
         ax.margins(x=0.01)
     _measurement_ticks(bottom, m)

@@ -317,6 +317,8 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   is the system of the files. Iterations, free network, accuracy and tests of both are in the template
   `src/networkCore.hpp`; tables of both reports in `src/networkReportTools.hpp`. In a free network the
   derivatives use one common horizon, otherwise curvature shows shifts that nothing measures.
+  `network.task` = "plan" (not levelling): `expectedHorizontal()` / `expectedSpatial()` put values that fit the
+  approximate coordinates into the measurements, the same adjustment then gives the expected accuracy.
   `loki_deformation` (`DeformationAnalyzer`, `loadEpochs()`, report in `deformationReport.cpp`):
   `compareEpochs()` fits the systems of two epochs to the stable points (congruence test, the worst
   point is left out), `estimateStrain()` / `triangleStrains()` give the strain tensor. Singular

@@ -18,6 +18,8 @@ const loki::app::AppSpec SPEC{
     .extraHelp     =
         "\nLeast squares with the accuracy of the results and a test of every measurement.\n"
         "network.outliers \"remove\" leaves out measurements with a gross error.\n"
+        "network.task \"plan\" gives the expected accuracy before measuring (horizontal, spatial):\n"
+        "the measured values can be empty, every point needs approximate coordinates.\n"
         "\nnetwork.type \"levelling\": heights from height differences\n"
         "  network.points        name; height [m]; sigma [mm]; X; Y [m]\n"
         "                        Only the name is needed. A height without a sigma is fixed.\n"

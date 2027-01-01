@@ -453,6 +453,57 @@ TEST_CASE("The program computes a local network from files", "[geodesy][spatial]
     std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("A plan in space gives the values and the accuracy of the real measurements", "[geodesy][spatial]")
+{
+    Survey s;
+    s.refraction = 0.2;
+    const std::size_t a = s.point(0, 0, 300, Role::FIXED), b = s.point(900, 50, 350, Role::WEIGHTED, 3 * MM);
+    const std::size_t c = s.point(500, 800, 420, Role::NEW), d = s.point(200, 600, 510, Role::NEW);
+    s.points[c].deflection  = {5.0 * ARCSEC, -3.0 * ARCSEC};
+    s.points[d].geoidHeight = 0.4;
+    for (const auto& [from, to] : {std::pair{a, b}, std::pair{a, c}, std::pair{a, d}, std::pair{b, c},
+                                   std::pair{b, d}, std::pair{c, d}, std::pair{c, a}}) {
+        s.direction(from, to, MGON);
+        s.zenith(from, to, MGON, 1.6, 1.4);
+        s.distance(from, to, 2 * MM, 1.6, 1.4);
+    }
+    s.angle(d, a, b, MGON);
+    s.azimuthTo(a, d, 3 * MGON);
+    s.height(a, d, MM);
+    s.vector(b, d, 4 * MM);
+
+    SpatialSettings settings;
+    settings.refraction         = 0.2;
+    settings.estimateRefraction = true;
+    settings.scaleBySigma0      = false;
+    std::vector<SpatialObservation> empty = s.observations;
+    for (SpatialObservation& o : empty) {
+        o.value = o.type == Type::DISTANCE || o.type == Type::ZENITH ? Eigen::Vector3d(1.0, 0.0, 0.0)
+                                                                     : Eigen::Vector3d::Zero();
+    }
+    const std::vector<SpatialObservation> plan = expectedSpatial(s.points, empty, settings);
+    std::vector<double> zero(s.points.size(), NAN);
+    for (std::size_t i = 0; i < plan.size(); ++i) {
+        const Eigen::Vector3d diff = plan[i].value - s.observations[i].value;
+        if (plan[i].type == Type::DIRECTION) {
+            if (std::isnan(zero[plan[i].set])) {
+                REQUIRE_THAT(plan[i].value.x(), WithinAbs(0.0, 1e-11));
+                zero[plan[i].set] = diff.x();
+            }
+            REQUIRE_THAT(std::remainder(diff.x() - zero[plan[i].set], 360.0 * DEG), WithinAbs(0.0, 1e-9));
+        } else if (plan[i].type == Type::ANGLE || plan[i].type == Type::AZIMUTH) {
+            REQUIRE_THAT(std::remainder(diff.x(), 360.0 * DEG), WithinAbs(0.0, 1e-9));
+        } else {
+            REQUIRE(diff.norm() < 1e-7);
+        }
+    }
+    const SpatialEstimate expected = adjustSpatial(s.points, plan, settings);
+    const SpatialEstimate real     = adjustSpatial(s.points, s.observations, settings);
+    REQUIRE((expected.covariance - real.covariance).norm() < 1e-6 * real.covariance.norm());
+    REQUIRE_THAT(expected.sigmaRefraction, WithinRel(real.sigmaRefraction, 1e-6));
+    REQUIRE((expected.positions[d] - s.truth[d]).norm() < 1e-6);
+}
+
 TEST_CASE("National coordinates are connected to GNSS vectors and levelling", "[geodesy][spatial]")
 {
     // S-JTSK and Bpv: a vector and a levelled difference between the same points must agree.

@@ -452,6 +452,66 @@ TEST_CASE("horizontal files: all types of measurements", "[horizontal]")
                WithinAbs(2.0 * std::numbers::pi / 648000.0, 1e-14));
 }
 
+TEST_CASE("horizontal plan: accuracy of a network that is not measured yet", "[horizontal]")
+{
+    const Workspace w;
+    w.write("points.csv", "A;fixed;0;0\nB;weighted;0;100;2;3;0.5\nC;new;100;0\nD;new;100;100\n");
+    const auto run = [&](const std::string& sights, const std::string& task) {
+        w.write("sights.csv", sights);
+        NetworkAppConfig cfg     = w.config();
+        cfg.network.task         = task;
+        cfg.network.variance     = task == "plan" ? "a_posteriori" : "a_priori";    // ignored in a plan
+        const HorizontalAnalyzer analyzer(cfg);
+        HorizontalData data = loadHorizontalNetwork(cfg);
+        if (task == "plan") data = analyzer.planned(std::move(data));
+        return std::pair{data, analyzer.estimate(data)};
+    };
+    // The same network measured without errors and planned with empty or any other values.
+    const auto [measured, real] = run(
+        "distance;A;C;100\ndistance;B;C;141.42135623731;5\ndirection;B;A;30;2\ndirection;B;C;380\n"
+        "direction;B;D;330\nangle;C;A;D;100\nbearing;A;C;100;3\nvector;B;C;100;-100;4;5;-0.2\n"
+        "distance;C;D;100\n", "adjust");
+    const auto [plan, expected] = run(
+        "distance;A;C\ndistance;B;C;;5\ndirection;B;A;;2\ndirection;B;C\ndirection;B;D;77\n"
+        "angle;C;A;D;\nbearing;A;C;;3\nvector;B;C;;;4;5;-0.2\ndistance;C;D;5\n", "plan");
+    CHECK((expected.covariance - real.covariance).norm() < 1e-9 * real.covariance.norm());
+    CHECK(expected.positions[3] == Eigen::Vector2d(100.0, 100.0));
+    REQUIRE(plan.observations.size() == measured.observations.size());
+    constexpr std::size_t ANGLE = 5;
+    for (std::size_t i = 0; i < plan.observations.size(); ++i) {
+        CHECK_THAT(expected.observations[i].redundancy, WithinAbs(real.observations[i].redundancy, 1e-8));
+        if (i == ANGLE) {       // only the angle sees D from the side
+            CHECK(std::isnan(expected.observations[i].detectable));
+            CHECK(std::isnan(real.observations[i].detectable));
+        } else {
+            CHECK_THAT(expected.observations[i].detectable, WithinRel(real.observations[i].detectable, 1e-6));
+        }
+        // The first reading of a set is zero.
+        const double zero = plan.observations[i].type == PlanObservationType::DIRECTION ? 30.0 * GON : 0.0;
+        const double turn = plan.observations[i].value.x() + zero - measured.observations[i].value.x();
+        CHECK_THAT(std::remainder(turn, 2.0 * std::numbers::pi), WithinAbs(0.0, 1e-9));
+    }
+
+    // Nothing checks a polar point.
+    const auto polar = run("bearing;A;C\ndistance;A;C\n", "plan").second;
+    CHECK(polar.dof == 0);
+    CHECK(std::isnan(polar.observations[0].detectable));
+    CHECK(polar.covariance.allFinite());
+
+    NetworkAppConfig cfg = w.config();
+    cfg.network.task     = "plan";
+    w.write("sights.csv", "bearing;A;E\ndistance;A;E\n");
+    CHECK_THROWS_AS(loadHorizontalNetwork(cfg), DataException);
+    w.write("sights.csv", "bearing;A;C\ndistance;A;C\ndistance;A;D\n");
+    const HorizontalData weak = loadHorizontalNetwork(cfg);
+    CHECK_THROWS_AS(HorizontalAnalyzer(cfg).run(weak), DataException);
+    w.write("sights.csv", "bearing;A;C\ndistance;A;C\n");
+    (void)HorizontalAnalyzer(cfg).run(loadHorizontalNetwork(cfg));
+    CHECK(std::filesystem::exists(cfg.csvDir / "network_sights_plan_positions.csv"));
+    CHECK(std::filesystem::exists(cfg.csvDir / "network_sights_plan_measurements.csv"));
+    CHECK(std::filesystem::exists(cfg.protocolsDir / "network_sights_plan_protocol.txt"));
+}
+
 TEST_CASE("horizontal files and config: mistakes are reported", "[horizontal]")
 {
     const Workspace        w;
@@ -475,6 +535,11 @@ TEST_CASE("horizontal files and config: mistakes are reported", "[horizontal]")
         j["horizontal"][key] = value;
         CHECK_THROWS_AS(NetworkConfigLoader::parse(j), ConfigException);
     };
+    nlohmann::json plan = {{"points", {{"file", "p.csv"}}}, {"observations", {{"file", "o.csv"}}},
+                           {"type", "horizontal"}, {"task", "plan"}};
+    CHECK(NetworkConfigLoader::parse(plan).isPlan());
+    plan["type"] = "levelling";
+    CHECK_THROWS_AS(NetworkConfigLoader::parse(plan), ConfigException);
     refuses("angle_unit", "rad");
     refuses("datum", "x");
     refuses("direction_sigma", 0.0);

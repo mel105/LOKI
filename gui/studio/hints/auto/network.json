@@ -11,6 +11,9 @@
     "network.type": {
         "help": "\"levelling\" = heights, \"horizontal\" = plane coordinates, \"spatial\" = coordinates in space."
     },
+    "network.task": {
+        "help": "\"adjust\" = computes the coordinates from measurements, \"plan\" = expected accuracy before measuring (section 27.12), not for levelling."
+    },
     "network.observations.file": {
         "help": "Measurements, relative to INPUT/."
     },
