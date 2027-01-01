@@ -46,6 +46,8 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `sun_places.csv` | Four towns from the equator to the polar circle, three dates | sky_sun |
 | `sun_azimuth.csv` | Synthetic theodolite readings to the Sun and to a target, one wrong time | sky_azimuth |
 | `sun_position.csv` | Synthetic zenith angles of the Sun from morning to afternoon | sky_position |
+| `satellites.tle` | Public two-line elements of the ISS, December 2019 | orbit, orbit_passes |
+| `orbits.csv` | Five typical orbits, not real satellites | orbit_numerical, orbit_elements |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

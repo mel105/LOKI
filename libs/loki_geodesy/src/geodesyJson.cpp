@@ -18,6 +18,14 @@ void requireOneOf(const std::string& key, const std::string& value,
                           + "' not recognised. Valid: " + list + ".");
 }
 
+void requireRange(const std::string& key, double value, double low, double high)
+{
+    if (!(value >= low && value <= high)) {
+        throw ConfigException("ConfigLoader: " + key + " must be in [" + std::to_string(static_cast<int>(low)) + ", "
+                              + std::to_string(static_cast<int>(high)) + "].");
+    }
+}
+
 void requireSystem(const std::string& key, const std::string& value)
 {
     requireOneOf(key, value, {"ecef", "geod", "geodetic", "sphere", "enu"});

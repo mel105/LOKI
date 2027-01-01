@@ -104,6 +104,7 @@ the format set by `plots.output_format`:
 | Multivariate | `channels`, `correlation`, and for each enabled method `ccf`, `pca`, `pca_scores`, `mssa`, `var`, `var_residuals`, `factor`, `factor_scores`, `cca`, `lda`, `mahalanobis`, `manova` |
 | Transform | `points`, `accuracy`, `frame_shift` between two reference frames, `distortion` of a map projection, and for each simulated point `covariance_[n]` |
 | Geodetic problems | `distances` |
+| Satellite orbits | `ground_track`, `elements`, `forces`; `pass_times`, `sky_tracks` |
 | Time and sky | `daylight`, `day_length`, `sun_paths`; `sun_position`; `ut1`; `target`; `position`, `sights` |
 | GNSS | `satcount`, `skyplot`, `elevation`, `spp_...` / `ppp_...`: `solution`, `position`, `scatter`, `residuals`; `spp_isb`, `ppp_satellites`; `trajectory`, `motion` (kinematic) |
 

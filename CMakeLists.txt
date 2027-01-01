@@ -73,6 +73,7 @@ add_subdirectory(apps/loki_helmert)
 add_subdirectory(apps/loki_network)
 add_subdirectory(apps/loki_deformation)
 add_subdirectory(apps/loki_sky)
+add_subdirectory(apps/loki_orbit)
 add_subdirectory(apps/loki_multivariate)
 add_subdirectory(apps/loki_gnss)
 

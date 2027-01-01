@@ -18,30 +18,12 @@ const std::string KEY = "ConfigLoader: sky.";
 
 void requireRange(const std::string& key, double value, double low, double high)
 {
-    if (!(value >= low && value <= high)) {
-        throw ConfigException(KEY + key + " must be in [" + std::to_string(static_cast<int>(low)) + ", "
-                              + std::to_string(static_cast<int>(high)) + "].");
-    }
+    geodesyjson::requireRange("sky." + key, value, low, high);
 }
 
 void requireDelimiter(const std::string& key, const std::string& value)
 {
     if (value.size() != 1) throw ConfigException(KEY + key + ".delimiter must be one character.");
-}
-
-SkySiteConfig parseSite(const nlohmann::json& j)
-{
-    constexpr double LOWEST = -500.0, HIGHEST = 9000.0;     // m, the refraction needs the troposphere
-    SkySiteConfig    c;
-    c.name = j.value("name", c.name);
-    c.lat  = j.value("lat", c.lat);
-    c.lon  = j.value("lon", c.lon);
-    c.h    = j.value("h", c.h);
-    if (c.name.empty()) throw ConfigException(KEY + "site.name must not be empty.");
-    requireRange("site.lat", c.lat, -90.0, 90.0);
-    requireRange("site.lon", c.lon, -180.0, 360.0);
-    requireRange("site.h", c.h, LOWEST, HIGHEST);
-    return c;
 }
 
 SkyAtmosphereConfig parseAtmosphere(const nlohmann::json& j)
@@ -104,6 +86,24 @@ SkyAppConfig SkyConfigLoader::load(const std::filesystem::path& jsonPath)
     return cfg;
 }
 
+SkySiteConfig SkyConfigLoader::parseSite(const nlohmann::json& j, const std::string& section)
+{
+    constexpr double LOWEST = -500.0, HIGHEST = 9000.0;     // m, the refraction needs the troposphere
+    SkySiteConfig    c;
+    c.name = j.value("name", c.name);
+    c.lat  = j.value("lat", c.lat);
+    c.lon  = j.value("lon", c.lon);
+    c.h    = j.value("h", c.h);
+    const auto check = [&section](const std::string& key, double value, double low, double high) {
+        geodesyjson::requireRange(section + ".site." + key, value, low, high);
+    };
+    if (c.name.empty()) throw ConfigException("ConfigLoader: " + section + ".site.name must not be empty.");
+    check("lat", c.lat, -90.0, 90.0);
+    check("lon", c.lon, -180.0, 360.0);
+    check("h", c.h, LOWEST, HIGHEST);
+    return c;
+}
+
 SkyConfig SkyConfigLoader::parse(const nlohmann::json& j)
 {
     constexpr double MAX_DUT1 = 0.9;
@@ -119,7 +119,7 @@ SkyConfig SkyConfigLoader::parse(const nlohmann::json& j)
         throw ConfigException(KEY + "dut1_s must be between -0.9 and 0.9 s.");
     }
     static_cast<void>(geodesy::TimeZone(cfg.timeZone));     // throws for an unknown zone
-    cfg.site       = parseSite(section("site"));
+    cfg.site       = parseSite(section("site"), "sky");
     cfg.atmosphere = parseAtmosphere(section("atmosphere"));
 
     if (cfg.task == "time") {

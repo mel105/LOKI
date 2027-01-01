@@ -187,6 +187,40 @@ def small(n: int, start: float = 1.0, step: float = 1.0) -> list:
     return [start + step * i for i in range(n)]
 
 
+def orbit_track():
+    """Two revolutions of a low satellite, half of each in the shadow."""
+    import numpy as np
+    n = 60
+    hours = np.arange(n) / 20
+    angle = 2 * np.pi * hours / 1.5
+    return {
+        "local": [f"2027-06-21 0{int(h)}:{int(h * 60) % 60:02d}:00.000" for h in hours],
+        "mjd_local": 61577 + hours / 24, "hours": hours, "latitude_deg": 51 * np.sin(angle),
+        "longitude_deg": (150 * hours + 180) % 360 - 180, "height_km": 400 + 10 * np.sin(angle),
+        "sunlit": (np.sin(angle) > 0).astype(int), "a_km": [6790] * n, "e": [0.001] * n,
+        "inclination_deg": [51.6] * n, "node_deg": (1 - hours) % 360, "perigee_deg": [30] * n,
+        "up_km": hours, "along_km": 5 * hours, "across_km": -hours, "flattening_km": 5 * hours,
+        "moon_km": hours / 100, "satellite": ["A"], "model": ["SGP4"], "time_zone": ["CET"]}
+
+
+def orbit_passes():
+    """The second pass goes over midnight and can be seen."""
+    nan = float("nan")
+    return {
+        "satellite": ["A", "B"], "rise_mjd": [61577.5, 61577.998], "set_mjd": [61577.504, 61578.002],
+        "visible_from_mjd": [nan, 61577.999], "visible_to_mjd": [nan, 61578.001],
+        "top_elevation_deg": [85, 20], "min_elevation_deg": [10], "site": ["X"], "time_zone": ["CET"]}
+
+
+def orbit_sky():
+    import numpy as np
+    a = np.linspace(0, 1, 30)
+    return {
+        "pass": [1] * 30 + [2] * 30, "azimuth_deg": np.r_[(300 + 120 * a) % 360, 90 + 90 * a],
+        "elevation_deg": np.r_[10 + 200 * a * (1 - a), 10 + 40 * a * (1 - a)],
+        "visible": [0] * 30 + [0] * 15 + [1] * 15, "pass_name": ["A, 1", "B, 2"], "site": ["X"]}
+
+
 def sky_sun():
     """One place through a day and one place at a single time."""
     n = 24
@@ -479,6 +513,11 @@ def program_tables() -> dict:
             ("sky_T_paths.csv", sky_paths(), ["sun_paths"]),
             ("sky_T_azimuth.csv", sky_azimuth(), ["target"]),
             ("sky_T_position.csv", sky_position(), ["position", "sights"])],
+        "orbit": [
+            ("orbit_T_elements.csv", {"name": ["A"]}, None),
+            ("orbit_T_track.csv", orbit_track(), ["ground_track", "elements", "forces"]),
+            ("orbit_T_passes.csv", orbit_passes(), ["pass_times"]),
+            ("orbit_T_sky.csv", orbit_sky(), ["sky_tracks"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -585,7 +624,7 @@ class AllProgramsTest(unittest.TestCase):
                     if expected is None:
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
-                                                 "network", "deformation", "sky", "gnss") else "T_c"
+                                                 "network", "deformation", "sky", "orbit", "gnss") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -631,6 +670,26 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_orbit(self):
+        """The track ends at the edge of the map, a pass over midnight is in two days."""
+        import numpy as np
+        from studio.plots import orbit
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "orbit_T_track.csv")
+            write_table(path, orbit_track())
+            ax = dict(orbit.figures(path))["ground_track"].axes[0]
+            for line in ax.get_lines()[:2]:
+                x = np.asarray(line.get_xdata(), dtype=float)
+                self.assertLess(np.nanmax(np.abs(np.diff(x))), 30)
+            self.assertEqual(max(np.nanmax(line.get_xdata()) for line in ax.get_lines()[:2]), 180)
+            path = os.path.join(tmp, "orbit_T_passes.csv")
+            write_table(path, orbit_passes())
+            ax = dict(orbit.figures(path))["pass_times"].axes[0]
+            self.assertEqual(len(ax.patches), 1 + 2 + 2)
+            write_table(path, {**orbit_passes(), "satellite": [], "rise_mjd": [], "set_mjd": [],
+                               "top_elevation_deg": []})
+            self.assertEqual(list(orbit.figures(path)), [])
 
     def test_sky(self):
         """Night, twilight and day of the polar regions; paths of the southern hemisphere."""
@@ -873,7 +932,7 @@ class GnuplotOffTest(unittest.TestCase):
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
             library = "geodesy" if program in ("transform", "helmert", "network",
-                                                  "deformation", "sky") else program
+                                                  "deformation", "sky", "orbit") else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
@@ -888,7 +947,7 @@ class GnuplotOffTest(unittest.TestCase):
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
                 self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
-                                                   "deformation", "sky"), program)
+                                                   "deformation", "sky", "orbit"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

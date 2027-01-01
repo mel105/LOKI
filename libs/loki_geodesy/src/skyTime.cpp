@@ -54,18 +54,21 @@ double leapSeconds(const JulianDate& tai)
     return leap;
 }
 
-/// UT1 - TAI [s] of the table, known is false after its end.
-double tableUt1(const JulianDate& tai, bool& known)
+/// Value of a table of the rotation of the Earth, known is false after its end.
+template <std::size_t N>
+double tableValue(const std::array<int, N>& table, const JulianDate& tai, bool& known)
 {
     const double at   = (tai.day - MJD_ZERO - UT1_TABLE_START + tai.fraction) / UT1_TABLE_STEP;
-    const auto   last = static_cast<double>(UT1_MINUS_TAI.size() - 1);
-    known             = at <= last;
-    if (at <= 0.0) return TABLE_UNIT * UT1_MINUS_TAI.front();
-    if (!known) return TABLE_UNIT * UT1_MINUS_TAI.back();
-    const auto   i = std::min(static_cast<std::size_t>(at), UT1_MINUS_TAI.size() - 2);
+    known             = at <= static_cast<double>(N - 1);
+    if (at <= 0.0) return table.front();
+    if (!known) return table.back();
+    const auto   i = std::min(static_cast<std::size_t>(at), N - 2);
     const double f = at - static_cast<double>(i);
-    return TABLE_UNIT * ((1.0 - f) * UT1_MINUS_TAI[i] + f * UT1_MINUS_TAI[i + 1]);
+    return (1.0 - f) * table[i] + f * table[i + 1];
 }
+
+/// UT1 - TAI [s] of the table.
+double tableUt1(const JulianDate& tai, bool& known) { return TABLE_UNIT * tableValue(UT1_MINUS_TAI, tai, known); }
 
 const char* erfaName(TimeScale scale) { return scale == TimeScale::UTC ? "UTC" : "TAI"; }
 
@@ -210,6 +213,13 @@ bool SkyTime::ut1Known() const
     bool known = true;
     tableUt1(m_tai, known);
     return known || m_ut1Utc.has_value();
+}
+
+PolePosition SkyTime::pole() const
+{
+    constexpr double UNIT  = 1.0e-3 * std::numbers::pi / (180.0 * 3600.0);
+    bool             known = true;
+    return {UNIT * tableValue(POLE_X, m_tai, known), UNIT * tableValue(POLE_Y, m_tai, known)};
 }
 
 int SkyTime::gpsWeek() const

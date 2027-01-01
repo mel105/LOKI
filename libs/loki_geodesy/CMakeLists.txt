@@ -48,6 +48,16 @@ add_library(loki_geodesy STATIC
     src/sunPosition.cpp
     src/sunDay.cpp
     src/sunSights.cpp
+    src/orbitElements.cpp
+    src/gravityField.cpp
+    src/earthOrientation.cpp
+    src/twoLineElements.cpp
+    src/satelliteOrbit.cpp
+    src/satellitePass.cpp
+    src/orbitConfigLoader.cpp
+    src/orbitLoader.cpp
+    src/orbitAnalyzer.cpp
+    src/orbitReport.cpp
     src/skyConfigLoader.cpp
     src/skyLoader.cpp
     src/skyAnalyzer.cpp
@@ -76,6 +86,7 @@ target_link_libraries(loki_geodesy
     PRIVATE
         geodesic         # GeographicLib
         erfa             # time scales, position of the Sun
+        sgp4             # satellites from two-line elements
         -lz              # compressed grids
 )
 

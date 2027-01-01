@@ -25,6 +25,17 @@ ERFA 2.0.1 (compiled into the programs)
   Derived, with permission, from the SOFA library of the International
   Astronomical Union. Source: https://github.com/liberfa/erfa
 
+SGP4 (compiled into the programs)
+  C++ code of David Vallado from the Python package sgp4 2.27,
+  Copyright (c) 2012-2016 Brandon Rhodes. Licence: MIT, see SGP4/.
+  Source: https://pypi.org/project/sgp4/
+
+Gravity field EGM2008 (in the programs)
+  Pavlis, Holmes, Kenyon and Factor (2012), National Geospatial-Intelligence Agency.
+
+Map of the world in the plots
+  Natural Earth, public domain. Source: https://www.naturalearthdata.com
+
 CRX2RNX 4.1.0 (tools/hatanaka/)
   RNXCMP software, Copyright (c) 2007 Geospatial Information Authority of Japan.
   Compiled from the unmodified source. Licence: RNXCMP/LICENSE.txt.

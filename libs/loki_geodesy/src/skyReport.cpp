@@ -71,7 +71,7 @@ void SkyAnalyzer::_writeTimes(const std::vector<SkyTime>& times) const
     const double      lon     = siteOf(c.site).longitude;
     const bool        known   = std::all_of(times.begin(), times.end(), [](const SkyTime& t) { return t.ut1Known(); });
     {
-        Protocol p(m_cfg.protocolsDir, dataset, "TIME SCALES");
+        Protocol p(m_cfg.protocolsDir, "sky", dataset, "TIME SCALES");
         p.fact("Input", c.time.file + ", " + c.time.format + ", "
                             + (c.time.format == "gps_week" ? std::string("gps") : c.time.scale));
         p.fact("Local time", m_zone.name());
@@ -167,7 +167,7 @@ void SkyAnalyzer::_writeSun(const std::vector<SunRequest>& q, const std::vector<
     const bool        known   = std::all_of(q.begin(), q.end(), [](const SunRequest& x) { return x.time.ut1Known(); });
     const std::size_t shown   = std::min(q.size(), MAX_ROWS);
     {
-        Protocol p(m_cfg.protocolsDir, dataset, "POSITION OF THE SUN");
+        Protocol p(m_cfg.protocolsDir, "sky", dataset, "POSITION OF THE SUN");
         p.fact("Input", c.sun.file.empty() ? siteText(c.site) : c.sun.file);
         p.fact("Local time", m_zone.name());
         p.fact("UT1", ut1Text(c, known));
@@ -249,7 +249,7 @@ void SkyAnalyzer::_writeDaylight(const DaylightResult& r) const
     const bool        known   = std::all_of(r.days.begin(), r.days.end(), [](const SunDay& d) { return d.noon.ut1Known(); });
     const auto season = [](const SkyTime& t) { return static_cast<std::size_t>(t.calendar(TimeScale::UTC).month / 3 - 1); };
     {
-        Protocol p(m_cfg.protocolsDir, dataset, "SUNRISE AND SUNSET");
+        Protocol p(m_cfg.protocolsDir, "sky", dataset, "SUNRISE AND SUNSET");
         p.fact("Place", siteText(c.site));
         p.fact("Days", dateText(r.days.front().date) + " to " + dateText(r.days.back().date));
         p.fact("Local time", m_zone.name() + (c.timeZone.size() == 3 && c.timeZone != "UTC" ? ", with summer time" : ""));

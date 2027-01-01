@@ -146,7 +146,7 @@ void SkyAnalyzer::_writeAzimuth(const std::vector<SunSight>& sights, const Targe
     const SightAdjustment& a       = r.adjustment;
     const std::string      dataset = _dataset(c.sights.file);
     {
-        Protocol p(m_cfg.protocolsDir, dataset, "AZIMUTH OF A TARGET FROM THE SUN");
+        Protocol p(m_cfg.protocolsDir, "sky", dataset, "AZIMUTH OF A TARGET FROM THE SUN");
         p.fact("Place", siteText(c.site) + ", accuracy " + fixed(c.sights.sigmaSiteM, 1) + " m");
         writeInput(p, c, sights, a, a.instrument.has_value());
 
@@ -209,7 +209,7 @@ void SkyAnalyzer::_writePosition(const std::vector<SunSight>& sights, const SunF
     const double         east  = shift.distance * std::sin(shift.azimuthFwd / TO_DEG);
     {
         constexpr double M_IN_KM = 1000.0;
-        Protocol p(m_cfg.protocolsDir, dataset, "LATITUDE AND LONGITUDE FROM THE SUN");
+        Protocol p(m_cfg.protocolsDir, "sky", dataset, "LATITUDE AND LONGITUDE FROM THE SUN");
         writeInput(p, c, sights, a, a.instrument.has_value());
         p.fact("Refraction", "air " + (c.atmosphere.pressureHpa > 0.0 ? fixed(c.atmosphere.pressureHpa, 1) + " hPa"
                                                                      : std::string("with the standard pressure"))

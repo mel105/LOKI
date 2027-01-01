@@ -1,0 +1,226 @@
+"""
+Plots of loki_orbit.
+
+orbit_[dataset]_track.csv:
+    ground_track  track of the satellite on the map of the Earth, in the sunlight and in the shadow
+    elements      height and elements of the orbit in time
+    forces        how far the single forces move the satellite from the ellipse of Kepler
+orbit_[dataset]_passes.csv:
+    pass_times    passes over the place by date and hour
+orbit_[dataset]_sky.csv:
+    sky_tracks    the highest passes on the sky of the place
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Iterator, Tuple
+
+import numpy as np
+from matplotlib.collections import PolyCollection
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+
+from . import style
+from .names import PLOTTERS
+from .table import Table
+from .world import outlines
+
+PROGRAM = "loki_orbit"
+SHADOW = style.BLUE_DARK
+LAND, SEA = "#dcdcd6", "#f6f8fa"
+FORCES = (("flattening_km", "Flattening of the Earth (J2)", style.BLUE),
+          ("gravity_km", "Rest of the gravity field", "#00b894"),
+          ("moon_km", "Moon", "#6a4ce2"), ("sun_km", "Sun", "#f2a600"))
+SMALLEST_KM = 1e-6          # of the logarithmic axis
+MAX_TRACKS = 8              # passes on one sky
+MAX_DAYS = 60               # rows of the plot of passes
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
+    names = PLOTTERS["orbit"]
+    stem = os.path.splitext(os.path.basename(csv_path))[0]
+    suffix = names.suffix(stem)
+    if suffix == "_track":
+        t = Table(csv_path, ("mjd_local", "hours", "latitude_deg", "longitude_deg", "height_km",
+                             "sunlit", "a_km", "e", "satellite"), PROGRAM)
+        yield "ground_track", ground_track(t)
+        yield "elements", elements(t)
+        if any(column in t for column, _, _ in FORCES):
+            yield "forces", forces(t)
+    elif suffix == "_passes":
+        t = Table(csv_path, ("satellite", "rise_mjd", "set_mjd", "top_elevation_deg"), PROGRAM)
+        if len(t.text("satellite")) and t.text("satellite")[0]:
+            yield "pass_times", pass_times(t)
+    else:
+        t = Table(csv_path, ("pass", "azimuth_deg", "elevation_deg", "visible"), PROGRAM)
+        if len(t["pass"]):
+            yield "sky_tracks", sky_tracks(t)
+
+
+def _times(t: Table) -> str:
+    local = t.text("local")
+    return f"{local[0][:16]} to {local[-1][:16]} {t.text('time_zone')[0]}"
+
+
+def ground_track(t: Table) -> Figure:
+    fig = style.figure(f"Track on the Earth: {t.text('satellite')[0]}",
+                       f"{_times(t)}, {t.text('model')[0]}", 6.0)
+    ax = fig.subplots()
+    ax.set_facecolor(SEA)
+    ax.add_collection(PolyCollection(outlines(), facecolor=LAND, edgecolor="white", lw=0.4, zorder=1))
+    lon, lat, lit = t["longitude_deg"], t["latitude_deg"], t["sunlit"] > 0
+    # Each piece between two positions belongs to the light of its first one.
+    wrap = np.diff(lon, prepend=lon[0])
+    cut = np.flatnonzero(np.abs(wrap) > 180)
+    x, y, light = lon.copy(), lat.copy(), lit.copy()
+    for k in cut[::-1]:     # the line goes over the edge of the map
+        side = 180.0 if lon[k - 1] > 0 else -180.0
+        step = (lon[k] - lon[k - 1] + 540) % 360 - 180
+        part = (side - lon[k - 1]) / step if step else 0.0
+        middle = lat[k - 1] + part * (lat[k] - lat[k - 1])
+        x = np.insert(x, k, [side, np.nan, -side])
+        y = np.insert(y, k, [middle, np.nan, middle])
+        light = np.insert(light, k, [lit[k - 1]] * 3)
+    for mask, color, label in ((light, style.ORANGE, "Satellite in the sunlight"),
+                               (~light, SHADOW, "Satellite in the shadow of the Earth")):
+        if not mask.any():
+            continue
+        keep = mask.copy()
+        keep[1:] |= mask[:-1]       # to the next position
+        ax.plot(np.where(keep, x, np.nan), np.where(keep, y, np.nan), color=color, lw=1.8, label=label, zorder=2)
+    ax.plot(lon[0], lat[0], "o", ms=9, mfc="white", mec=style.INK, mew=1.8, ls="none", label="Beginning", zorder=3)
+    ax.plot(lon[-1], lat[-1], "s", ms=8, mfc=style.INK, mec="white", mew=1, ls="none", label="End", zorder=3)
+    ax.set_xlim(-180, 180)
+    ax.set_ylim(-90, 90)
+    ax.set_aspect("equal")
+    ax.set_xticks(range(-180, 181, 60), [_degrees(v, "W", "E") for v in range(-180, 181, 60)])
+    ax.set_yticks(range(-90, 91, 30), [_degrees(v, "S", "N") for v in range(-90, 91, 30)])
+    fig.legend(loc="outside lower center", ncols=4)
+    return fig
+
+
+def _degrees(value: int, below: str, above: str) -> str:
+    side = "" if value in (0, 180, -180) else (above if value > 0 else below)
+    return f"{abs(value)}\N{DEGREE SIGN}{side}"
+
+
+def elements(t: Table) -> Figure:
+    fig = style.figure(f"Elements of the orbit: {t.text('satellite')[0]}",
+                       "Ellipse that touches the orbit at each time, system GCRS", 7.4)
+    axes = fig.subplots(3, 2, sharex=True)
+    date = style.mjd_to_date(t["mjd_local"])
+    for ax, column, label in zip(axes.flat, ("height_km", "a_km", "e", "inclination_deg", "node_deg", "perigee_deg"),
+                                 ("Height [km]", "Semi-major axis [km]", "Eccentricity", "Inclination [deg]",
+                                  "Node [deg]", "Argument of perigee [deg]")):
+        y = t[column]
+        if column in ("node_deg", "perigee_deg"):
+            y = np.degrees(np.unwrap(np.radians(y)))
+        ax.plot(date, y, color=style.BLUE, lw=1.4)
+        ax.set_ylabel(label)
+        ax.ticklabel_format(axis="y", useOffset=False, style="plain")
+        ax.margins(x=0.01)
+        smallest = 1e-3 * abs(float(np.nanmean(y))) if column in ("height_km", "a_km") else 1e-5
+        if np.ptp(y) < smallest:        # not only rounding errors
+            middle = float(np.nanmean(y))
+            ax.set_ylim(middle - smallest, middle + smallest)
+    for ax in axes[2]:
+        style.date_axis(ax)
+        ax.set_xlabel(f"Local time ({t.text('time_zone')[0]})")
+    fig.align_ylabels(axes)
+    return fig
+
+
+def forces(t: Table) -> Figure:
+    fig = style.figure(f"How far the forces move the satellite: {t.text('satellite')[0]}",
+                       "Distance from the ellipse of Kepler, when each force acts alone", 5.4)
+    ax = fig.subplots()
+    hours = t["hours"]
+    for column, label, color in FORCES:
+        if column in t:
+            y = t[column]
+            ax.plot(hours[1:], np.maximum(y[1:], SMALLEST_KM), color=color, lw=2, label=label)
+    total = np.sqrt(t["up_km"] ** 2 + t["along_km"] ** 2 + t["across_km"] ** 2)
+    ax.plot(hours[1:], np.maximum(total[1:], SMALLEST_KM), color=style.INK, lw=1.2, ls=(0, (5, 3)), label="This orbit")
+    ax.set_yscale("log")
+    ax.set_ylabel("Distance from the ellipse [km]")
+    ax.set_xlabel("Hours from the beginning")
+    ax.margins(x=0.01)
+    fig.legend(loc="outside lower center", ncols=5)
+    return fig
+
+
+def pass_times(t: Table) -> Figure:
+    rise, sets, top = t["rise_mjd"], t["set_mjd"], t["top_elevation_deg"]
+    seen_from, seen_to = t["visible_from_mjd"], t["visible_to_mjd"]
+    first = int(np.floor(rise.min()))
+    days = min(int(np.floor(sets.max())) - first + 1, MAX_DAYS)
+    satellites = len(set(t.text("satellite")))
+    what = t.text("satellite")[0] if satellites == 1 else f"{satellites} satellites"
+    fig = style.figure(f"Passes over {t.text('site')[0].replace('_', ' ')}: {what}",
+                       f"{len(rise)} passes over {t.scalar('min_elevation_deg'):g}\N{DEGREE SIGN}, visible by eye "
+                       f"{int(np.isfinite(seen_from).sum())}", min(11.0, 2.6 + 0.34 * max(days, 4)))
+    ax = fig.subplots()
+    color = style.SEQUENTIAL
+
+    def bars(begin: float, end: float, **look) -> None:
+        for day in range(int(np.floor(begin)), int(np.floor(end)) + 1):
+            row = day - first
+            a, b = max(begin, day), min(end, day + 1)
+            if 0 <= row < days and b > a:
+                # Short passes stay visible.
+                width = max((b - a) * 24, 0.06)
+                ax.barh(row, width, left=(a - day) * 24, **look)
+
+    for a, b, high, sa, sb in zip(rise, sets, top, seen_from, seen_to):
+        bars(a, b, height=0.62, color=color(0.25 + 0.7 * max(high, 0) / 90))
+        if np.isfinite(sa):
+            bars(sa, sb, height=0.16, color=style.ORANGE)
+    ax.set_ylim(days - 0.5, -0.5)
+    step = max(1, days // 20)
+    ax.set_yticks(range(0, days, step), [str(style.mjd_to_date(np.array([first + k]))[0])[:10]
+                                         for k in range(0, days, step)])
+    ax.set_xlim(0, 24)
+    ax.set_xticks(range(0, 25, 3), [f"{h}:00" for h in range(0, 25, 3)])
+    ax.set_xlabel(f"Local time ({t.text('time_zone')[0]})")
+    fig.legend(handles=[Patch(facecolor=color(0.25 + 0.7 * h / 90), label=f"Highest point {h}\N{DEGREE SIGN}")
+                        for h in (10, 45, 90)]
+               + [Patch(facecolor=style.ORANGE, label="Visible by eye")],
+               loc="outside lower center", ncols=4)
+    return fig
+
+
+def sky_tracks(t: Table) -> Figure:
+    number, elevation = t["pass"].astype(int), t["elevation_deg"]
+    names = t.text("pass_name")
+    seen = t["visible"] > 0
+    passes = np.unique(number)
+    # First those that can be seen, then the highest ones.
+    passes = sorted(passes, key=lambda k: (not seen[number == k].any(), -elevation[number == k].max()))
+    shown = sorted(passes[:MAX_TRACKS])
+    note = "" if len(shown) == len(passes) else f", {len(shown)} of {len(passes)} passes"
+    fig = style.figure(f"Passes on the sky: {t.text('site')[0].replace('_', ' ')}",
+                       f"Centre = zenith, edge = horizon, the arrow shows the flight{note}", 7.0)
+    ax = fig.add_subplot(projection="polar")
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    ax.set_ylim(0, 90)
+    ax.set_yticks([30, 60], ["60\N{DEGREE SIGN}", "30\N{DEGREE SIGN}"])
+    ax.set_rlabel_position(20)
+    ax.set_xticks(np.radians(np.arange(0, 360, 45)), COMPASS)
+    for k, color in zip(shown, style.CATEGORICAL):
+        mine = number == k
+        angle, zenith, bright = np.unwrap(np.radians(t["azimuth_deg"][mine])), 90 - elevation[mine], seen[mine]
+        ax.plot(angle, zenith, color=color, lw=1.2, label=names[k - 1])
+        if bright.any():
+            ax.plot(np.where(bright, angle, np.nan), zenith, color=color, lw=3.6, solid_capstyle="round")
+        middle = len(angle) * 2 // 3
+        if 0 < middle < len(angle) - 1:
+            ax.annotate("", (angle[middle + 1], zenith[middle + 1]), (angle[middle], zenith[middle]),
+                        arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.2, "mutation_scale": 14})
+    handles, _ = ax.get_legend_handles_labels()
+    handles.append(Line2D([], [], color=style.INK_SOFT, lw=3.6, label="Visible by eye"))
+    fig.legend(handles=handles, loc="outside right center")
+    return fig

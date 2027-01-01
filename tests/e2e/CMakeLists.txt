@@ -103,6 +103,10 @@ loki_add_e2e(sky_sun          loki_sky_app)
 loki_add_e2e(sky_time         loki_sky_app)
 loki_add_e2e(sky_azimuth      loki_sky_app)
 loki_add_e2e(sky_position     loki_sky_app)
+loki_add_e2e(orbit            loki_orbit_app)
+loki_add_e2e(orbit_passes     loki_orbit_app)
+loki_add_e2e(orbit_numerical  loki_orbit_app)
+loki_add_e2e(orbit_elements   loki_orbit_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".
@@ -129,6 +133,7 @@ loki_add_e2e_cmd(helmert          helmert)
 loki_add_e2e_cmd(network          network)
 loki_add_e2e_cmd(deformation      deformation)
 loki_add_e2e_cmd(sky              sky)
+loki_add_e2e_cmd(orbit            orbit)
 loki_add_e2e_cmd(multivariate     multivariate)
 
 # The same samples with plots on and gnuplot missing.

@@ -466,6 +466,23 @@ def sky() -> None:
     ])
 
 
+def orbits() -> None:
+    """Two-line elements of the ISS (public, December 2019) and elements of typical orbits."""
+    write("satellites.tle", [], [
+        "ISS (ZARYA)",
+        "1 25544U 98067A   19343.69339541  .00001764  00000-0  38792-4 0  9991",
+        "2 25544  51.6439 211.2001 0007417  17.6667  85.6398 15.50103472202482"])
+    write("orbits.csv", [
+        "# LOKI sample data -- typical orbits, not real satellites",
+        "# name;epoch UTC;semi-major axis[km];eccentricity;inclination;node;argument of perigee;mean anomaly[deg]",
+    ], [f"{name};2027-06-21 00:00:00;{elements}" for name, elements in (
+        ("NAVIGATION", "26560;0.008;55;40;30;10"),
+        ("LOW_ORBIT", "6790;0.0008;51.6;120;60;0"),
+        ("SUN_SYNCHRONOUS", "7078;0.0012;98.19;185;90;0"),
+        ("LONG_ELLIPSE", "26554;0.72;63.4;250;270;0"),
+        ("GEOSTATIONARY", "42164.17;0.0002;0.05;80;0;203"))])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -485,6 +502,7 @@ def main() -> None:
     crust_load()
     mining()
     sky()
+    orbits()
 
 
 if __name__ == "__main__":

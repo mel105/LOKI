@@ -300,6 +300,7 @@ def add_licenses(package: Path, build: Path, dlls: List[Path], mingw: Path) -> N
                         ("nlohmann_json", deps.glob("nlohmann_json-src/LICENSE.*")),
                         ("GeographicLib", deps.glob("geographiclib_c-src/LICENSE.*")),
                         ("ERFA", deps.glob("erfa-src/LICENSE*")),
+                        ("SGP4", deps.glob("sgp4-src/LICENSE*")),
                         ("Python", [Path(sys.base_prefix) / "LICENSE.txt"])):
         (folder / name).mkdir(parents=True)
         copied = [shutil.copy2(f, folder / name) for f in files]

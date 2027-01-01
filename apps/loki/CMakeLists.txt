@@ -28,6 +28,7 @@ target_link_libraries(loki
     PRIVATE loki_network_app_cmd
     PRIVATE loki_deformation_app_cmd
     PRIVATE loki_sky_app_cmd
+    PRIVATE loki_orbit_app_cmd
     PRIVATE loki_outlier_app_cmd
     PRIVATE loki_qc_app_cmd
     PRIVATE loki_regression_app_cmd
