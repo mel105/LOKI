@@ -8832,6 +8832,8 @@ vector;A;T2;1360.0005;859.9987;4;4;0        from, to, dE, dN [m], s_E, s_N [mm],
 `loki_deformation` compares the coordinates of the same points measured in two epochs. It
 tests which points really moved and which differ only by the errors of the measurements, and
 computes the strain tensor of the area: how it stretches, shrinks, shears and rotates.
+With `"task": "load"` it computes how much the surface of the Earth sinks and moves under water,
+snow or another load.
 
 ---
 
@@ -8848,12 +8850,26 @@ computes the strain tensor of the area: how it stretches, shrinks, shears and ro
 }
 ```
 
+The movement of the surface under a load:
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "deformation": {
+        "task": "load",
+        "load": { "file": "reservoir.csv", "points_file": "points.csv" }
+    }
+}
+```
+
 ---
 
 ## 28.2 Keys of the section deformation
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load. |
 | `epoch1.file` | string | required | Coordinates of the first epoch, relative to `INPUT/`; a file that is not there is looked for in the CSV results. |
 | `epoch1.delimiter` | string | `";"` | Column separator. |
 | `epoch2.file` | string | required | Coordinates of the second epoch, same rules as `epoch1.file`. |
@@ -8866,6 +8882,19 @@ computes the strain tensor of the area: how it stretches, shrinks, shears and ro
 | `confidence_level` | double | `0.95` | Probability of the error ellipses, in (0, 1). |
 | `degrees_of_freedom` | int | `0` | Redundancy from which the accuracy was estimated. `0` = the accuracy is known, or it is taken from both networks. |
 | `min_triangle_angle_deg` | double | `10.0` | Triangles with a smaller angle are left out, in [0, 60). |
+
+With `"task": "load"` only `plane_axes` and these keys are used:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `load.file` | string | required | Areas under the load, relative to `INPUT/`. |
+| `load.points_file` | string | `""` | Points where the movement is wanted. Empty = only the map. |
+| `load.crust_file` | string | `""` | Own upper layers of the Earth. Empty = continental crust of PREM. |
+| `load.delimiter` | string | `";"` | Column separator of all three files. |
+| `load.coordinates` | string | `"plane"` | `"plane"` = metres, axes by `plane_axes`; `"geodetic"` = latitude, longitude [deg]. |
+| `load.density` | double | `1000.0` | Density of the load [kg/m3] when it is not in the file. |
+| `load.map_points` | int | `61` | Nodes along the longer side of the map, in [5, 500]. |
+| `load.map_margin` | double | `1.0` | Space around the loads in the map, share of their extent, in [0, 20]. |
 
 ### `datum` options
 
@@ -8896,6 +8925,26 @@ one epoch are listed in the protocol and not used.
 GNSS coordinates must be converted to a plane with `loki_transform` first, both epochs in the
 same reference frame. Otherwise the movement of the continent would be a part of the result.
 
+### Files of the task load
+
+Areas, one vertex in a line, in order around the area. The height [m] and the density [kg/m3]
+are enough in the first line of an area:
+
+```
+# load;E[m];N[m];height[m];density[kg/m3]
+lake;481000;5390000;25;1000
+lake;481700;5390150
+lake;481500;5391100
+```
+
+Areas may lie on each other, their loads are added. A reservoir with a sloping bottom is
+therefore a few areas between depth lines. A negative height is a removed load: a drained lake,
+a quarry, or an island in a lake. Points: `name;E[m];N[m]`. With geodetic coordinates the two
+columns are latitude and longitude.
+
+Own upper layers, from the surface down: `thickness[km];density[kg/m3];vp[km/s];vs[km/s]`.
+PREM continues below them.
+
 ---
 
 ## 28.4 Output files
@@ -8905,6 +8954,16 @@ same reference frame. Otherwise the movement of the continent would be a part of
 | `deformation_[epoch2]_protocol.txt` | `PROTOCOLS/` | Tests, movements with accuracy, strain of the area and of triangles. |
 | `deformation_[epoch2]_points.csv` | `CSV/` | Movement of every point, error ellipse, p-value, smallest detectable movement. |
 | `deformation_[epoch2]_strain.csv` | `CSV/` | Strain of the area (first row) and of every triangle. |
+
+With `"task": "load"`:
+
+| File | Location | Description |
+|------|----------|-------------|
+| `deformation_[load]_protocol.txt` | `PROTOCOLS/` | Masses, largest movements, movement of the points, layers of the Earth. |
+| `deformation_[load]_sites.csv` | `CSV/` | Movement of the points. |
+| `deformation_[load]_map.csv` | `CSV/` | Movement in the nodes of a regular map. |
+| `deformation_[load]_outline.csv` | `CSV/` | Vertices of the loads. |
+| `deformation_[load]_distance.csv` | `CSV/` | Movement by a load of 1 kg at one point, by the distance from it. |
 
 ---
 
@@ -8926,3 +8985,21 @@ same reference frame. Otherwise the movement of the continent would be a part of
   says so and multiplies the accuracy of the common tensor by sigma0. Then look at the triangles.
 - **Large deformations.** The tensor is linear. Over 1000 ppm the program warns that it is only
   approximate.
+
+### Load of the crust
+
+- **What it is.** The Earth is elastic. Under water, snow or a building the surface sinks and
+  moves toward the load at once, and returns when the load is gone. Slow settlement of soil and
+  the pressure of water in pores are not included.
+- **Love numbers.** They say how a sphere answers to a load of one size, from the whole Earth down
+  to a few hundred metres. The program computes them from the layers of the Earth (density and
+  speeds of seismic waves) by integration from the inside to the surface, with gravity.
+- **Movement around a point load.** The Love numbers are summed by the method of Farrell (1972).
+  Close to the load the result passes into the known solution for a flat elastic ground.
+- **Load of any shape.** The integral over an area is turned into integrals along its sides, so
+  it is accurate also under the load and at its edge.
+- **Which system.** The movements are relative to the centre of mass of the solid Earth. For
+  loads up to hundreds of kilometres the choice does not matter.
+- **How reliable it is.** The numerical error is far below 0.01 mm. What matters is the rock:
+  near a small load the movement is inversely proportional to Young's modulus of the uppermost
+  layer, and that is often lower than in PREM. Use `load.crust_file` when you know it.

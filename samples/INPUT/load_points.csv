@@ -1,0 +1,8 @@
+# LOKI sample data -- points around the synthetic reservoir
+# point;E[m];N[m]
+dam;480940;5390350
+bridge;484100;5392150
+north;482200;5394200
+east;487900;5391500
+town;493500;5395200
+hill;472000;5382500

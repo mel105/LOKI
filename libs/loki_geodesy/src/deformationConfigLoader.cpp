@@ -27,6 +27,34 @@ DeformationFileConfig parseFile(const nlohmann::json& j, const std::string& name
     return c;
 }
 
+CrustLoadConfig parseLoad(const nlohmann::json& j)
+{
+    constexpr int    MIN_MAP = 5, MAX_MAP = 500;
+    constexpr double MAX_MARGIN = 20.0;
+    CrustLoadConfig  c;
+    c.file        = j.value("file", c.file);
+    c.pointsFile  = j.value("points_file", c.pointsFile);
+    c.crustFile   = j.value("crust_file", c.crustFile);
+    c.delimiter   = j.value("delimiter", c.delimiter);
+    c.coordinates = j.value("coordinates", c.coordinates);
+    c.density     = j.value("density", c.density);
+    c.mapPoints   = j.value("map_points", c.mapPoints);
+    c.mapMargin   = j.value("map_margin", c.mapMargin);
+    if (c.file.empty()) throw ConfigException("ConfigLoader: deformation.load.file must not be empty.");
+    if (c.delimiter.size() != 1) {
+        throw ConfigException("ConfigLoader: deformation.load.delimiter must be one character.");
+    }
+    geodesyjson::requireOneOf("deformation.load.coordinates", c.coordinates, {"plane", "geodetic"});
+    if (!(c.density > 0.0)) throw ConfigException("ConfigLoader: deformation.load.density must be positive.");
+    if (c.mapPoints < MIN_MAP || c.mapPoints > MAX_MAP) {
+        throw ConfigException("ConfigLoader: deformation.load.map_points must be in [5, 500].");
+    }
+    if (!(c.mapMargin >= 0.0 && c.mapMargin <= MAX_MARGIN)) {
+        throw ConfigException("ConfigLoader: deformation.load.map_margin must be in [0, 20].");
+    }
+    return c;
+}
+
 void requireShare(const std::string& key, double value)
 {
     if (!(value > 0.0 && value < 1.0)) {
@@ -47,9 +75,16 @@ DeformationAppConfig DeformationConfigLoader::load(const std::filesystem::path& 
 DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
 {
     DeformationConfig cfg;
+    cfg.task                = j.value("task", cfg.task);
+    cfg.planeAxes           = j.value("plane_axes", cfg.planeAxes);
+    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load"});
+    geodesyjson::requireOneOf("deformation.plane_axes", cfg.planeAxes, {"en", "yx"});
+    if (cfg.task == "load") {
+        cfg.load = parseLoad(j.value("load", nlohmann::json::object()));
+        return cfg;
+    }
     cfg.epoch1              = parseFile(j, "epoch1");
     cfg.epoch2              = parseFile(j, "epoch2");
-    cfg.planeAxes           = j.value("plane_axes", cfg.planeAxes);
     cfg.datum               = j.value("datum", cfg.datum);
     cfg.referencePoints     = j.value("reference_points", cfg.referencePoints);
     cfg.significance        = j.value("significance", cfg.significance);
@@ -57,7 +92,6 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
     cfg.confidenceLevel     = j.value("confidence_level", cfg.confidenceLevel);
     cfg.degreesOfFreedom    = j.value("degrees_of_freedom", cfg.degreesOfFreedom);
     cfg.minTriangleAngleDeg = j.value("min_triangle_angle_deg", cfg.minTriangleAngleDeg);
-    geodesyjson::requireOneOf("deformation.plane_axes", cfg.planeAxes, {"en", "yx"});
     geodesyjson::requireOneOf("deformation.datum", cfg.datum, {"given", "shift", "rigid", "similarity"});
     requireShare("significance", cfg.significance);
     requireShare("power", cfg.power);

@@ -401,7 +401,13 @@ def program_tables() -> dict:
             ("network_T_measurements.csv", plan_measurements(), ["residuals", "reliability"])],
         "deformation": [
             ("deformation_T_points.csv", epoch_points(), ["movements", "movement_test"]),
-            ("deformation_T_strain.csv", epoch_strain(), ["strain"])],
+            ("deformation_T_strain.csv", epoch_strain(), ["strain"]),
+            ("deformation_T_map.csv", load_map(), ["subsidence", "horizontal"]),
+            ("deformation_T_outline.csv", {"load": ["lake"] * 3, "x_m": [2, 3, 2], "y_m": [2, 2, 4]},
+             None),
+            ("deformation_T_distance.csv",
+             {"distance_m": [1, 100, 1000, 1e6], "up_m_per_kg": [-1e-10, -1e-12, -1e-13, -1e-17],
+              "away_m_per_kg": [-1e-11, -1e-13, -1e-14, -1e-18]}, ["distance"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -454,6 +460,14 @@ def epoch_points() -> dict:
             "ellipse_a_m": [nan, 0.004, 0.005, 0.005], "ellipse_b_m": [nan, 0.003, 0.004, 0.004],
             "ellipse_azimuth_deg": [nan, 20, 110, 40], "detectable_m": [nan, 0.007, 0.008, 0.008],
             "confidence": [0.95], "power": [0.8], "axes": ["yx"], "datum": ["given"]}
+
+
+def load_map(axes="en"):
+    """Map 6 x 5 nodes, everything moves to the point (2, 2)."""
+    x, y = [i % 6 for i in range(30)], [i // 6 for i in range(30)]
+    return {"x_m": x, "y_m": y, "up_m": [-0.01 / (1 + (a - 2) ** 2 + (b - 2) ** 2) for a, b in zip(x, y)],
+            "movement_x_m": [0.001 * (2 - a) for a in x], "movement_y_m": [0.001 * (2 - b) for b in y],
+            "axes": [axes], "mass_kg": [2e9]}
 
 
 def epoch_strain() -> dict:
@@ -536,6 +550,25 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_crust_load(self):
+        """Arrows point to the load also with the axes of S-JTSK; an uplift has two colours."""
+        from studio.plots import deformation
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deformation_T_map.csv")
+            for axes, sign in (("en", 1), ("yx", -1)):
+                write_table(path, load_map(axes))
+                ax = dict(deformation.figures(path))["horizontal"].axes[0]
+                self.assertEqual(ax.xaxis_inverted(), axes == "yx")
+                arrows = next(c for c in ax.collections if hasattr(c, "U"))
+                self.assertGreater(sign * arrows.U[0], 0)     # node with the smallest x
+            write_table(os.path.join(tmp, "deformation_T_sites.csv"),
+                        {"point": ["in", "out"], "x_m": [1, 99], "y_m": [1, 1], "up_m": [0, 0],
+                         "movement_x_m": [0, 0], "movement_y_m": [0, 0]})
+            ax = dict(deformation.figures(path))["subsidence"].axes[0]
+            names = {a.get_text() for a in ax.texts}
+            self.assertIn("in", names)
+            self.assertNotIn("out", names)
 
     def test_horizontal_network(self):
         """Fixed points have no ellipse; a left out value outside the axis is written there."""

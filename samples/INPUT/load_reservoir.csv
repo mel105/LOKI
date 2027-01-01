@@ -1,0 +1,23 @@
+# LOKI sample data -- synthetic water reservoir (not a real one)
+# Areas lie on each other: the deep part has 25 m + 35 m of water.
+# load;E[m];N[m];height[m];density[kg/m3], both only in the first line of an area
+lake;481000;5390000;25.0
+lake;481700;5390150
+lake;482500;5391100
+lake;483700;5391500
+lake;484900;5392600
+lake;486300;5393000
+lake;487400;5394100
+lake;487100;5394400
+lake;486000;5393600
+lake;484600;5393300
+lake;483300;5392300
+lake;481900;5391900
+lake;480900;5390800
+deep part;481100;5390150;35.0
+deep part;481650;5390350
+deep part;482400;5391250
+deep part;483500;5391700
+deep part;483300;5392000
+deep part;481950;5391650
+deep part;481100;5390750

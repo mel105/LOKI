@@ -315,7 +315,10 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   `loki_deformation` (`DeformationAnalyzer`, `loadEpochs()`, report in `deformationReport.cpp`):
   `compareEpochs()` fits the systems of two epochs to the stable points (congruence test, the worst
   point is left out), `estimateStrain()` / `triangleStrains()` give the strain tensor. Singular
-  covariances of free networks are accepted. Next: load of the crust (Farrell), Knothe.
+  covariances of free networks are accepted. `deformation.task` = "load" runs `CrustLoadAnalyzer`
+  (report in `crustLoadReport.cpp`): `loadLoveNumber()` integrates an `EarthModel` (PREM, own crust
+  from a file), `LoadGreen` sums the Love numbers (Farrell 1972), `loadMovement()` integrates a
+  polygon along its sides. Plots are in `plots/crust_load.py`. Next: Knothe.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).
