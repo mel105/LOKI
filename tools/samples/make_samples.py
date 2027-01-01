@@ -31,9 +31,9 @@ def gpst_seconds(t_utc: dt.datetime) -> float:
     return unix - GPS_EPOCH_UNIX + GPS_UTC_LEAP_S
 
 
-def geod2ecef(lat_deg: float, lon_deg: float, h: float):
+def geod2ecef(lat_deg: float, lon_deg: float, h: float, flattening: float = WGS84_F):
     lat, lon = math.radians(lat_deg), math.radians(lon_deg)
-    e2 = WGS84_F * (2.0 - WGS84_F)
+    e2 = flattening * (2.0 - flattening)
     n = WGS84_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
     return ((n + h) * math.cos(lat) * math.cos(lon),
             (n + h) * math.cos(lat) * math.sin(lon),
@@ -346,6 +346,63 @@ def horizontal_network(rng: random.Random) -> None:
                                      ("C", "weighted", ";5.0;5.0;0"))])
 
 
+def spatial_network() -> None:
+    """Total station, levelling and GNSS in the mountains, one zenith angle with a gross error."""
+    rng = random.Random(SEED + 1)           # the other samples must not change
+    points = {"G1": (49.1462, 20.0810, 1012.0), "G2": (49.1581, 20.0995, 1187.0),
+              "G3": (49.1428, 20.1052, 1064.0), "P1": (49.1499, 20.0901, 1101.0),
+              "P2": (49.1534, 20.0880, 1236.0), "P3": (49.1467, 20.0968, 1049.0),
+              "P4": (49.1520, 20.1040, 1142.0), "P5": (49.1555, 20.0931, 1318.0)}
+    stations = {"G1": ("P1", "P2", "P3", "G3"), "G2": ("P1", "P4", "P5", "P3"),
+                "G3": ("G1", "P3", "P4", "P1"), "P1": ("G1", "G2", "G3", "P2", "P3", "P5", "P4"),
+                "P2": ("G1", "P1", "P5"), "P3": ("G1", "G3", "P1", "P4", "G2"),
+                "P4": ("G2", "G3", "P1", "P3", "P5"), "P5": ("G2", "P1", "P2", "P4")}
+    radius, refraction = 6371000.0, 0.17
+    xyz = {p: geod2ecef(*c, flattening=1.0 / 298.257222101) for p, c in points.items()}
+
+    def axes(name):
+        lat, lon = (math.radians(v) for v in points[name][:2])
+        return ((-math.sin(lon), math.cos(lon), 0.0),
+                (-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)),
+                (math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)))
+
+    rows = []
+    for a, targets in stations.items():
+        zero, instrument = rng.uniform(0.0, 400.0), round(rng.uniform(1.45, 1.70), 3)
+        for b in targets:
+            target = round(rng.uniform(1.30, 1.80), 3)
+            d = [xyz[b][i] - xyz[a][i] + target * axes(b)[2][i] - instrument * axes(a)[2][i]
+                 for i in range(3)]
+            e, n, u = (sum(x * y for x, y in zip(axis, d)) for axis in axes(a))
+            slope = math.sqrt(e * e + n * n + u * u)
+            direction = math.degrees(math.atan2(e, n)) / 0.9 - zero + rng.gauss(0.0, 0.0008)
+            zenith = (math.degrees(math.acos(u / slope) - refraction * slope / (2.0 * radius)) / 0.9
+                      + rng.gauss(0.0, 0.0012) + (0.015 if (a, b) == ("P4", "P1") else 0.0))
+            slope += 0.001 * rng.gauss(0.0, math.hypot(1.5, 0.002 * slope))
+            rows += [f"direction;{a};{b};{direction % 400.0:.4f}",
+                     f"zenith;{a};{b};{zenith:.4f};;{instrument:.3f};{target:.3f}",
+                     f"distance;{a};{b};{slope:.4f};;{instrument:.3f};{target:.3f}"]
+    for a, b in (("G1", "P1"), ("P1", "P3"), ("P3", "G3")):
+        rows.append(f"height;{a};{b};{points[b][2] - points[a][2] + rng.gauss(0.0, 0.0015):.4f};1.5")
+    for a, b in (("G1", "P5"), ("G3", "P4")):
+        d = ";".join(f"{xyz[b][i] - xyz[a][i] + rng.gauss(0.0, 0.004):.4f}" for i in range(3))
+        rows.append(f"vector;{a};{b};{d};4.0;4.0;4.0;0;0;0")
+    write("spatial_measurements.csv", [
+        "# LOKI sample data -- synthetic network in space (not real points)",
+        "# direction;station;target;value[gon]               (accuracy from the config)",
+        "# zenith;station;target;value[gon];sigma[mgon];instrument[m];target[m]",
+        "# distance;station;target;slope[m];sigma[mm];instrument[m];target[m]",
+        "# height;from;to;levelled difference[m];sigma[mm]",
+        "# vector;from;to;dX[m];dY[m];dZ[m];s_X[mm];s_Y[mm];s_Z[mm];correlations",
+    ], rows)
+    write("spatial_points.csv", [
+        "# LOKI sample data -- synthetic network in space, 3 known points",
+        "# point;role;latitude[deg];longitude[deg];height[m];s_E[mm];s_N[mm];s_U[mm]",
+    ], [";".join([p, role, *(f"{v:.9f}" for v in points[p][:2]), f"{points[p][2]:.4f}"]) + accuracy
+        for p, role, accuracy in (("G1", "fixed", ""), ("G2", "fixed", ""),
+                                  ("G3", "weighted", ";4.0;4.0;8.0"))])
+
+
 def deformation(rng: random.Random) -> None:
     """Two epochs of a synthetic network; a slope with 4 points moved, epoch 2 is turned a little."""
     plan = {"1": (0.0, 0.0), "2": (420.0, -60.0), "3": (850.0, 40.0), "4": (-90.0, 390.0),
@@ -503,6 +560,7 @@ def main() -> None:
     mining()
     sky()
     orbits()
+    spatial_network()
 
 
 if __name__ == "__main__":

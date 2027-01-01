@@ -8642,7 +8642,9 @@ point and tests every measurement for a gross error. The key `type` chooses the 
 
 - `"levelling"`: heights from measured height differences, with closures of loops;
 - `"horizontal"`: plane coordinates from distances, directions, angles, bearings and GNSS
-  vectors, all in one adjustment, with error ellipses and reliability (sections 27.6 to 27.8).
+  vectors, all in one adjustment, with error ellipses and reliability (sections 27.6 to 27.8);
+- `"spatial"`: coordinates in space (3D) from slope distances, zenith angles, directions,
+  levelling and GNSS vectors, without any reductions to a map (sections 27.9 to 27.11).
 
 ---
 
@@ -8665,7 +8667,7 @@ point and tests every measurement for a gross error. The key `type` chooses the 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `type` | string | `"levelling"` | `"levelling"` = heights, `"horizontal"` = plane coordinates. |
+| `type` | string | `"levelling"` | `"levelling"` = heights, `"horizontal"` = plane coordinates, `"spatial"` = coordinates in space. |
 | `points.file` | string | required | Points of the network, relative to `INPUT/`. |
 | `points.delimiter` | string | `";"` | Column separator. |
 | `observations.file` | string | required | Measurements, relative to `INPUT/`. |
@@ -8690,6 +8692,21 @@ The section `network.horizontal` is used only with `type` = `"horizontal"`:
 | `horizontal.estimate_scale` | bool | `false` | Estimate one common scale of all distances. |
 | `horizontal.confidence_level` | double | `0.95` | Probability that the error ellipse contains the point, in (0, 1). |
 | `horizontal.power` | double | `0.8` | Probability with which the test finds the smallest detectable error, in (0, 1). |
+
+The section `network.spatial` is used only with `type` = `"spatial"`. It has all keys of
+`network.horizontal` with the same meaning and defaults (the distances are slope distances, the
+ellipse is an ellipsoid), and:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `spatial.coordinates` | string | `"local"` | Coordinates of the points: `"local"` = east, north, height of an own system, `"ecef"` = X, Y, Z, `"geod"` = latitude, longitude [deg], height, `"utm"`, `"jtsk"`. |
+| `spatial.utm_zone` | int | `33` | Zone for `"utm"`, 1 to 60, negative = southern hemisphere. |
+| `spatial.jtsk` | string | `"sk"` | Realisation of S-JTSK: `"sk"`, `"sk_jtsk03"` or `"cz"`. The order of the axes is in `plane_axes`. |
+| `spatial.heights` | string | `"ellipsoidal"` | Heights of `"geod"`, `"utm"` and `"jtsk"`: `"ellipsoidal"`, `"bpv_sk"`, `"bpv_cz"`, `"evrf2007_sk"`. |
+| `spatial.zenith_sigma` | double | `1.5` | Standard deviation of zenith angles without their own one [mgon or arcsec]. |
+| `spatial.height_sigma_mm` | double | `1.0` | Standard deviation of height differences without their own one [mm]. |
+| `spatial.refraction` | double | `0.13` | Coefficient of refraction: radius of the Earth / radius of the line of sight. |
+| `spatial.estimate_refraction` | bool | `false` | Estimate one common coefficient of refraction from the zenith angles. |
 
 ---
 
@@ -8826,6 +8843,82 @@ vector;A;T2;1360.0005;859.9987;4;4;0        from, to, dE, dN [m], s_E, s_N [mm],
   never left out.
 - **Scale.** `estimate_scale` finds a wrong scale of the distance meter or a forgotten reduction.
   It needs two known points or vectors, otherwise nothing gives the true size.
+
+---
+
+## 27.9 Input files of a network in space
+
+A complete example is `samples/config/network_spatial.json`.
+
+**Points**: name, role, three coordinates, accuracy to the east, north and up [mm], deflection of
+the vertical [arcsec] and height of the geoid above the ellipsoid [m]:
+
+```
+# point;role;c1;c2;c3;s_E;s_N;s_U;xi;eta;geoid
+G1;fixed;49.1462;20.0810;1012.000
+G3;weighted;49.1428;20.1052;1064.000;4;4;8
+H1;weighted;49.1500;20.0900;1101.250;1e6;1e6;1
+P1;new
+P2;new;49.1534;20.0880;1236;;;;5.2;-3.1;41.25
+```
+
+- The roles are the same as in a horizontal network. A benchmark with a known height only, like
+  `H1`, is a weighted point with a very large accuracy of the position.
+- Use the **deflection of the vertical** (xi to the north, eta to the east) in mountains if you know
+  it: 5 arcsec change the height of a point 1 km away by 2.4 cm.
+- The **height of the geoid** is needed only when levelling is combined with GNSS and the heights are
+  ellipsoidal. With `heights` = `"bpv_sk"` and the others the program takes it from the official grid.
+
+**Measurements**, the first column is the type. The accuracy can be left out for everything except
+vectors:
+
+```
+distance;G1;P1;786.2577;2.5;1.620;1.450     from, to, slope distance [m], sigma [mm], instrument, target [m]
+zenith;G1;P1;92.7767;1.2;1.620;1.450        from, to, zenith angle, sigma, instrument, target [m]
+direction;G1;P1;267.1120;0.8;1              station, target, reading, sigma, set
+angle;P1;G1;G2;176.3610;1.1                 station, left target, right target, value, sigma
+azimuth;G1;P1;64.6719;3.0                   from, to, azimuth from the north, sigma
+height;G1;P1;88.9969;1.5                    from, to, levelled height difference [m], sigma [mm]
+vector;G1;P5;-850.1603;629.1420;908.0830;4;4;4;0;0;0
+                                            from, to, dX, dY, dZ [m], three sigmas [mm],
+                                            correlations XY, XZ, YZ
+```
+
+- **Nothing is reduced.** Enter measured slope distances (corrected only for the temperature and
+  pressure) and zenith angles as the mean of both faces, between 0 and 200 gon.
+- The heights of the instrument and of the target are above the points, 0 if they are missing.
+- Vectors are geocentric differences from the GNSS program. With `coordinates` = `"local"` they are
+  dE, dN, dU (dY, dX, dU with `plane_axes` = `"yx"`).
+
+---
+
+## 27.10 Output files of a network in space
+
+| File | Location | Description |
+|------|----------|-------------|
+| `network_[observations]_protocol.txt` | `PROTOCOLS/` | Coordinates, error ellipsoids, corrections, tests, reliability, covariance matrix. |
+| `network_[observations]_positions.csv` | `CSV/` | Coordinates in the input system, geocentric and geodetic ones, accuracy to the east, north and up, ellipsoids and horizontal ellipses. `x_m`, `y_m` are for the map: the local coordinates, or metres to the east and north from the middle of the network. |
+| `network_[observations]_measurements.csv` | `CSV/` | Same as in a horizontal network, vectors have three components. |
+| `network_[observations]_covariance.csv` | `CSV/` | Covariance and correlation of each pair of coordinates E, N, U. |
+
+---
+
+## 27.11 How a network in space is computed
+
+- **Geometry.** The unknowns are geocentric coordinates (ellipsoid GRS80). Every station has its
+  own horizon and vertical, so the curvature of the Earth is in the computation by itself. Over
+  1 km it changes heights by 78 mm.
+- **Refraction.** The line of sight is bent, the target looks higher: the zenith angle is smaller by
+  `k s / (2 R)`. With the usual `k` = 0.13 it is 10 mm in height over 1 km. `estimate_refraction`
+  finds `k` if zenith angles are measured from both ends or known heights hold the network.
+- **Local coordinates** have one scale: lengths in the plan are lengths at the mean height of the
+  given points.
+- **Error ellipsoid** contains the true point with the probability `confidence_level`. The ellipse
+  in the last columns is for the horizontal position only.
+- **Free network.** Zenith angles and levelling know the vertical, so only three shifts and the
+  rotation around the vertical (4) are taken from the given coordinates; with GNSS vectors only the
+  shifts (3). Lengths must be measured and the vertical too.
+- Tests, groups and reliability are the same as in section 27.8. The influence is a length in space.
 
 # 28. loki_deformation
 

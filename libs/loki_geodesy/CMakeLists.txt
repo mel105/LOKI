@@ -19,6 +19,10 @@ add_library(loki_geodesy STATIC
     src/horizontalAdjustment.cpp
     src/horizontalAnalyzer.cpp
     src/horizontalReport.cpp
+    src/spatialAdjustment.cpp
+    src/spatialFrame.cpp
+    src/spatialAnalyzer.cpp
+    src/spatialReport.cpp
     src/networkConfigLoader.cpp
     src/networkLoader.cpp
     src/networkAnalyzer.cpp

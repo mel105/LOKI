@@ -1,0 +1,5 @@
+# LOKI sample data -- synthetic network in space, 3 known points
+# point;role;latitude[deg];longitude[deg];height[m];s_E[mm];s_N[mm];s_U[mm]
+G1;fixed;49.146200000;20.081000000;1012.0000
+G2;fixed;49.158100000;20.099500000;1187.0000
+G3;weighted;49.142800000;20.105200000;1064.0000;4.0;4.0;8.0

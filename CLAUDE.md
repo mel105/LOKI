@@ -312,6 +312,11 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   runs `HorizontalAnalyzer` (report in `horizontalReport.cpp`): `adjustHorizontal()` takes
   distances, directions, angles, bearings and plane vectors; approximate coordinates come from
   `approximatePositions()`; tests shared with levelling are in `src/networkTests.hpp`.
+  `network.type` = "spatial" runs `SpatialAnalyzer` (report in `spatialReport.cpp`): `adjustSpatial()` takes
+  slope distances, zenith angles, directions, levelling and ECEF vectors with ECEF unknowns; `SpatialFrame`
+  is the system of the files. Iterations, free network, accuracy and tests of both are in the template
+  `src/networkCore.hpp`; tables of both reports in `src/networkReportTools.hpp`. In a free network the
+  derivatives use one common horizon, otherwise curvature shows shifts that nothing measures.
   `loki_deformation` (`DeformationAnalyzer`, `loadEpochs()`, report in `deformationReport.cpp`):
   `compareEpochs()` fits the systems of two epochs to the stable points (congruence test, the worst
   point is left out), `estimateStrain()` / `triangleStrains()` give the strain tensor. Singular

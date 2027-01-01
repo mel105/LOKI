@@ -1,0 +1,54 @@
+{
+    "workspace": "../samples",
+
+    "output": {
+        "log_level": "info"
+    },
+
+    "network": {
+        "type": "spatial",
+        "observations": {
+            "file": "spatial_measurements.csv",
+            "delimiter": ";"
+        },
+        "points": {
+            "file": "spatial_points.csv",
+            "delimiter": ";"
+        },
+        "weights": "length",
+        "unit_sigma_mm": 1.5,
+        "closure_limit": 2.5,
+        "plane_axes": "en",
+        "variance": "a_posteriori",
+        "outliers": "remove",
+        "significance": 0.001,
+        "horizontal": {
+            "angle_unit": "gon",
+            "direction_sigma": 1.0,
+            "distance_sigma_mm": 2.0,
+            "distance_sigma_ppm": 2.0,
+            "datum": "known",
+            "estimate_scale": false,
+            "confidence_level": 0.95,
+            "power": 0.8
+        },
+        "spatial": {
+            "coordinates": "geod",
+            "utm_zone": 33,
+            "jtsk": "sk",
+            "heights": "ellipsoidal",
+            "angle_unit": "gon",
+            "direction_sigma": 0.8,
+            "zenith_sigma": 1.2,
+            "distance_sigma_mm": 1.5,
+            "distance_sigma_ppm": 2.0,
+            "height_sigma_mm": 1.0,
+            "refraction": 0.13,
+            "estimate_refraction": true,
+            "datum": "known",
+            "estimate_scale": false,
+            "confidence_level": 0.95,
+            "power": 0.8
+        }
+    }
+}

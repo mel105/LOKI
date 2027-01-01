@@ -71,46 +71,153 @@ NetworkData loadNetwork(const NetworkAppConfig& cfg)
 
 namespace {
 
-constexpr double MM = 1.0e-3;
+constexpr double MM     = 1.0e-3;
+constexpr double ARCSEC = std::numbers::pi / (180.0 * 3600.0);
 
-PlanObservationType observationType(const Cells& cells)
+/// Radians in the unit of the angles and in the unit of their accuracy.
+struct AngleFactors {
+    double value;
+    double sigma;
+};
+
+AngleFactors angleFactors(const std::string& unit)
 {
-    const std::string& name = cells.text[0];
-    if (name == "distance") return PlanObservationType::DISTANCE;
-    if (name == "direction") return PlanObservationType::DIRECTION;
-    if (name == "angle") return PlanObservationType::ANGLE;
-    if (name == "bearing") return PlanObservationType::BEARING;
-    if (name == "vector") return PlanObservationType::VECTOR;
-    throw ParseException(cells.where + ": unknown measurement '" + name + "'. Valid: distance, "
-                         "direction, angle, bearing, vector.");
+    const bool   isGon = unit == "gon";
+    const double value = std::numbers::pi / (isGon ? 200.0 : 180.0);
+    return {value, value / (isGon ? 1000.0 : 3600.0)};
 }
+
+/// Type of a measurement by its name in the first cell.
+template <typename Type>
+Type observationType(const Cells& cells, const std::vector<std::pair<std::string, Type>>& names)
+{
+    if (!cells.has(0)) throw ParseException(cells.where + ": the type is missing.");
+    std::string valid;
+    for (const auto& [name, type] : names) {
+        if (cells.text[0] == name) return type;
+        valid += (valid.empty() ? "" : ", ") + name;
+    }
+    throw ParseException(cells.where + ": unknown measurement '" + cells.text[0] + "'. Valid: " + valid
+                         + ".");
+}
+
+NetworkPointRole roleOf(const Cells& cells)
+{
+    if (!cells.has(0)) throw ParseException(cells.where + ": the name of the point is missing.");
+    const std::string role = cells.has(1) ? cells.text[1] : "new";
+    if (role == "fixed") return NetworkPointRole::FIXED;
+    if (role == "weighted") return NetworkPointRole::WEIGHTED;
+    if (role == "new") return NetworkPointRole::NEW;
+    throw ParseException(cells.where + ": the second column is '" + role
+                         + "'. Valid: fixed, weighted, new.");
+}
+
+void allowColumns(const Cells& cells, std::size_t columns)
+{
+    if (cells.text.size() > columns) {
+        throw ParseException(cells.where + ": too many columns for '" + cells.text[0] + "'.");
+    }
+}
+
+/// Standard deviation in the cell, or the default one.
+double sigmaIn(const Cells& cells, std::size_t i, double sigma)
+{
+    if (cells.has(i)) sigma = cells.number(i, "the accuracy");
+    if (!(sigma > 0.0)) throw ParseException(cells.where + ": the accuracy must be positive.");
+    return sigma;
+}
+
+/// Points of the file; points that only the measurements have are added as new ones.
+template <typename Point>
+class PointList {
+public:
+    void add(Point p)
+    {
+        if (!m_rows.emplace(p.id, m_points.size()).second) {
+            throw DataException("Point '" + p.id + "' is twice in the file with the points.");
+        }
+        m_points.push_back(std::move(p));
+        m_measured.push_back(false);
+    }
+
+    /// Index of the point in a cell of a measurement.
+    std::size_t use(const Cells& cells, std::size_t i)
+    {
+        if (!cells.has(i)) throw ParseException(cells.where + ": the name of a point is missing.");
+        if (!m_rows.contains(cells.text[i])) {
+            Point p;
+            p.id = cells.text[i];
+            add(std::move(p));
+        }
+        const std::size_t row = m_rows.at(cells.text[i]);
+        m_measured[row]       = true;
+        return row;
+    }
+
+    [[nodiscard]] std::vector<Point>& points() { return m_points; }
+
+    /// Leaves out the points without measurements and renumbers the measurements.
+    template <typename Data>
+    void moveTo(Data& out)
+    {
+        std::vector<std::size_t> place(m_points.size(), 0);
+        for (std::size_t i = 0; i < m_points.size(); ++i) {
+            place[i] = out.points.size();
+            if (m_measured[i]) out.points.push_back(std::move(m_points[i]));
+            else out.unused.push_back(m_points[i].id);
+        }
+        for (auto& o : out.observations) {
+            o.station      = place[o.station];
+            o.target       = place[o.target];
+            o.secondTarget = o.type == decltype(o.type)::ANGLE ? place[o.secondTarget] : 0;
+        }
+        if (out.observations.empty()) {
+            throw DataException("NetworkLoader: no measurements in '" + out.observationsPath.string()
+                                + "'");
+        }
+        LOKI_INFO("NetworkLoader: loaded " + std::to_string(out.points.size()) + " points and "
+                  + std::to_string(out.observations.size()) + " measurements");
+    }
+
+private:
+    std::vector<Point>                           m_points;
+    std::vector<bool>                            m_measured;
+    std::unordered_map<std::string, std::size_t> m_rows;
+};
+
+/// Numbers of the sets of directions by the station and the name of the set.
+class SetList {
+public:
+    explicit SetList(std::vector<std::string>& names) : m_names(names) {}
+
+    std::size_t use(const Cells& cells, std::size_t i)
+    {
+        const std::string name = cells.text[1] + (cells.has(i) ? ", " + cells.text[i] : "");
+        const auto [it, isNew] = m_rows.emplace(name, m_names.size());
+        if (isNew) m_names.push_back(name);
+        return it->second;
+    }
+
+private:
+    std::vector<std::string>&                    m_names;
+    std::unordered_map<std::string, std::size_t> m_rows;
+};
 
 } // namespace
 
 HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
 {
-    const NetworkConfig&           c      = cfg.network;
-    const HorizontalNetworkConfig& h      = c.horizontal;
-    const bool                     isGon  = h.angleUnit == "gon";
-    const double                   angle  = std::numbers::pi / (isGon ? 200.0 : 180.0);
-    const double                   sigmaA = angle / (isGon ? 1000.0 : 3600.0);
+    const NetworkConfig&           c     = cfg.network;
+    const HorizontalNetworkConfig& h     = c.horizontal;
+    const AngleFactors             angle = angleFactors(h.angleUnit);
     HorizontalData                 out;
     out.observationsPath = resolve(cfg, c.observations.file);
 
-    // Names of the points first; the indices follow from the file with the points.
-    std::vector<PlanPoint>                       listed;
-    std::unordered_map<std::string, std::size_t> rows;
+    PointList<PlanPoint> points;
     readLines(resolve(cfg, c.points.file), c.points.delimiter[0], 7, [&](const Cells& cells) {
         PlanPoint p;
-        if (!cells.has(0)) throw ParseException(cells.where + ": the name of the point is missing.");
-        p.id                   = cells.text[0];
-        const std::string role = cells.has(1) ? cells.text[1] : "new";
-        if (role == "fixed") p.role = PlanPointRole::FIXED;
-        else if (role == "weighted") p.role = PlanPointRole::WEIGHTED;
-        else if (role != "new") {
-            throw ParseException(cells.where + ": the second column is '" + role
-                                 + "'. Valid: fixed, weighted, new.");
-        }
+        p.role = roleOf(cells);
+        p.id   = cells.text[0];
         if (p.role != PlanPointRole::NEW || cells.has(2) || cells.has(3)) {
             p.position = Eigen::Vector2d(cells.number(2, "the first coordinate"),
                                          cells.number(3, "the second coordinate"));
@@ -120,63 +227,43 @@ HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
         } else if (cells.text.size() > 4) {
             throw ParseException(cells.where + ": only a weighted point has an accuracy.");
         }
-        if (!rows.emplace(p.id, listed.size()).second) {
-            throw DataException("Point '" + p.id + "' is twice in the file with the points.");
-        }
-        listed.push_back(std::move(p));
+        points.add(std::move(p));
     });
 
-    std::vector<bool>                            measured(listed.size(), false);
-    std::unordered_map<std::string, std::size_t> sets;
+    using Type = PlanObservationType;
+    SetList sets(out.sets);
     readLines(out.observationsPath, c.observations.delimiter[0], 8, [&](const Cells& cells) {
         PlanObservation o{};
-        if (!cells.has(0)) throw ParseException(cells.where + ": the type is missing.");
-        o.type = observationType(cells);
-        const auto point = [&](std::size_t i) {
-            if (!cells.has(i)) throw ParseException(cells.where + ": the name of a point is missing.");
-            const auto [it, isNew] = rows.emplace(cells.text[i], listed.size());
-            if (isNew) {
-                listed.push_back({cells.text[i], PlanPointRole::NEW, std::nullopt,
-                                  Eigen::Matrix2d::Zero()});
-                measured.push_back(false);
-            }
-            measured[it->second] = true;
-            return it->second;
+        o.type = observationType<Type>(cells, {{"distance", Type::DISTANCE}, {"direction", Type::DIRECTION},
+                                               {"angle", Type::ANGLE}, {"bearing", Type::BEARING},
+                                               {"vector", Type::VECTOR}});
+        o.station = points.use(cells, 1);
+        o.target  = points.use(cells, 2);
+        const auto angular = [&](std::size_t first, std::size_t columns) {
+            allowColumns(cells, columns);
+            o.value.x()        = angle.value * cells.number(first, "the measured value");
+            o.covariance(0, 0) = std::pow(sigmaIn(cells, first + 1, h.directionSigma) * angle.sigma, 2);
         };
-        const auto single = [&](std::size_t first, double unit, double sigmaUnit, double sigma,
-                                std::size_t columns) {
-            if (cells.text.size() > columns) {
-                throw ParseException(cells.where + ": too many columns for '" + cells.text[0] + "'.");
-            }
-            o.value.x() = unit * cells.number(first, "the measured value");
-            if (cells.has(first + 1)) sigma = cells.number(first + 1, "the accuracy");
-            if (!(sigma > 0.0)) throw ParseException(cells.where + ": the accuracy must be positive.");
-            o.covariance(0, 0) = std::pow(sigma * sigmaUnit, 2);
-        };
-        o.station = point(1);
-        o.target  = point(2);
         switch (o.type) {
-            case PlanObservationType::DISTANCE: {
-                const double km = cells.number(3, "the distance") / 1000.0;
-                single(3, 1.0, MM, std::hypot(h.distanceSigmaMm, h.distanceSigmaPpm * km), 5);
+            case Type::DISTANCE:
+                allowColumns(cells, 5);
+                o.value.x()        = cells.number(3, "the distance");
+                o.covariance(0, 0) = std::pow(
+                    MM * sigmaIn(cells, 4, std::hypot(h.distanceSigmaMm,
+                                                      h.distanceSigmaPpm * o.value.x() * MM)), 2);
                 break;
-            }
-            case PlanObservationType::DIRECTION: {
-                single(3, angle, sigmaA, h.directionSigma, 6);
-                const std::string name = cells.text[1] + (cells.has(5) ? ", " + cells.text[5] : "");
-                const auto [it, isNew] = sets.emplace(name, out.sets.size());
-                if (isNew) out.sets.push_back(name);
-                o.set = it->second;
+            case Type::DIRECTION:
+                angular(3, 6);
+                o.set = sets.use(cells, 5);
                 break;
-            }
-            case PlanObservationType::ANGLE:
-                o.secondTarget = point(3);
-                single(4, angle, sigmaA, h.directionSigma, 6);
+            case Type::ANGLE:
+                o.secondTarget = points.use(cells, 3);
+                angular(4, 6);
                 break;
-            case PlanObservationType::BEARING:
-                single(3, angle, sigmaA, h.directionSigma, 5);
+            case Type::BEARING:
+                angular(3, 5);
                 break;
-            case PlanObservationType::VECTOR:
+            case Type::VECTOR:
                 o.value      = {cells.number(3, "the first difference"),
                                 cells.number(4, "the second difference")};
                 o.covariance = planCovariance(cells, 5);
@@ -184,24 +271,130 @@ HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
         }
         out.observations.push_back(o);
     });
-    if (out.observations.empty()) {
-        throw DataException("NetworkLoader: no measurements in '" + out.observationsPath.string()
-                            + "'");
+    points.moveTo(out);
+    return out;
+}
+
+namespace {
+
+/// Covariance [m^2] from three sigmas [mm] and the correlations 12, 13, 23 (0 if missing).
+Eigen::Matrix3d spatialCovariance(const Cells& cells, std::size_t first, bool correlations)
+{
+    Eigen::Vector3d sigma;
+    for (std::size_t i = 0; i < 3; ++i) {
+        sigma(static_cast<Eigen::Index>(i)) = MM * sigmaIn(cells, first + i, 0.0);
+    }
+    Eigen::Matrix3d c = sigma.cwiseAbs2().asDiagonal();
+    if (!correlations) return c;
+    std::size_t at = first + 3;
+    for (const auto& [i, k] : {std::pair{0, 1}, std::pair{0, 2}, std::pair{1, 2}}) {
+        const double r = cells.has(at) ? cells.number(at, "the correlation") : 0.0;
+        ++at;
+        if (!(std::abs(r) < 1.0)) {
+            throw ParseException(cells.where + ": a correlation must be between -1 and 1.");
+        }
+        c(i, k) = c(k, i) = r * sigma(i) * sigma(k);
+    }
+    return c;
+}
+
+} // namespace
+
+SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg)
+{
+    const NetworkConfig&        c     = cfg.network;
+    const SpatialNetworkConfig& s     = c.spatial;
+    const AngleFactors          angle = angleFactors(s.angleUnit);
+
+    PointList<SpatialPoint>      points;
+    std::vector<Eigen::Vector3d> given;
+    readLines(resolve(cfg, c.points.file), c.points.delimiter[0], 11, [&](const Cells& cells) {
+        SpatialPoint p;
+        p.role = roleOf(cells);
+        p.id   = cells.text[0];
+        if (p.role != NetworkPointRole::NEW || cells.has(2) || cells.has(3) || cells.has(4)) {
+            p.position = Eigen::Vector3d(cells.number(2, "the first coordinate"),
+                                         cells.number(3, "the second coordinate"),
+                                         cells.number(4, "the third coordinate"));
+            given.push_back(*p.position);
+        }
+        if (p.role == NetworkPointRole::WEIGHTED) {
+            p.covariance = spatialCovariance(cells, 5, false);
+        } else if (cells.has(5) || cells.has(6) || cells.has(7)) {
+            throw ParseException(cells.where + ": only a weighted point has an accuracy.");
+        }
+        if (cells.has(8)) p.deflection.x() = ARCSEC * cells.number(8, "the deflection xi");
+        if (cells.has(9)) p.deflection.y() = ARCSEC * cells.number(9, "the deflection eta");
+        if (cells.has(10)) p.geoidHeight = cells.number(10, "the height of the geoid");
+        points.add(std::move(p));
+    });
+    SpatialFrame frame(c, given);
+    for (SpatialPoint& p : points.points()) {
+        try {
+            if (p.position) p.position = frame.toEcef(*p.position);
+        } catch (const DataException& ex) {
+            throw DataException("Point '" + p.id + "': " + ex.what());
+        }
     }
 
-    std::vector<std::size_t> place(listed.size(), 0);
-    for (std::size_t i = 0; i < listed.size(); ++i) {
-        place[i] = out.points.size();
-        if (measured[i]) out.points.push_back(listed[i]);
-        else out.unused.push_back(listed[i].id);
-    }
-    for (PlanObservation& o : out.observations) {
-        o.station      = place[o.station];
-        o.target       = place[o.target];
-        o.secondTarget = o.type == PlanObservationType::ANGLE ? place[o.secondTarget] : 0;
-    }
-    LOKI_INFO("NetworkLoader: loaded " + std::to_string(out.points.size()) + " points and "
-              + std::to_string(out.observations.size()) + " measurements");
+    SpatialData out{{}, {}, {}, {}, resolve(cfg, c.observations.file), std::move(frame)};
+    SetList     sets(out.sets);
+    using Type = SpatialObservationType;
+    readLines(out.observationsPath, c.observations.delimiter[0], 12, [&](const Cells& cells) {
+        SpatialObservation o{};
+        o.type = observationType<Type>(cells, {{"distance", Type::DISTANCE}, {"zenith", Type::ZENITH},
+                                               {"direction", Type::DIRECTION}, {"angle", Type::ANGLE},
+                                               {"azimuth", Type::AZIMUTH}, {"height", Type::HEIGHT},
+                                               {"vector", Type::VECTOR}});
+        o.station = points.use(cells, 1);
+        o.target  = points.use(cells, 2);
+        // The value, its accuracy and the allowed number of columns.
+        const auto single = [&](std::size_t first, double unit, double sigma, double sigmaUnit,
+                                std::size_t columns) {
+            allowColumns(cells, columns);
+            o.value.x()        = unit * cells.number(first, "the measured value");
+            o.covariance(0, 0) = std::pow(sigmaIn(cells, first + 1, sigma) * sigmaUnit, 2);
+        };
+        const auto sightHeights = [&] {
+            if (cells.has(5)) o.instrumentHeight = cells.number(5, "the height of the instrument");
+            if (cells.has(6)) o.targetHeight = cells.number(6, "the height of the target");
+        };
+        switch (o.type) {
+            case Type::DISTANCE: {
+                const double km = MM * cells.number(3, "the distance");
+                single(3, 1.0, std::hypot(s.distanceSigmaMm, s.distanceSigmaPpm * km), MM, 7);
+                sightHeights();
+                break;
+            }
+            case Type::ZENITH:
+                single(3, angle.value, s.zenithSigma, angle.sigma, 7);
+                sightHeights();
+                break;
+            case Type::DIRECTION:
+                single(3, angle.value, s.directionSigma, angle.sigma, 6);
+                o.set = sets.use(cells, 5);
+                break;
+            case Type::ANGLE:
+                o.secondTarget = points.use(cells, 3);
+                single(4, angle.value, s.directionSigma, angle.sigma, 6);
+                break;
+            case Type::AZIMUTH:
+                single(3, angle.value, s.directionSigma, angle.sigma, 5);
+                break;
+            case Type::HEIGHT:
+                single(3, 1.0, s.heightSigmaMm, MM, 5);
+                break;
+            case Type::VECTOR:
+                o.value      = {cells.number(3, "the first difference"),
+                                cells.number(4, "the second difference"),
+                                cells.number(5, "the third difference")};
+                o.covariance = spatialCovariance(cells, 6, true);
+                o.axes       = out.frame.vectorAxes();
+                break;
+        }
+        out.observations.push_back(o);
+    });
+    points.moveTo(out);
     return out;
 }
 

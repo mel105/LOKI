@@ -13,7 +13,7 @@ struct NetworkFileConfig {
 };
 
 /**
- * @brief Settings used only by horizontal networks (JSON section "network.horizontal").
+ * @brief Settings of horizontal networks (JSON section "network.horizontal").
  */
 struct HorizontalNetworkConfig {
     /// Unit of angles in the files: "gon" (accuracy in mgon) | "deg" (accuracy in arcsec)
@@ -28,15 +28,32 @@ struct HorizontalNetworkConfig {
 };
 
 /**
+ * @brief Settings of networks in space (JSON section "network.spatial").
+ */
+struct SpatialNetworkConfig : HorizontalNetworkConfig {
+    /// Coordinates of the points: "local" E, N, height | "ecef" | "geod" | "utm" | "jtsk"
+    std::string coordinates{ "local" };
+    int         utmZone{ 33 };                  ///< 1 - 60, northern hemisphere; negative = southern.
+    std::string jtsk{ "sk" };                   ///< "sk" | "sk_jtsk03" | "cz"
+    /// Heights of geod, utm and jtsk: "ellipsoidal" | "bpv_sk" | "bpv_cz" | "evrf2007_sk"
+    std::string heights{ "ellipsoidal" };
+    double      zenithSigma{ 1.5 };             ///< Of zenith angles without their own.
+    double      heightSigmaMm{ 1.0 };           ///< Of height differences without their own.
+    double      refraction{ 0.13 };             ///< Coefficient of refraction.
+    bool        estimateRefraction{ false };    ///< One common coefficient from the zenith angles.
+};
+
+/**
  * @brief Settings of loki_network (JSON section "network").
  *
  * The keys weights, unitSigmaMm and closureLimit are only for levelling.
  */
 struct NetworkConfig {
-    std::string type{ "levelling" };    ///< "levelling" | "horizontal"
+    std::string type{ "levelling" };    ///< "levelling" | "horizontal" | "spatial"
     NetworkFileConfig points{};
     NetworkFileConfig observations{};
     HorizontalNetworkConfig horizontal{};
+    SpatialNetworkConfig spatial{};
     /// Meaning of the weight column: "length" [km] | "setups" | "sigma" [mm]
     std::string weights{ "length" };
     double      unitSigmaMm{ 1.0 };     ///< Of 1 km or of one setup of the instrument.

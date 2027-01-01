@@ -5,6 +5,7 @@
 #include <loki/geodesy/networkAnalyzer.hpp>
 #include <loki/geodesy/networkConfigLoader.hpp>
 #include <loki/geodesy/networkLoader.hpp>
+#include <loki/geodesy/spatialAnalyzer.hpp>
 
 #include <cstdlib>
 
@@ -12,7 +13,7 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_network",
-    .description   = "Adjustment of a levelling or horizontal network",
+    .description   = "Adjustment of a levelling, horizontal or 3D network",
     .defaultConfig = "config/network.json",
     .extraHelp     =
         "\nLeast squares with the accuracy of the results and a test of every measurement.\n"
@@ -35,6 +36,17 @@ const loki::app::AppSpec SPEC{
         "                        vector;    from; to; dX; dY [m]; sigma X; sigma Y [mm]; corr.\n"
         "  Angles in gon (sigma in mgon) or degrees (sigma in arcsec). network.horizontal.datum\n"
         "  \"free\" adjusts a free network.\n"
+        "\nnetwork.type \"spatial\": coordinates in space, nothing is reduced to a map\n"
+        "  network.points        name; fixed | weighted | new; three coordinates; sigma E; N; U [mm];\n"
+        "                        deflection xi; eta [arcsec]; geoid height [m]\n"
+        "  network.observations  distance;  from; to; slope value [m]; sigma [mm]; instrument; target [m]\n"
+        "                        zenith;    from; to; value; sigma; instrument; target height [m]\n"
+        "                        direction; station; target; value; sigma; set\n"
+        "                        angle;     station; left; right; value; sigma\n"
+        "                        azimuth;   from; to; value; sigma\n"
+        "                        height;    from; to; levelled difference [m]; sigma [mm]\n"
+        "                        vector;    from; to; dX; dY; dZ [m]; three sigmas [mm]; corr. 12; 13; 23\n"
+        "  network.spatial.coordinates: local (E, N, height), ecef, geod, utm, jtsk.\n"
 };
 
 } // namespace
@@ -46,6 +58,8 @@ int loki::cmd::network(int argc, char* argv[])
             if (cfg.network.type == "horizontal") {
                 loki::geodesy::HorizontalAnalyzer(cfg).run(
                     loki::geodesy::loadHorizontalNetwork(cfg));
+            } else if (cfg.network.type == "spatial") {
+                loki::geodesy::SpatialAnalyzer(cfg).run(loki::geodesy::loadSpatialNetwork(cfg));
             } else {
                 loki::geodesy::NetworkAnalyzer(cfg).run(loki::geodesy::loadNetwork(cfg));
             }
