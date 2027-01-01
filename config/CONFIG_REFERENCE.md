@@ -9069,7 +9069,8 @@ With `"task": "mining"`:
 # 29. loki_sky
 
 `loki_sky` computes with time and the Sun: sunrise, sunset and length of days at a place,
-azimuth and elevation of the Sun at any time, and conversion between time scales.
+azimuth and elevation of the Sun at any time, and conversion between time scales. From measurements
+of the Sun with a theodolite it gives the azimuth of a target, or the latitude and longitude.
 
 ---
 
@@ -9090,6 +9091,9 @@ azimuth and elevation of the Sun at any time, and conversion between time scales
 The Sun during one day: `"task": "sun"` and
 `"sun": { "start": "2027-06-21 04:00", "end": "2027-06-21 21:30" }`.
 
+Measurements of the Sun: `"task": "azimuth"` or `"position"` and
+`"sights": { "file": "sun_azimuth.csv" }`.
+
 Time scales: `"task": "time"` and `"time": { "file": "sky_times.csv" }`.
 
 ---
@@ -9098,7 +9102,7 @@ Time scales: `"task": "time"` and `"time": { "file": "sky_times.csv" }`.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"daylight"` | `"daylight"` = sunrise, sunset and length of days, `"sun"` = position of the Sun, `"time"` = time scales. |
+| `task` | string | `"daylight"` | `"daylight"` = sunrise, sunset and length of days, `"sun"` = position of the Sun, `"time"` = time scales, `"azimuth"` = azimuth of a target from the Sun, `"position"` = latitude and longitude from the Sun. |
 | `time_zone` | string | `"CET"` | Time of the clock: `"UTC"`, `"WET"`, `"CET"`, `"EET"` (with European summer time), or a difference such as `"+05:30"`. |
 | `ut1` | string | `"table"` | `"table"` = UT1 from a table of the IERS in the program, `"value"` = UTC + `dut1_s`. |
 | `dut1_s` | double | `0.0` | UT1 - UTC [s], from -0.9 to 0.9. |
@@ -9121,6 +9125,19 @@ Time scales: `"task": "time"` and `"time": { "file": "sky_times.csv" }`.
 | `daylight.start` | string | required | Task daylight: first date. |
 | `daylight.end` | string | required | Last date, at most 10 years after the first one. |
 | `daylight.horizon_deg` | double | `0.0` | Elevation of the real horizon for sunrise and sunset [deg], in [-3, 45]. |
+| `sights.file` | string | required | Tasks azimuth and position: measurements, relative to `INPUT/`. |
+| `sights.delimiter` | string | `";"` | Column separator. |
+| `sights.angle_unit` | string | `"gon"` | Unit of the readings: `"gon"`, `"deg"` or `"dms"` (123 45 10.5). |
+| `sights.vertical` | string | `"zenith"` | Task position: `"zenith"` = reading of the vertical circle, `"elevation"` = angle over the horizon. |
+| `sights.clock_correction_s` | double | `0.0` | Added to the times [s]. |
+| `sights.sigma_reading_arcsec` | double | `10.0` | One reading with the pointing [arcsec]. |
+| `sights.sigma_time_s` | double | `0.3` | Random error of one time [s]. |
+| `sights.sigma_clock_s` | double | `0.3` | Error of the watch common to all sights [s]. |
+| `sights.sigma_level_arcsec` | double | `5.0` | Tilt of the vertical axis [arcsec]. |
+| `sights.sigma_instrument_arcsec` | double | `20.0` | Error of the axes and of the vertical index [arcsec], used when one face is measured. |
+| `sights.sigma_site_m` | double | `10.0` | Task azimuth: accuracy of the place [m]. |
+| `sights.refraction_error` | double | `0.02` | Task position: error of the refraction as a share of it, in [0, 1]. |
+| `sights.significance` | double | `0.01` | Level of the tests for gross errors, in (0, 1). |
 
 ---
 
@@ -9141,6 +9158,23 @@ Task sun, the time is local by `time_zone`:
 Bratislava;48.1500;17.1100;180;2027-06-21 13:00:00
 ```
 
+Task azimuth, both readings in the same face, clockwise:
+
+```
+# local time;face;edge (left, right, centre);reading to the Sun;reading to the target
+2027-05-15 08:29:59.9;1;left;149.7553;279.7429
+```
+
+Task position:
+
+```
+# local time;face;edge (lower, upper, centre);vertical reading
+2027-05-15 07:59:59.9;1;lower;70.0688
+```
+
+Edges are as the Sun is in the sky; a telescope that turns the picture swaps them.
+**Never look at the Sun without a solar filter on the telescope, or project its picture on paper.**
+
 Years 1972 to 2100 are possible; UTC with leap seconds exists since 1972.
 
 ---
@@ -9155,6 +9189,8 @@ Years 1972 to 2100 are possible; UTC with leap seconds exists since 1972.
 | `sky_[file]_sun.csv` | `CSV/` | Task sun: azimuth, elevation without and with refraction, their change in one second, length of a shadow, right ascension, declination, distance. Without a file the name has the site. |
 | `sky_[file]_times.csv` | `CSV/` | Task time: every time in all scales, Julian dates, GPS week, sidereal time. |
 | `sky_[file]_ut1.csv` | `CSV/` | UT1 - UTC since 1972, for the plot. |
+| `sky_[file]_azimuth.csv` | `CSV/` | Task azimuth: azimuth of the target from every sight, corrections, tests, the result with its accuracy. |
+| `sky_[file]_position.csv` | `CSV/` | Task position: measured elevations, refraction, corrections, tests, the place with its accuracy. |
 
 ---
 
@@ -9175,3 +9211,19 @@ Years 1972 to 2100 are possible; UTC with leap seconds exists since 1972.
 - **Twilight**: the centre of the Sun is 6 (civil), 12 (nautical) and 18 (astronomical) degrees
   under the horizon.
 - **Equation of time** is the sundial minus the mean solar time.
+
+### Measurements of the Sun
+
+- **Azimuth of a target**: azimuth of the Sun from the time and the place, moved to the measured
+  edge, plus the angle from the Sun to the target.
+- **Latitude and longitude**: least squares from the elevations without the refraction. The whole
+  Earth is searched, no approximate place is needed. Two sights fit two places; the one nearer to
+  `site` is taken and the protocol tells the other one. Measure the Sun in directions far from each
+  other, for example in the morning, at noon and in the afternoon.
+- **Accuracy**: random errors fall with more sights. Common errors (watch, tilt, refraction) do
+  not, the protocol gives both parts.
+- **Both faces**: the error of the axes or of the vertical index is computed and removed.
+- **Gross errors**: the worst sight that fails the test is left out, at most a third of them. The
+  test needs at least two redundant sights.
+- **Plumb line**: the results belong to the direction of gravity. The latitude and longitude can
+  differ from GNSS by a few arcsec (up to a few hundred metres).

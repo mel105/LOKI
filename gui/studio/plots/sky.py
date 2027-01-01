@@ -10,6 +10,11 @@ sky_[dataset]_sun.csv:
     sun_position  the Sun on the sky, its elevation and azimuth in time
 sky_[dataset]_ut1.csv:
     ut1           difference between UT1 and UTC since 1972
+sky_[dataset]_azimuth.csv:
+    target        azimuth of the target from every sight of the Sun and the result
+sky_[dataset]_position.csv:
+    position      lines of position, the resulting place with its error ellipse
+    sights        corrections of the measured elevations
 """
 
 from __future__ import annotations
@@ -21,7 +26,7 @@ import numpy as np
 from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Ellipse, Patch
 
 from . import style
 from .names import PLOTTERS
@@ -37,6 +42,8 @@ ROWS_PER_HOUR = 30
 HALF_DAY = 12.1         # [h], a little more, noon is not at the same time every day
 MAX_LABELS = 12         # points on the sky with the time
 LABEL_WIDTH, LABEL_HEIGHT = 40.0, 7.0    # of a label on the sky [deg]
+METRES_PER_ARCSEC = 30.9      # on the surface of the Earth
+CHI2_95 = 5.991                # chi-square, 2 degrees of freedom
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
@@ -54,6 +61,14 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     elif suffix == "_sun":
         yield "sun_position", sun_position(name, Table(
             csv_path, ("place", "mjd_local", "azimuth_deg", "seen_elevation_deg"), PROGRAM))
+    elif suffix == "_azimuth":
+        yield "target", target(name, Table(
+            csv_path, ("mjd_local", "face", "test", "target_deg", "azimuth_deg", "sigma_arcsec"), PROGRAM))
+    elif suffix == "_position":
+        t = Table(csv_path, ("mjd_local", "face", "test", "sun_azimuth_deg", "correction_arcsec",
+                             "sigma_north_m", "sigma_east_m", "correlation"), PROGRAM)
+        yield "position", position(name, t)
+        yield "sights", sights(name, t)
     else:
         yield "ut1", ut1(name, Table(csv_path, ("mjd", "ut1_minus_utc_s", "time_mjd"), PROGRAM))
 
@@ -276,4 +291,90 @@ def ut1(name: str, t: Table) -> Figure:
     style.date_axis(ax)
     ax.margins(x=0.01)
     style.legend_above(ax, 3)
+    return fig
+
+
+def _draw_sights(ax, t: Table, value: np.ndarray) -> None:
+    """Values of the sights with their accuracy, by face; those left out are hollow."""
+    date, face = style.mjd_to_date(t["mjd_local"]), t["face"]
+    used = np.array(t.text("test")) != "left out"
+    for f, color in ((1, style.BLUE), (2, style.ORANGE)):
+        for keep in (True, False):
+            mine = (face == f) & (used == keep)
+            if mine.any():
+                ax.errorbar(date[mine], value[mine], yerr=t["sigma_arcsec"][mine], fmt="o", ms=7, color=color,
+                            mfc=color if keep else "white", mec=color, mew=1.5, lw=1,
+                            label=f"Face {f}" + ("" if keep else ", left out"))
+    style.date_axis(ax)
+    ax.set_xlabel("Local time")
+
+
+def _left_out(t: Table) -> str:
+    n = t.text("test").count("left out")
+    return f"; left out as gross errors: {n}" if n else ""
+
+
+def target(name: str, t: Table) -> Figure:
+    azimuth, sigma = t.scalar("azimuth_deg"), t.scalar("azimuth_sigma_arcsec")
+    fig = style.figure(f"Azimuth of the target from the Sun: {name}",
+                       f"Result {azimuth:.5f}\N{DEGREE SIGN}, standard deviation {sigma:.1f}\N{DOUBLE PRIME}"
+                       + ("; the error of the axes moves the faces apart" if "axes_arcsec" in t else "")
+                       + _left_out(t), 5.0)
+    ax = fig.subplots()
+    ax.axhspan(-sigma, sigma, color=style.BAND, lw=0, label="Standard deviation of the result")
+    ax.axhline(0, color=style.INK_SOFT, lw=1)
+    difference = (t["target_deg"] - azimuth + 180) % 360 - 180
+    _draw_sights(ax, t, difference * 3600)
+    ax.set_ylabel("Sight \N{MINUS SIGN} result [arcsec]")
+    fig.legend(loc="outside lower center", ncols=5)
+    return fig
+
+
+def sights(name: str, t: Table) -> Figure:
+    fig = style.figure(f"Measured elevations of the Sun: {name}",
+                       "Difference from the elevation computed for the resulting place" + _left_out(t), 5.0)
+    ax = fig.subplots()
+    ax.axhline(0, color=style.INK_SOFT, lw=1)
+    _draw_sights(ax, t, -t["correction_arcsec"])
+    ax.set_ylabel("Measured \N{MINUS SIGN} computed [arcsec]")
+    fig.legend(loc="outside lower center", ncols=4)
+    return fig
+
+
+def position(name: str, t: Table) -> Figure:
+    """Each elevation gives a line across the direction to the Sun; 1 arcsec = 31 m."""
+    sn, se, r = t.scalar("sigma_north_m"), t.scalar("sigma_east_m"), t.scalar("correlation")
+    lat, lon = t.scalar("latitude_deg"), t.scalar("longitude_deg")
+    fig = style.figure(f"Place from the Sun: {name}",
+                       f"Latitude {lat:.5f}\N{DEGREE SIGN}, longitude {lon:.5f}\N{DEGREE SIGN}; "
+                       "a line = all places with the measured elevation" + _left_out(t), 7.6)
+    ax = fig.subplots()
+    used = np.array(t.text("test")) != "left out"
+    shift = -t["correction_arcsec"] * METRES_PER_ARCSEC
+    azimuth = np.radians(t["sun_azimuth_deg"])
+    values, vectors = np.linalg.eigh(np.array([[se * se, r * se * sn], [r * se * sn, sn * sn]]))
+    half = np.sqrt(np.maximum(values, 0) * CHI2_95)
+    site = np.array([t.scalar("site_east_m"), t.scalar("site_north_m")])
+    near = np.hypot(*site) < 5 * half[1]
+    size = 1.25 * max(half[1], np.abs(site).max() if near else 0, np.abs(shift[used]).max())
+    for keep, color, label in ((True, style.RAW, "Sights"), (False, style.ORANGE, "Sights left out")):
+        for k in np.flatnonzero(used == keep):
+            foot = shift[k] * np.array([np.sin(azimuth[k]), np.cos(azimuth[k])])
+            along = 3 * size * np.array([np.cos(azimuth[k]), -np.sin(azimuth[k])])
+            ax.plot(*np.column_stack((foot - along, foot + along)), color=color, lw=1.1, label=label,
+                    ls="-" if keep else "--")
+            label = None
+    ax.add_patch(Ellipse((0, 0), 2 * half[1], 2 * half[0], fc="none", ec=style.BLUE_DARK, lw=2,
+                         angle=np.degrees(np.arctan2(vectors[1, 1], vectors[0, 1])), zorder=3,
+                         label="Error ellipse, 95 %"))
+    ax.plot(0, 0, "o", color=style.BLUE_DARK, ms=9, mec="white", zorder=4, label="Result")
+    if near:
+        ax.plot(*site, "D", color=style.ORANGE, ms=8, mec="white", zorder=4,
+                label=f"Given place, {t.text('site')[0].replace('_', ' ')}")
+    ax.set_xlim(-size, size)
+    ax.set_ylim(-size, size)
+    ax.set_aspect("equal")
+    ax.set_xlabel("East of the result [m]")
+    ax.set_ylabel("North of the result [m]")
+    fig.legend(loc="outside lower center", ncols=5)
     return fig

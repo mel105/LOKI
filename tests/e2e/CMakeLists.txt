@@ -101,6 +101,8 @@ loki_add_e2e(deformation_mining loki_deformation_app)
 loki_add_e2e(sky              loki_sky_app)
 loki_add_e2e(sky_sun          loki_sky_app)
 loki_add_e2e(sky_time         loki_sky_app)
+loki_add_e2e(sky_azimuth      loki_sky_app)
+loki_add_e2e(sky_position     loki_sky_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".

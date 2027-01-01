@@ -34,7 +34,8 @@ struct DaylightResult {
 };
 
 /**
- * @brief Program loki_sky: time scales, positions of the Sun, sunrise and sunset.
+ * @brief Program loki_sky: time scales, positions of the Sun, sunrise and sunset,
+ *        measurements of the Sun.
  *
  * Each run function computes one task and writes its protocol and CSV tables.
  */
@@ -56,6 +57,12 @@ public:
     /// @brief Task "daylight".
     DaylightResult runDaylight() const;
 
+    /// @brief Task "azimuth": azimuth of a target from sights of the Sun.
+    TargetAzimuth runAzimuth(const std::vector<SunSight>& sights) const;
+
+    /// @brief Task "position": latitude and longitude from elevations of the Sun.
+    SunFix runPosition(const std::vector<SunSight>& sights) const;
+
     /// @brief Positions of the Sun without writing files.
     [[nodiscard]] std::vector<SunReport> positions(const std::vector<SunRequest>& requests) const;
 
@@ -71,6 +78,8 @@ private:
     void _writeTimes   (const std::vector<SkyTime>& times) const;
     void _writeSun     (const std::vector<SunRequest>& requests, const std::vector<SunReport>& r) const;
     void _writeDaylight(const DaylightResult& r) const;
+    void _writeAzimuth (const std::vector<SunSight>& sights, const TargetAzimuth& r) const;
+    void _writePosition(const std::vector<SunSight>& sights, const SunFix& r) const;
 };
 
 } // namespace loki::geodesy

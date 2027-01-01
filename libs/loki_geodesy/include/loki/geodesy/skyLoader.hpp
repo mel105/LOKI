@@ -2,6 +2,7 @@
 
 #include <loki/geodesy/skyConfig.hpp>
 #include <loki/geodesy/sunPosition.hpp>
+#include <loki/geodesy/sunSights.hpp>
 #include <loki/geodesy/timeZone.hpp>
 
 #include <optional>
@@ -43,5 +44,24 @@ struct SunRequest {
  * @throws FileNotFoundException, ParseException; DataException for no position, or more than 100000.
  */
 [[nodiscard]] std::vector<SunRequest> loadSunRequests(const SkyAppConfig& cfg);
+
+/**
+ * @brief Angle from a text [rad].
+ * @param unit  "gon", "deg", or "dms": degrees, minutes and seconds divided by spaces, - or :.
+ * @param where Place of the text for the message of the exception.
+ * @throws ParseException for another text.
+ */
+[[nodiscard]] double parseAngle(const std::string& text, const std::string& unit, const std::string& where);
+
+/**
+ * @brief Measurements of the Sun from sky.sights.file.
+ *
+ * Task "azimuth", one sight in a line: local time; face 1 or 2; edge of the Sun (left, right or
+ * centre); horizontal reading to the Sun; horizontal reading to the target.
+ * Task "position": local time; face; edge (lower, upper or centre); vertical reading.
+ *
+ * @throws ParseException for a wrong line, DataException for an empty file.
+ */
+[[nodiscard]] std::vector<SunSight> loadSights(const SkyAppConfig& cfg);
 
 } // namespace loki::geodesy

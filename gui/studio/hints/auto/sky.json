@@ -9,7 +9,7 @@
         ]
     },
     "sky.task": {
-        "help": "\"daylight\" = sunrise, sunset and length of days, \"sun\" = position of the Sun, \"time\" = time scales."
+        "help": "\"daylight\" = sunrise, sunset and length of days, \"sun\" = position of the Sun, \"time\" = time scales, \"azimuth\" = azimuth of a target from the Sun, \"position\" = latitude and longitude from the Sun."
     },
     "sky.time_zone": {
         "help": "Time of the clock: \"UTC\", \"WET\", \"CET\", \"EET\" (with European summer time), or a difference such as \"+05:30\"."
@@ -76,5 +76,44 @@
     },
     "sky.daylight.horizon_deg": {
         "help": "Elevation of the real horizon for sunrise and sunset [deg], in [-3, 45]."
+    },
+    "sky.sights.file": {
+        "help": "Tasks azimuth and position: measurements, relative to INPUT/."
+    },
+    "sky.sights.delimiter": {
+        "help": "Column separator."
+    },
+    "sky.sights.angle_unit": {
+        "help": "Unit of the readings: \"gon\", \"deg\" or \"dms\" (123 45 10.5)."
+    },
+    "sky.sights.vertical": {
+        "help": "Task position: \"zenith\" = reading of the vertical circle, \"elevation\" = angle over the horizon."
+    },
+    "sky.sights.clock_correction_s": {
+        "help": "Added to the times [s]."
+    },
+    "sky.sights.sigma_reading_arcsec": {
+        "help": "One reading with the pointing [arcsec]."
+    },
+    "sky.sights.sigma_time_s": {
+        "help": "Random error of one time [s]."
+    },
+    "sky.sights.sigma_clock_s": {
+        "help": "Error of the watch common to all sights [s]."
+    },
+    "sky.sights.sigma_level_arcsec": {
+        "help": "Tilt of the vertical axis [arcsec]."
+    },
+    "sky.sights.sigma_instrument_arcsec": {
+        "help": "Error of the axes and of the vertical index [arcsec], used when one face is measured."
+    },
+    "sky.sights.sigma_site_m": {
+        "help": "Task azimuth: accuracy of the place [m]."
+    },
+    "sky.sights.refraction_error": {
+        "help": "Task position: error of the refraction as a share of it, in [0, 1]."
+    },
+    "sky.sights.significance": {
+        "help": "Level of the tests for gross errors, in (0, 1)."
     }
 }

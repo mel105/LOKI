@@ -3,9 +3,11 @@
         "options": [
             "daylight",
             "sun",
-            "time"
+            "time",
+            "azimuth",
+            "position"
         ],
-        "help": "daylight = sunrise, sunset, dawn, noon and length of days between two dates; sun = azimuth and elevation of the Sun for given places and times; time = conversion between UTC, UT1, TAI, TT, GPS, local and sidereal time."
+        "help": "daylight = sunrise, sunset, dawn, noon and length of days between two dates; sun = azimuth and elevation of the Sun for given places and times; time = conversion between UTC, UT1, TAI, TT, GPS, local and sidereal time; azimuth = azimuth of a target from theodolite readings to the Sun; position = latitude and longitude from measured elevations of the Sun. Both measurements are set in the section sights."
     },
     "sky.time_zone": {
         "help": "Time of the clock for the input and output: UTC, WET, CET (Slovakia, Czechia) or EET, the last three with European summer time. Another country: a difference from UTC, e.g. +05:30."
@@ -90,5 +92,53 @@
     },
     "sky.daylight.horizon_deg": {
         "help": "Task daylight. Elevation of the real horizon [deg], from -3 to 45. 0 = level horizon as in calendars, 5 = hills around a valley. Twilight does not depend on it."
+    },
+    "sky.sights.file": {
+        "help": "Tasks azimuth and position. Measurements relative to INPUT, one sight in a line. Azimuth: local time; face 1 or 2; edge of the Sun left, right or centre; reading to the Sun; reading to the target. Position: local time; face; edge lower, upper or centre; vertical reading. Examples: samples/INPUT/sun_azimuth.csv, sun_position.csv."
+    },
+    "sky.sights.delimiter": {
+        "help": "Column separator."
+    },
+    "sky.sights.angle_unit": {
+        "options": [
+            "gon",
+            "deg",
+            "dms"
+        ],
+        "help": "Unit of the readings. dms = degrees, minutes and seconds, e.g. 123 45 10.5."
+    },
+    "sky.sights.vertical": {
+        "options": [
+            "zenith",
+            "elevation"
+        ],
+        "help": "Task position. zenith = reading of the vertical circle from the zenith, in face 2 it is 360 deg minus the angle; elevation = angle over the horizon in both faces."
+    },
+    "sky.sights.clock_correction_s": {
+        "help": "Added to all times [s]. Watch 2 s ahead = -2."
+    },
+    "sky.sights.sigma_reading_arcsec": {
+        "help": "Standard deviation of one reading with the pointing [arcsec]. 1 mgon = 3.24 arcsec."
+    },
+    "sky.sights.sigma_time_s": {
+        "help": "Random error of one time [s], for a stopwatch in the hand about 0.2 to 0.5."
+    },
+    "sky.sights.sigma_clock_s": {
+        "help": "Error of the correction of the watch [s], the same in all sights. More sights do not remove it."
+    },
+    "sky.sights.sigma_level_arcsec": {
+        "help": "Tilt of the vertical axis of the theodolite [arcsec]. With the Sun high it acts more."
+    },
+    "sky.sights.sigma_instrument_arcsec": {
+        "help": "Error of the axes and of the vertical index [arcsec]. Used only when one face is measured, from both faces the program computes it."
+    },
+    "sky.sights.sigma_site_m": {
+        "help": "Task azimuth. Accuracy of the position of the place [m]."
+    },
+    "sky.sights.refraction_error": {
+        "help": "Task position. Error of the refraction as a share of it, 0.02 = 2 %."
+    },
+    "sky.sights.significance": {
+        "help": "Level of the tests for gross errors, 0.01 = one good measurement of a hundred is marked by mistake."
     }
 }
