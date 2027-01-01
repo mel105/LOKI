@@ -12,6 +12,9 @@ orbit_[dataset]_sky.csv:
 orbit_[dataset]_fit.csv:
     fit_models    how far the ellipse and the better models are from the measured positions
     fit_residuals measured minus determined position: up, along the flight and across it
+orbit_[dataset]_lagrange.csv:
+    mean_elements slow changes of the elements by the equations of Lagrange and the numerical orbit
+    force_rates   what each force does with each element
 """
 
 from __future__ import annotations
@@ -40,6 +43,9 @@ FORCES = (("flattening_km", "Flattening of the Earth (J2)", style.BLUE),
 MODELS = {"ellipse": ("Ellipse of Kepler", style.INK_SOFT), "flattening": ("+ flattening of the Earth", style.BLUE),
           "gravity": ("+ rest of the gravity field", "#00b894"), "moon": ("+ Moon", "#6a4ce2"),
           "sun": ("+ Sun", "#f2a600"), "sunlight": ("+ pressure of the sunlight", style.ORANGE)}
+RATES = {"flattening": ("Flattening (J2)", style.BLUE), "zonal": ("Other zonal terms", "#00b894"),
+         "resonance": ("Resonance", "#d63384"), "moon": ("Moon", "#6a4ce2"), "sun": ("Sun", "#f2a600"),
+         "sunlight": ("Sunlight", style.ORANGE)}
 SMALLEST_KM = 1e-6          # of the logarithmic axis
 MAX_TRACKS = 8              # passes on one sky
 MAX_DAYS = 60               # rows of the plot of passes
@@ -66,6 +72,12 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
                              "model_rms_m", "satellite"), PROGRAM)
         yield "fit_models", fit_models(t)
         yield "fit_residuals", fit_residuals(t)
+    elif suffix == "_lagrange":
+        t = Table(csv_path, ("mjd_local", "days", "a_km", "e", "inclination_deg", "node_deg", "perigee_deg", "force",
+                             "satellite"), PROGRAM)
+        yield "mean_elements", mean_elements(t)
+        if any(t.text("force")):
+            yield "force_rates", force_rates(t)
     else:
         t = Table(csv_path, ("pass", "azimuth_deg", "elevation_deg", "visible"), PROGRAM)
         if len(t["pass"]):
@@ -230,6 +242,83 @@ def fit_residuals(t: Table) -> Figure:
     handles, labels = axes[0].get_legend_handles_labels()
     if len(handles) > 1:
         fig.legend(handles, labels, loc="outside lower center", ncols=3)
+    return fig
+
+
+def mean_elements(t: Table) -> Figure:
+    compared = "numerical_a_km" in t
+    fig = style.figure(f"Slow changes of the orbit: {t.text('satellite')[0]}",
+                       "Mean elements by the equations of Lagrange"
+                       + (" and by the numerical orbit with the same forces" if compared else ""), 7.6)
+    axes = fig.subplots(3, 2, sharex=True)
+    date = style.mjd_to_date(t["mjd_local"])
+    dots = slice(None, None, max(1, len(date) // 25))
+
+    def turned(y: np.ndarray, near: np.ndarray) -> np.ndarray:
+        return near + (y - near + 180) % 360 - 180
+
+    for ax, column, label in zip(axes.flat, ("a_km", "e", "inclination_deg", "node_deg", "perigee_deg"),
+                                 ("Semi-major axis [km]", "Eccentricity", "Inclination [deg]", "Node [deg]",
+                                  "Argument of perigee [deg]")):
+        y, angle = t[column], column in ("node_deg", "perigee_deg")
+        if angle:
+            y = np.degrees(np.unwrap(np.radians(y)))
+        if compared:
+            swings, mean = t["osculating_" + column], t["numerical_" + column]
+            if angle:
+                swings, mean = turned(swings, y), turned(mean, y)
+            ax.plot(date, swings, color="#c9cdd2", lw=0.8, zorder=1, label="Numerical orbit")
+            ax.plot(date[dots], mean[dots], "o", ms=5, mfc="white", mec=style.ORANGE, mew=1.3, zorder=3,
+                    label="Numerical orbit without periodic changes")
+        ax.plot(date, y, color=style.BLUE, lw=2, zorder=2, label="Equations of Lagrange")
+        ax.set_ylabel(label)
+        ax.ticklabel_format(axis="y", useOffset=False, style="plain")
+        ax.margins(x=0.01)
+    last = axes[2, 1]
+    if compared:
+        for column, label, color in (("axis_difference_m", "Semi-major axis", style.BLUE),
+                                     ("shape_difference_m", "Shape", "#00b894"), ("plane_difference_m", "Plane", "#6a4ce2")):
+            last.plot(date, np.abs(t[column]), color=color, lw=1.4, label=label)
+        last.set_ylabel("Difference [m]")
+        last.set_ylim(0, 1.35 * max(float(np.nanmax(np.abs(t[c]))) for c in
+                                    ("axis_difference_m", "shape_difference_m", "plane_difference_m")) or 1.0)
+        last.legend(loc="upper left", ncols=3)
+        last.margins(x=0.01)
+    else:
+        last.set_visible(False)
+        axes[1, 1].tick_params(labelbottom=True)
+    for ax in axes[2]:
+        style.date_axis(ax)
+        ax.set_xlabel(f"Local time ({t.text('time_zone')[0]})")
+    fig.align_ylabels(axes)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower center", ncols=3)
+    return fig
+
+
+def force_rates(t: Table) -> Figure:
+    names = [name for name in t.text("force") if name]
+    fig = style.figure(f"What the forces do with the orbit: {t.text('satellite')[0]}",
+                       "Mean change of the elements in one day, each element has its own scale", 1.9 + 0.42 * len(names))
+    axes = fig.subplots(1, 5, sharey=True)
+    for ax, column, scale, label in zip(axes, ("force_a_m_day", "force_e_day", "force_inclination_deg_day",
+                                               "force_node_deg_day", "force_perigee_deg_day"), (1, 1e6, 1, 1, 1),
+                                        ("Semi-major axis\n[m]", "Eccentricity\n[millionths]", "Inclination\n[deg]",
+                                         "Node\n[deg]", "Argument of perigee\n[deg]")):
+        values = t[column][:len(names)] * scale
+        largest = float(np.nanmax(np.abs(values))) or 1.0
+        for row, (name, value) in enumerate(zip(names, values)):
+            ax.barh(row, value, height=0.5, color=RATES[name][1])
+            side = -1 if value > 0 else 1       # the number is on the free side of the axis
+            small = abs(value) < 1e-3 * largest
+            ax.text(side * 0.06 * largest, row, "0" if small else style.signed(value, 2), va="center",
+                    ha="left" if side > 0 else "right", fontsize=8.5, color=style.INK)
+        ax.axvline(0, color=style.INK_SOFT, lw=0.9)
+        ax.set_xlim(-1.15 * largest, 1.15 * largest)
+        ax.set_xticks([])
+        ax.set_title(label, fontsize=9.5)
+        ax.grid(visible=False)
+    axes[0].set_yticks(range(len(names)), [RATES[name][0] for name in names])
+    axes[0].set_ylim(len(names) - 0.5, -0.5)
     return fig
 
 

@@ -109,7 +109,8 @@ MODULES: List[Module] = [
            input_key="sky.sun.file"),
     Module("orbit", "Satellite orbits", "geodesy", "loki_orbit", "loki_orbit",
            "orbit.json", "Track of a satellite on the map, passes over your place, Keplerian elements, "
-           "how the forces change the orbit, and the orbit determined from measured positions.",
+           "how the forces change the orbit, slow changes by the equations of Lagrange, and the orbit "
+           "determined from measured positions.",
            input_key="orbit.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",

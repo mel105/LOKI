@@ -66,6 +66,7 @@ add_library(loki_geodesy STATIC
     src/earthOrientation.cpp
     src/twoLineElements.cpp
     src/satelliteOrbit.cpp
+    src/lagrangeOrbit.cpp
     src/satellitePass.cpp
     src/orbitConfigLoader.cpp
     src/orbitFit.cpp

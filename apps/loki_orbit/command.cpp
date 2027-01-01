@@ -20,6 +20,8 @@ const loki::app::AppSpec SPEC{
         "    elements -- Keplerian elements, position and velocity of all the orbits in the file\n"
         "    fit      -- orbit by least squares from positions: name; epoch; x; y; z [m] and standard\n"
         "                deviations [m], with the accuracy and a comparison of simpler models\n"
+        "    lagrange -- slow changes of the mean elements by the equations of Lagrange, what each force\n"
+        "                causes, and a comparison with the numerical orbit\n"
         "\norbit.source, content of orbit.file:\n"
         "    tle      -- two-line elements (celestrak.org), computed by SGP4\n"
         "    elements -- name; epoch; semi-major axis [km]; eccentricity; inclination; node;\n"

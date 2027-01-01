@@ -25,6 +25,9 @@
             "outliers": "report",
             "significance": 0.001
         },
+        "lagrange": {
+            "compare": true
+        },
         "interval": {
             "start": "",
             "hours": 6.0,

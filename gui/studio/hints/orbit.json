@@ -4,9 +4,10 @@
             "orbit",
             "passes",
             "elements",
-            "fit"
+            "fit",
+            "lagrange"
         ],
-        "help": "orbit = positions of one satellite, its track on the map and how the forces change the orbit; passes = when and where the satellites are seen from your place; elements = Keplerian elements, position and velocity of all the orbits in the file; fit = the opposite way, the orbit of a satellite from its measured positions by least squares."
+        "help": "orbit = positions of one satellite, its track on the map and how the forces change the orbit; passes = when and where the satellites are seen from your place; elements = Keplerian elements, position and velocity of all the orbits in the file; fit = the opposite way, the orbit of a satellite from its measured positions by least squares; lagrange = slow changes of the orbit for weeks and months, what each force does, and the inclination of a Sun-synchronous orbit."
     },
     "orbit.source": {
         "options": [
@@ -23,7 +24,7 @@
         "help": "Column separator, not used for tle."
     },
     "orbit.satellite": {
-        "help": "Name or catalogue number of the satellite, e.g. 25544 for the ISS. Empty = the first one in the tasks orbit and fit, all of them in the other tasks."
+        "help": "Name or catalogue number of the satellite, e.g. 25544 for the ISS. Empty = the first one in the tasks orbit, fit and lagrange, all of them in the other tasks."
     },
     "orbit.epoch_scale": {
         "options": [
@@ -86,6 +87,9 @@
     "orbit.fit.significance": {
         "help": "Task fit. Chance that good data have any suspicious position, e.g. 0.001."
     },
+    "orbit.lagrange.compare": {
+        "help": "Task lagrange. Computes the numerical orbit with the same forces too and compares the elements. Turn it off for long intervals of low satellites, the equations of Lagrange alone are much faster."
+    },
     "orbit.interval.start": {
         "help": "Local date and time of the beginning, e.g. 2027-06-21 20:00. Empty = the epoch of the orbit."
     },
@@ -93,7 +97,7 @@
         "help": "Length of the interval [h]."
     },
     "orbit.interval.step_minutes": {
-        "help": "Task orbit. Step of the positions [min], for low satellites at most 2."
+        "help": "Step of the output in the tasks orbit and lagrange [min]. Task orbit: for low satellites at most 2. Task lagrange: 60 is enough for days, 700 for a year. A step that is a simple part of the revolution, e.g. 360 for GPS, hides the periodic changes in the plot."
     },
     "orbit.site.name": {
         "help": "Task passes. Name of your place."

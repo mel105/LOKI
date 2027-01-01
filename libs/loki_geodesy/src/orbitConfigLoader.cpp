@@ -39,7 +39,7 @@ OrbitConfig OrbitConfigLoader::parse(const nlohmann::json& j)
     c.anomaly         = j.value("anomaly", c.anomaly);
     c.timeZone        = j.value("time_zone", c.timeZone);
     c.minElevationDeg = j.value("min_elevation_deg", c.minElevationDeg);
-    requireOneOf("orbit.task", c.task, {"orbit", "passes", "elements", "fit"});
+    requireOneOf("orbit.task", c.task, {"orbit", "passes", "elements", "fit", "lagrange"});
     requireOneOf("orbit.source", c.source, {"tle", "elements", "state"});
     requireOneOf("orbit.epoch_scale", c.epochScale, {"utc", "ut1", "tai", "tt", "gps", "local"});
     requireOneOf("orbit.frame", c.frame, {"gcrs", "ecef"});
@@ -66,6 +66,8 @@ OrbitConfig OrbitConfigLoader::parse(const nlohmann::json& j)
     requireOneOf("orbit.fit.variance", c.fit.variance, {"a_posteriori", "a_priori"});
     requireOneOf("orbit.fit.outliers", c.fit.outliers, {"report", "remove"});
     if (!(c.fit.significance > 0.0 && c.fit.significance < 1.0)) fail("fit.significance must be between 0 and 1.");
+
+    c.lagrange.compare = section("lagrange").value("compare", c.lagrange.compare);
 
     const nlohmann::json interval = section("interval");
     c.interval.start              = interval.value("start", c.interval.start);
