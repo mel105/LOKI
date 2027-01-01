@@ -9,7 +9,7 @@
         ]
     },
     "deformation.task": {
-        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load, \"mining\" = subsidence over mined panels."
+        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load, \"mining\" = subsidence over mined panels, \"plate\" = rotation of tectonic plates."
     },
     "deformation.epoch1.file": {
         "help": "Coordinates of the first epoch, relative to INPUT/; a file that is not there is looked for in the CSV results."
@@ -106,5 +106,29 @@
     },
     "deformation.mining.map_margin": {
         "help": "Space around the panels in the map, in radii of influences, in [0, 10]."
+    },
+    "deformation.plate.file": {
+        "help": "Stations with velocities, relative to INPUT/."
+    },
+    "deformation.plate.delimiter": {
+        "help": "Column separator."
+    },
+    "deformation.plate.velocity_sigma_mm": {
+        "help": "Accuracy of the velocities to the east and north [mm/yr] when it is not in the file."
+    },
+    "deformation.plate.added_sigma_mm": {
+        "help": "Another error added to all velocities [mm/yr]."
+    },
+    "deformation.plate.estimate_origin_rate": {
+        "help": "Estimate also a velocity of the origin of the frame, common to all plates."
+    },
+    "deformation.plate.variance": {
+        "help": "Accuracy of the results: \"a_posteriori\" = from the fit, \"a_priori\" = from the accuracy of the velocities."
+    },
+    "deformation.plate.outliers": {
+        "help": "\"report\" = stations that move differently are only marked, \"remove\" = they are left out, the worst one first."
+    },
+    "deformation.plate.excluded_stations": {
+        "help": "Names of stations that are not used, only compared with the model."
     }
 }

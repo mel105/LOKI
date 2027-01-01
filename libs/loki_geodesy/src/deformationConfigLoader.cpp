@@ -63,6 +63,27 @@ MiningConfig parseMining(const nlohmann::json& j)
     return c;
 }
 
+PlateConfig parsePlate(const nlohmann::json& j)
+{
+    const std::string key = "ConfigLoader: deformation.plate.";
+    PlateConfig       c;
+    c.file             = j.value("file", c.file);
+    c.delimiter        = j.value("delimiter", c.delimiter);
+    c.velocitySigmaMm  = j.value("velocity_sigma_mm", c.velocitySigmaMm);
+    c.addedSigmaMm     = j.value("added_sigma_mm", c.addedSigmaMm);
+    c.originRate       = j.value("estimate_origin_rate", c.originRate);
+    c.variance         = j.value("variance", c.variance);
+    c.outliers         = j.value("outliers", c.outliers);
+    c.excludedStations = j.value("excluded_stations", c.excludedStations);
+    if (c.file.empty()) throw ConfigException(key + "file must not be empty.");
+    if (c.delimiter.size() != 1) throw ConfigException(key + "delimiter must be one character.");
+    if (!(c.velocitySigmaMm > 0.0)) throw ConfigException(key + "velocity_sigma_mm must be positive.");
+    if (!(c.addedSigmaMm >= 0.0)) throw ConfigException(key + "added_sigma_mm must not be negative.");
+    geodesyjson::requireOneOf("deformation.plate.variance", c.variance, {"a_posteriori", "a_priori"});
+    geodesyjson::requireOneOf("deformation.plate.outliers", c.outliers, {"report", "remove"});
+    return c;
+}
+
 CrustLoadConfig parseLoad(const nlohmann::json& j)
 {
     constexpr double MAX_MARGIN = 20.0;
@@ -112,7 +133,7 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
     DeformationConfig cfg;
     cfg.task                = j.value("task", cfg.task);
     cfg.planeAxes           = j.value("plane_axes", cfg.planeAxes);
-    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load", "mining"});
+    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load", "mining", "plate"});
     geodesyjson::requireOneOf("deformation.plane_axes", cfg.planeAxes, {"en", "yx"});
     if (cfg.task == "load") {
         cfg.load = parseLoad(j.value("load", nlohmann::json::object()));
@@ -122,19 +143,23 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
         cfg.mining = parseMining(j.value("mining", nlohmann::json::object()));
         return cfg;
     }
+    cfg.significance        = j.value("significance", cfg.significance);
+    cfg.confidenceLevel     = j.value("confidence_level", cfg.confidenceLevel);
+    requireShare("significance", cfg.significance);
+    requireShare("confidence_level", cfg.confidenceLevel);
+    if (cfg.task == "plate") {
+        cfg.plate = parsePlate(j.value("plate", nlohmann::json::object()));
+        return cfg;
+    }
     cfg.epoch1              = parseFile(j, "epoch1");
     cfg.epoch2              = parseFile(j, "epoch2");
     cfg.datum               = j.value("datum", cfg.datum);
     cfg.referencePoints     = j.value("reference_points", cfg.referencePoints);
-    cfg.significance        = j.value("significance", cfg.significance);
     cfg.power               = j.value("power", cfg.power);
-    cfg.confidenceLevel     = j.value("confidence_level", cfg.confidenceLevel);
     cfg.degreesOfFreedom    = j.value("degrees_of_freedom", cfg.degreesOfFreedom);
     cfg.minTriangleAngleDeg = j.value("min_triangle_angle_deg", cfg.minTriangleAngleDeg);
     geodesyjson::requireOneOf("deformation.datum", cfg.datum, {"given", "shift", "rigid", "similarity"});
-    requireShare("significance", cfg.significance);
     requireShare("power", cfg.power);
-    requireShare("confidence_level", cfg.confidenceLevel);
     if (!(cfg.power > cfg.significance)) {
         throw ConfigException("ConfigLoader: deformation.power must be larger than significance.");
     }

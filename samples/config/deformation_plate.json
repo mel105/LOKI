@@ -1,0 +1,21 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "deformation": {
+        "task": "plate",
+        "significance": 0.01,
+        "confidence_level": 0.95,
+        "plate": {
+            "file": "plate_stations.csv",
+            "delimiter": ";",
+            "velocity_sigma_mm": 0.5,
+            "added_sigma_mm": 0.0,
+            "estimate_origin_rate": false,
+            "variance": "a_posteriori",
+            "outliers": "remove",
+            "excluded_stations": []
+        }
+    }
+}

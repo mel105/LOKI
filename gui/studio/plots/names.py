@@ -55,7 +55,7 @@ PLOTTERS: Dict[str, CsvNames] = {
     "helmert": CsvNames(prefix="helmert_", suffixes=("_points", "_parameters")),
     "network": CsvNames(prefix="network_", suffixes=("_points", "_observations", "_closures", "_covariance", "_positions", "_measurements")),
     "deformation": CsvNames(prefix="deformation_", suffixes=("_points", "_strain", "_map", "_distance",
-                                                             "_ground", "_history")),
+                                                             "_ground", "_history", "_stations", "_poles")),
     "sky": CsvNames(prefix="sky_", suffixes=("_ut1", "_sun", "_days", "_paths",
                                                "_azimuth", "_position")),
     "orbit": CsvNames(prefix="orbit_", suffixes=("_fit", "_track", "_passes", "_sky")),

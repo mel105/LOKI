@@ -48,6 +48,16 @@
             ],
             "map_points": 61,
             "map_margin": 1.2
+        },
+        "plate": {
+            "file": "plate_stations.csv",
+            "delimiter": ";",
+            "velocity_sigma_mm": 0.5,
+            "added_sigma_mm": 0.0,
+            "estimate_origin_rate": false,
+            "variance": "a_posteriori",
+            "outliers": "report",
+            "excluded_stations": []
         }
     }
 }

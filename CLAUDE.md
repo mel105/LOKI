@@ -328,7 +328,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   polygon along its sides. Plots are in `plots/crust_load.py`. "mining" runs `MiningAnalyzer`
   (report in `miningReport.cpp`, plots in `plots/mining.py`): `finalState()` of the Knothe model is
   exact along the sides of a panel, `minedStrips()` divides it by the time of mining. Tables with
-  areas and points of both tasks are read by `src/areaTable.hpp`.
+  areas and points of both tasks are read by `src/areaTable.hpp`. "plate" runs `PlateAnalyzer` (report in
+  `plateReport.cpp`, plots in `plots/plates.py`): `estimatePlateMotion()` gives Euler poles of several plates at once,
+  a station is tested against the model without it; checked with IGb20 against the plate model of ITRF2020.
   `loki_sky` (`SkyAnalyzer`, report in `skyReport.cpp`, config in `skyConfig.hpp`): tasks `time`, `sun`,
   `daylight`. `SkyTime` holds one instant (TAI as two parts) and converts UTC, UT1, TAI, TT, GPS and
   sidereal time by ERFA; do not add seconds to UTC fractions of a day, days with a leap second are longer.

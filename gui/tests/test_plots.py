@@ -513,6 +513,12 @@ def program_tables() -> dict:
             ("deformation_T_distance.csv",
              {"distance_m": [1, 100, 1000, 1e6], "up_m_per_kg": [-1e-10, -1e-12, -1e-13, -1e-17],
               "away_m_per_kg": [-1e-11, -1e-13, -1e-14, -1e-18]}, ["distance"]),
+            ("deformation_T_stations.csv", plate_stations(), ["plate_velocities", "plate_differences"]),
+            ("deformation_T_poles.csv",
+             {"plate": ["P", "Q", "Q"], "relative_to": ["frame", "frame", "P"], "latitude_deg": [55, -62, 10],
+              "longitude_deg": [-99, 110, 20], "rate_deg_myr": [0.25, 0.67, 0.9], "ellipse_a_deg": [2, 1, 1],
+              "ellipse_b_deg": [1, 1, 1], "ellipse_azimuth_deg": [30, 0, 0], "confidence": [0.95]},
+             ["plate_poles"]),
             ("deformation_T_ground.csv", mine_map(),
              ["mine_subsidence", "mine_strain", "mine_development"]),
             ("deformation_T_history.csv",
@@ -559,6 +565,19 @@ def program_tables() -> dict:
             ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
              ["trajectory", "motion"])],
     }
+
+
+def plate_stations():
+    """Four stations on both sides of the 180 degrees meridian and a place without a velocity."""
+    nan = float("nan")
+    return {"station": ["S1", "S2", "S3", "S4", "own"], "plate": ["P"] * 5,
+            "result": ["moves with the plate"] * 2 + ["MOVES DIFFERENTLY", "left out by you", "computed"],
+            "latitude_deg": [-10, 5, 0, 12, 3], "longitude_deg": [170, 175, -178, -170, 179],
+            "velocity_e_mm": [-60, -61, -10, -60, nan], "velocity_n_mm": [30, 31, 30, 30, nan],
+            "model_e_mm": [-60.2] * 5, "model_n_mm": [30.1] * 5,
+            "difference_e_mm": [0.2, -0.8, 50.2, 0.2, nan], "difference_n_mm": [-0.1, 0.9, -0.1, -0.1, nan],
+            "ellipse_a_mm": [0.5] * 4 + [nan], "ellipse_b_mm": [0.3] * 4 + [nan],
+            "ellipse_azimuth_deg": [20] * 4 + [nan], "confidence": [0.95]}
 
 
 def plan_points() -> dict:
@@ -787,6 +806,19 @@ class AllProgramsTest(unittest.TestCase):
             self.assertEqual([t.split(":")[0] for t in titles[:2]], ["2025-01-01", "final"])
             write_table(path, {k: v[30:] if len(v) > 1 else v for k, v in table.items()})
             self.assertNotIn("mine_development", dict(deformation.figures(path)))
+
+    def test_plates(self):
+        """The Pacific is not cut at 180 degrees; a wrong station does not hide the others."""
+        from studio.plots import deformation
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deformation_T_stations.csv")
+            write_table(path, plate_stations())
+            ax = dict(deformation.figures(path))["plate_differences"].axes[0]
+            west, east = ax.get_xlim()
+            self.assertLess(east - west, 60)
+            texts = [t.get_text() for t in ax.texts]
+            self.assertIn("S3 (50 mm)", texts)
+            self.assertNotIn("own", texts)          # it has no velocity
 
     def test_horizontal_network(self):
         """Fixed points have no ellipse; a left out value outside the axis is written there."""

@@ -500,6 +500,44 @@ def mining() -> None:
     ], [f"R{i + 1};{480900 + 130 * i};{5390700 + 20 * i}" for i in range(10)])
 
 
+def tectonic_plates() -> None:
+    """Velocities of synthetic stations on three rigid plates, three of them move differently."""
+    rng = random.Random(20270101)
+    a, e2 = 6378137.0, 0.00669438002290
+    mm_per_mas = 1000.0 * math.pi / (180.0 * 3600.0 * 1000.0)
+    plates = {      # rotation [mas/yr], box of the stations, count
+        "EURASIA": ((-0.085, -0.519, 0.753), (46, 60, -3, 45), 14),
+        "AFRICA": ((0.090, -0.585, 0.717), (-32, 28, -8, 28), 10),
+        "NORTH_AMERICA": ((0.045, -0.666, -0.098), (30, 48, -98, -68), 9)}
+    places = {"Bratislava": (48.15, 17.11), "Kosice": (48.72, 21.26), "Lisbon": (38.72, -9.14)}
+    odd = {"E05": (1.9, -2.3), "A03": (-2.6, 1.2), "N07": (0.4, 3.1)}      # [mm/yr]
+
+    def velocity(w, lat, lon):
+        b, l = math.radians(lat), math.radians(lon)
+        n = a / math.sqrt(1 - e2 * math.sin(b) ** 2)
+        p = (n * math.cos(b) * math.cos(l), n * math.cos(b) * math.sin(l), n * (1 - e2) * math.sin(b))
+        v = [mm_per_mas * (w[i - 2] * p[i - 1] - w[i - 1] * p[i - 2]) for i in range(3)]
+        return (-math.sin(l) * v[0] + math.cos(l) * v[1],
+                -math.sin(b) * (math.cos(l) * v[0] + math.sin(l) * v[1]) + math.cos(b) * v[2])
+
+    rows = []
+    for plate, (w, (south, north, west, east), count) in plates.items():
+        for i in range(count):
+            name = f"{plate[0]}{i + 1:02d}"
+            lat, lon = rng.uniform(south, north), rng.uniform(west, east)
+            s_east, s_north = rng.uniform(0.15, 0.35), rng.uniform(0.15, 0.35)
+            east_, north_ = velocity(w, lat, lon)
+            shift = odd.get(name, (0.0, 0.0))
+            rows.append(f"{name};{lat:.4f};{lon:.4f};{east_ + shift[0] + rng.gauss(0, s_east):.2f};"
+                        f"{north_ + shift[1] + rng.gauss(0, s_north):.2f};{s_east:.2f};{s_north:.2f};0;{plate}")
+    rows += [f"{name};{lat};{lon};;;;;;EURASIA" for name, (lat, lon) in places.items()]
+    write("plate_stations.csv", [
+        "# LOKI sample data -- synthetic stations, the plates turn like those of the model ITRF2020",
+        "# E05, A03 and N07 move differently. Without a velocity it is only computed.",
+        "# station;latitude;longitude[deg];vE;vN;sigma E;sigma N[mm/yr];correlation;plate",
+    ], rows)
+
+
 def sky() -> None:
     """Times around a leap second and today, places for the position of the Sun."""
     write("sky_times.csv", [
@@ -590,6 +628,7 @@ def main() -> None:
     deformation(rng)
     crust_load()
     mining()
+    tectonic_plates()
     sky()
     orbits()
     spatial_network()
