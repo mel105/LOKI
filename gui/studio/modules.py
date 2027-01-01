@@ -102,6 +102,10 @@ MODULES: List[Module] = [
            "deformation.json", "Movements of points between two epochs with a test of what really "
            "moved, the strain tensor of the area, sinking of the crust under a load, and "
            "subsidence over a mine.", input_key="deformation.epoch1.file"),
+    Module("sky", "Time and sky", "geodesy", "loki_sky", "loki_sky",
+           "sky.json", "Sunrise, sunset and length of days, azimuth and elevation of the Sun, and "
+           "conversion between UTC, UT1, GPS, sidereal time and Julian dates.",
+           input_key="sky.sun.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),

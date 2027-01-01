@@ -42,6 +42,7 @@ const std::array COMMANDS{
     Command{"qc", "loki_qc", "quality control report", &loki::cmd::qc},
     Command{"regression", "loki_regression", "regression analysis", &loki::cmd::regression},
     Command{"simulate", "loki_simulate", "synthetic series and parametric bootstrap", &loki::cmd::simulate},
+    Command{"sky", "loki_sky", "time scales, position of the Sun, sunrise and sunset", &loki::cmd::sky},
     Command{"spatial", "loki_spatial", "2-D spatial interpolation", &loki::cmd::spatial},
     Command{"spectral", "loki_spectral", "spectral analysis (FFT, Lomb-Scargle)", &loki::cmd::spectral},
     Command{"spline", "loki_spline", "B-spline approximation", &loki::cmd::spline},

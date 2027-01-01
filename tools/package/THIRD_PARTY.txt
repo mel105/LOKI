@@ -20,6 +20,11 @@ GeographicLib, C version 2.2 (compiled into the programs)
   Copyright (c) 2012-2025 Charles Karney. Licence: MIT, see GeographicLib/.
   Source: https://github.com/geographiclib/geographiclib-c
 
+ERFA 2.0.1 (compiled into the programs)
+  Copyright (C) 2013-2021, NumFOCUS Foundation. Licence: BSD 3-clause, see ERFA/.
+  Derived, with permission, from the SOFA library of the International
+  Astronomical Union. Source: https://github.com/liberfa/erfa
+
 CRX2RNX 4.1.0 (tools/hatanaka/)
   RNXCMP software, Copyright (c) 2007 Geospatial Information Authority of Japan.
   Compiled from the unmodified source. Licence: RNXCMP/LICENSE.txt.

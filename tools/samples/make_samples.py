@@ -411,6 +411,20 @@ def mining() -> None:
     ], [f"R{i + 1};{480900 + 130 * i};{5390700 + 20 * i}" for i in range(10)])
 
 
+def sky() -> None:
+    """Times around a leap second and today, places for the position of the Sun."""
+    write("sky_times.csv", [
+        "# LOKI sample data -- times in UTC, one in a line",
+    ], ["1999-12-31 23:59:59.5", "2016-12-31 23:59:60", "2017-01-01 00:00:00", "2024-03-15 12:00:00",
+        "2027-01-01 12:00:00"])
+    write("sun_places.csv", [
+        "# LOKI sample data -- places and times for the position of the Sun",
+        "# place;lat[deg];lon[deg];h[m];local time (sky.time_zone)",
+    ], [f"{place};{time}" for place in ("Bratislava;48.1500;17.1100;180", "Kosice;48.7200;21.2600;250",
+                                        "Tromso;69.6500;18.9600;50", "Nairobi;-1.2900;36.8200;1700")
+        for time in ("2027-03-20 10:00:00", "2027-06-21 13:00:00", "2027-12-22 09:30:00")])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -429,6 +443,7 @@ def main() -> None:
     deformation(rng)
     crust_load()
     mining()
+    sky()
 
 
 if __name__ == "__main__":

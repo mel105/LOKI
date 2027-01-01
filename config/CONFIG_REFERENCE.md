@@ -9063,3 +9063,115 @@ With `"task": "mining"`:
   strain can be larger than at the end.
 - **Limits.** The seam is horizontal in each panel and the rock without large faults. The
   parameters differ from mine to mine: find them from levelling over panels already mined out.
+
+---
+
+# 29. loki_sky
+
+`loki_sky` computes with time and the Sun: sunrise, sunset and length of days at a place,
+azimuth and elevation of the Sun at any time, and conversion between time scales.
+
+---
+
+## 29.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "sky": {
+        "time_zone": "CET",
+        "site": { "name": "Banska_Bystrica", "lat": 48.7363, "lon": 19.1462, "h": 405.0 },
+        "daylight": { "start": "2027-01-01", "end": "2027-12-31" }
+    }
+}
+```
+
+The Sun during one day: `"task": "sun"` and
+`"sun": { "start": "2027-06-21 04:00", "end": "2027-06-21 21:30" }`.
+
+Time scales: `"task": "time"` and `"time": { "file": "sky_times.csv" }`.
+
+---
+
+## 29.2 Keys of the section sky
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `task` | string | `"daylight"` | `"daylight"` = sunrise, sunset and length of days, `"sun"` = position of the Sun, `"time"` = time scales. |
+| `time_zone` | string | `"CET"` | Time of the clock: `"UTC"`, `"WET"`, `"CET"`, `"EET"` (with European summer time), or a difference such as `"+05:30"`. |
+| `ut1` | string | `"table"` | `"table"` = UT1 from a table of the IERS in the program, `"value"` = UTC + `dut1_s`. |
+| `dut1_s` | double | `0.0` | UT1 - UTC [s], from -0.9 to 0.9. |
+| `site.name` | string | `"site"` | Name of the place, also a part of the names of the output files. |
+| `site.lat` | double | `0.0` | Latitude [deg]. |
+| `site.lon` | double | `0.0` | Longitude [deg], east is positive. |
+| `site.h` | double | `0.0` | Height [m], from -500 to 9000. |
+| `atmosphere.pressure_hpa` | double | `0.0` | Pressure at the place [hPa]. `0` = standard pressure at its height. |
+| `atmosphere.temperature_c` | double | `10.0` | Temperature of the air [C]. |
+| `atmosphere.humidity` | double | `0.5` | Relative humidity, in [0, 1]. |
+| `time.file` | string | required | Task time: times, one in a line, relative to `INPUT/`. |
+| `time.delimiter` | string | `";"` | Column separator. |
+| `time.format` | string | `"calendar"` | `"calendar"`, `"jd"`, `"mjd"` or `"gps_week"`. |
+| `time.scale` | string | `"utc"` | Scale of the input: `"local"`, `"utc"`, `"ut1"`, `"tai"`, `"tt"` or `"gps"`. |
+| `sun.file` | string | `""` | Task sun: places and times, relative to `INPUT/`. Empty = the site from `sun.start` to `sun.end`. |
+| `sun.delimiter` | string | `";"` | Column separator. |
+| `sun.start` | string | `""` | First local date and time. |
+| `sun.end` | string | `""` | Last local date and time. |
+| `sun.step_minutes` | double | `10.0` | Step [min]. |
+| `daylight.start` | string | required | Task daylight: first date. |
+| `daylight.end` | string | required | Last date, at most 10 years after the first one. |
+| `daylight.horizon_deg` | double | `0.0` | Elevation of the real horizon for sunrise and sunset [deg], in [-3, 45]. |
+
+---
+
+## 29.3 Input files
+
+Lines with `#` are comments. Task time, one time in a line:
+
+```
+2016-12-31 23:59:60        calendar, a leap second
+60384.5                    mjd
+2305;475218.0              gps_week: week; second of the week
+```
+
+Task sun, the time is local by `time_zone`:
+
+```
+# place;latitude[deg];longitude[deg];height[m];local time
+Bratislava;48.1500;17.1100;180;2027-06-21 13:00:00
+```
+
+Years 1972 to 2100 are possible; UTC with leap seconds exists since 1972.
+
+---
+
+## 29.4 Output files
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `sky_[site]_protocol.txt` | `PROTOCOLS/` | Task daylight: seasons and the table of days. |
+| `sky_[site]_days.csv` | `CSV/` | Sunrise, noon, sunset and three twilights in hours of the local clock, length, elevation at noon, declination, equation of time, azimuths of sunrise and sunset. |
+| `sky_[site]_paths.csv` | `CSV/` | Paths of the Sun over the horizon during the year, for the plot. |
+| `sky_[file]_sun.csv` | `CSV/` | Task sun: azimuth, elevation without and with refraction, their change in one second, length of a shadow, right ascension, declination, distance. Without a file the name has the site. |
+| `sky_[file]_times.csv` | `CSV/` | Task time: every time in all scales, Julian dates, GPS week, sidereal time. |
+| `sky_[file]_ut1.csv` | `CSV/` | UT1 - UTC since 1972, for the plot. |
+
+---
+
+## 29.5 How it is computed
+
+- **Time scales** and the position of the Earth come from the library ERFA, which implements the
+  standards of the International Astronomical Union. Compared with the JPL ephemeris DE421 the
+  direction to the Sun differs by up to 0.01 arcsec.
+- **UT1** follows the rotation of the Earth, which cannot be computed ahead exactly. The program has
+  a table of measured values (IERS C04, every 30 days, error below 0.01 s). After its end the last
+  value is kept and the protocol says so. An error of 0.1 s turns the Sun by 1.5 arcsec.
+- **Motion of the pole** is not included, it changes the azimuth and the elevation by at most
+  about 0.6 arcsec.
+- **Refraction** is integrated through a standard atmosphere with the pressure, temperature and
+  humidity of the place. Under 5 degrees over the horizon the real air can differ by minutes of arc.
+- **Sunrise and sunset**: the upper edge of the Sun is on the horizon and the air lifts it by
+  34 minutes of arc, as in almanacs. The pressure and temperature of the config are not used here.
+- **Twilight**: the centre of the Sun is 6 (civil), 12 (nautical) and 18 (astronomical) degrees
+  under the horizon.
+- **Equation of time** is the sundial minus the mean solar time.

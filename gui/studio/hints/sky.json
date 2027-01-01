@@ -1,0 +1,94 @@
+{
+    "sky.task": {
+        "options": [
+            "daylight",
+            "sun",
+            "time"
+        ],
+        "help": "daylight = sunrise, sunset, dawn, noon and length of days between two dates; sun = azimuth and elevation of the Sun for given places and times; time = conversion between UTC, UT1, TAI, TT, GPS, local and sidereal time."
+    },
+    "sky.time_zone": {
+        "help": "Time of the clock for the input and output: UTC, WET, CET (Slovakia, Czechia) or EET, the last three with European summer time. Another country: a difference from UTC, e.g. +05:30."
+    },
+    "sky.ut1": {
+        "options": [
+            "table",
+            "value"
+        ],
+        "help": "Rotation of the Earth. table = UT1 from a table of the IERS inside the program, after its end the last value stays; value = UTC + dut1_s."
+    },
+    "sky.dut1_s": {
+        "help": "UT1 - UTC [s] for ut1 = value, from the IERS Bulletin A, e.g. -0.0712. An error of 0.1 s turns the Sun by 1.5 arcsec."
+    },
+    "sky.site.name": {
+        "help": "Name of the place, also a part of the names of the output files."
+    },
+    "sky.site.lat": {
+        "help": "Latitude [deg], north is positive."
+    },
+    "sky.site.lon": {
+        "help": "Longitude [deg], east is positive."
+    },
+    "sky.site.h": {
+        "help": "Height [m]. It changes the pressure of the air and so the refraction. The horizon stays level, see horizon_deg."
+    },
+    "sky.atmosphere.pressure_hpa": {
+        "help": "Pressure at the place (not reduced to the sea level) [hPa]. 0 = standard pressure at the height of the place."
+    },
+    "sky.atmosphere.temperature_c": {
+        "help": "Temperature of the air [C]."
+    },
+    "sky.atmosphere.humidity": {
+        "help": "Relative humidity from 0 to 1."
+    },
+    "sky.time.file": {
+        "help": "Task time. File with times relative to INPUT, one in a line. Example: samples/INPUT/sky_times.csv."
+    },
+    "sky.time.delimiter": {
+        "help": "Task time. Column separator, used for gps_week."
+    },
+    "sky.time.format": {
+        "options": [
+            "calendar",
+            "jd",
+            "mjd",
+            "gps_week"
+        ],
+        "help": "Task time. calendar = 2027-06-21 12:00:00; jd = Julian date; mjd = modified Julian date; gps_week = week;second of the week."
+    },
+    "sky.time.scale": {
+        "options": [
+            "utc",
+            "local",
+            "ut1",
+            "tai",
+            "tt",
+            "gps"
+        ],
+        "help": "Task time. Time scale of the input, local = time_zone. With gps_week it is always GPS time."
+    },
+    "sky.sun.file": {
+        "help": "Task sun. Places and times relative to INPUT, in a line: name; latitude; longitude [deg]; height [m]; local date and time. Empty = the site, from start to end."
+    },
+    "sky.sun.delimiter": {
+        "help": "Task sun. Column separator."
+    },
+    "sky.sun.start": {
+        "help": "Task sun without a file. First local date and time, e.g. 2027-06-21 04:00."
+    },
+    "sky.sun.end": {
+        "help": "Task sun without a file. Last local date and time."
+    },
+    "sky.sun.step_minutes": {
+        "help": "Task sun without a file. Step between the positions [min]."
+    },
+    "sky.daylight.start": {
+        "help": "Task daylight. First date, e.g. 2027-01-01."
+    },
+    "sky.daylight.end": {
+        "help": "Task daylight. Last date, at most 10 years after the first one."
+    },
+    "sky.daylight.horizon_deg": {
+        "help": "Task daylight. Elevation of the real horizon [deg], from -3 to 45. 0 = level horizon as in calendars, 5 = hills around a valley. Twilight does not depend on it."
+    }
+}
