@@ -40,15 +40,28 @@ struct MiningConfig {
     double      mapMargin{ 1.2 };       ///< Around the panels, in radii of influences, in [0, 10].
 };
 
+/// @brief Settings of the task "plate" (JSON section "deformation.plate").
+struct PlateConfig {
+    std::string file{};                 ///< Stations with velocities, relative to INPUT/.
+    std::string delimiter{ ";" };
+    double      velocitySigmaMm{ 0.5 }; ///< Accuracy of a velocity [mm/yr], unless it is in the file.
+    double      addedSigmaMm{ 0.0 };    ///< Added to all accuracies as another error [mm/yr].
+    bool        originRate{ false };    ///< Estimate a common velocity of the origin of the frame.
+    std::string variance{ "a_posteriori" };     ///< "a_posteriori" | "a_priori"
+    std::string outliers{ "report" };   ///< "report" | "remove" stations that move differently.
+    std::vector<std::string> excludedStations{};    ///< Only compared with the model.
+};
+
 /**
  * @brief Settings of loki_deformation (JSON section "deformation").
  */
 struct DeformationConfig {
     /// "epochs" = movements between two epochs | "load" = movement by a load on the surface |
-    /// "mining" = subsidence over mined panels
+    /// "mining" = subsidence over mined panels | "plate" = rotation of tectonic plates
     std::string task{ "epochs" };
     CrustLoadConfig load{};
     MiningConfig mining{};
+    PlateConfig plate{};
     DeformationFileConfig epoch1{};
     DeformationFileConfig epoch2{};
     /// Axes of the coordinates: "en" = east, north | "yx" = west, south (S-JTSK).

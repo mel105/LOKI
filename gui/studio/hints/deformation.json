@@ -3,9 +3,10 @@
         "options": [
             "epochs",
             "load",
-            "mining"
+            "mining",
+            "plate"
         ],
-        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks under water, snow or another load, settings in the section load; mining = subsidence over mined panels, settings in the section mining."
+        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks under water, snow or another load, settings in the section load; mining = subsidence over mined panels, settings in the section mining; plate = Euler poles of tectonic plates, settings in the section plate."
     },
     "deformation.epoch1.file": {
         "help": "Task epochs. Coordinates of the first epoch, relative to INPUT. One point in a line: name, two coordinates [m], their sigmas [mm] and correlation. A result of loki_network can be used too: network_..._positions.csv."
@@ -104,5 +105,37 @@
     },
     "deformation.mining.map_margin": {
         "help": "Space around the panels in the map, in radii of influences. Farther than 1 the surface hardly moves."
+    },
+    "deformation.plate.file": {
+        "help": "Stations, relative to INPUT, one in a line: name, latitude, longitude [deg], velocity to the east and north, their sigmas [mm/year], correlation, name of the plate. Without the velocity it is computed from the model, so you can add your own places. Without names of plates all stations are on one plate. Example: samples/INPUT/plate_stations.csv."
+    },
+    "deformation.plate.delimiter": {
+        "help": "Column separator."
+    },
+    "deformation.plate.velocity_sigma_mm": {
+        "help": "Accuracy of the velocities [mm/year] when it is not in the file."
+    },
+    "deformation.plate.added_sigma_mm": {
+        "help": "Another error added to all velocities [mm/year]. Use it when the accuracy in the file is too good to be true, which is usual for GNSS. 0.2 to 0.5 is reasonable."
+    },
+    "deformation.plate.estimate_origin_rate": {
+        "help": "Estimate also a velocity of the origin of the frame, common to all plates. Only for several plates around the world."
+    },
+    "deformation.plate.variance": {
+        "options": [
+            "a_posteriori",
+            "a_priori"
+        ],
+        "help": "a_posteriori = accuracy of the results from how well the stations agree; a_priori = from the accuracy of the velocities."
+    },
+    "deformation.plate.outliers": {
+        "options": [
+            "report",
+            "remove"
+        ],
+        "help": "report = stations that move differently than their plate are only marked; remove = they are left out one by one, the worst one first."
+    },
+    "deformation.plate.excluded_stations": {
+        "help": "Names of stations that are not used for the model, only compared with it."
     }
 }

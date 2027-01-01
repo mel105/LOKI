@@ -8950,7 +8950,8 @@ A complete example is `samples/config/network_plan.json`.
 tests which points really moved and which differ only by the errors of the measurements, and
 computes the strain tensor of the area: how it stretches, shrinks, shears and rotates.
 With `"task": "load"` it computes how much the surface of the Earth sinks and moves under water,
-snow or another load, and with `"task": "mining"` the subsidence over a mine.
+snow or another load, with `"task": "mining"` the subsidence over a mine, and with
+`"task": "plate"` the rotation of tectonic plates from velocities of stations.
 
 ---
 
@@ -8983,13 +8984,15 @@ The movement of the surface under a load:
 The subsidence over a mine: `"task": "mining"` and
 `"mining": { "file": "panels.csv", "points_file": "points.csv" }`.
 
+Euler poles of tectonic plates: `"task": "plate"` and `"plate": { "file": "stations.csv" }`.
+
 ---
 
 ## 28.2 Keys of the section deformation
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load, `"mining"` = subsidence over mined panels. |
+| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load, `"mining"` = subsidence over mined panels, `"plate"` = rotation of tectonic plates. |
 | `epoch1.file` | string | required | Coordinates of the first epoch, relative to `INPUT/`; a file that is not there is looked for in the CSV results. |
 | `epoch1.delimiter` | string | `";"` | Column separator. |
 | `epoch2.file` | string | required | Coordinates of the second epoch, same rules as `epoch1.file`. |
@@ -9030,6 +9033,19 @@ With `"task": "mining"` only `plane_axes` and these keys are used:
 | `mining.dates` | array | `[]` | Dates of the maps before the final state, `"2027-06-30"` or `"2027.5"`, at most 12. |
 | `mining.map_points` | int | `61` | Nodes along the longer side of the map, in [5, 500]. |
 | `mining.map_margin` | double | `1.2` | Space around the panels in the map, in radii of influences, in [0, 10]. |
+
+With `"task": "plate"` only `significance`, `confidence_level` and these keys are used:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `plate.file` | string | required | Stations with velocities, relative to `INPUT/`. |
+| `plate.delimiter` | string | `";"` | Column separator. |
+| `plate.velocity_sigma_mm` | double | `0.5` | Accuracy of the velocities to the east and north [mm/yr] when it is not in the file. |
+| `plate.added_sigma_mm` | double | `0.0` | Another error added to all velocities [mm/yr]. |
+| `plate.estimate_origin_rate` | bool | `false` | Estimate also a velocity of the origin of the frame, common to all plates. |
+| `plate.variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = from the fit, `"a_priori"` = from the accuracy of the velocities. |
+| `plate.outliers` | string | `"report"` | `"report"` = stations that move differently are only marked, `"remove"` = they are left out, the worst one first. |
+| `plate.excluded_stations` | array | `[]` | Names of stations that are not used, only compared with the model. |
 
 ### `datum` options
 
@@ -9096,6 +9112,19 @@ The values are enough in the first line of a panel. The face starts at the side 
 two vertices and moves evenly to the other end. Without `end` the panel is mined at once, without
 `start` in all panels only the final state is computed. Points: `name;E[m];N[m]`.
 
+Stations on tectonic plates, one in a line:
+
+```
+# station;latitude;longitude[deg];vE;vN;sigma E;sigma N[mm/yr];correlation;plate
+E01;57.6946;34.6261;21.45;11.72;0.31;0.20;0;EURASIA
+E02;57.4094;13.9739;17.76;14.92;0.27;0.20;0;EURASIA
+Bratislava;48.15;17.11;;;;;;EURASIA
+```
+
+Without `vE` and `vN` the velocity is computed from the model. Without the accuracy
+`plate.velocity_sigma_mm` is used. When no line has a plate, all stations are on one; names of
+plates are free.
+
 ---
 
 ## 28.4 Output files
@@ -9125,6 +9154,14 @@ With `"task": "mining"`:
 | `deformation_[panels]_places.csv` | `CSV/` | Final state of the points. |
 | `deformation_[panels]_history.csv` | `CSV/` | The same values of the points in time. |
 | `deformation_[panels]_panels.csv` | `CSV/` | Vertices of the panels. |
+
+With `"task": "plate"`:
+
+| File | Location | Description |
+|------|----------|-------------|
+| `deformation_[stations]_protocol.txt` | `PROTOCOLS/` | Euler poles, rotations about the axes, plates relative to each other, all stations. |
+| `deformation_[stations]_stations.csv` | `CSV/` | Given velocity, velocity of the model, difference with an error ellipse, p-value. |
+| `deformation_[stations]_poles.csv` | `CSV/` | Rotation of every plate in the frame, then of the pairs of plates, with covariance. |
 
 ---
 
@@ -9180,6 +9217,26 @@ With `"task": "mining"`:
   strain can be larger than at the end.
 - **Limits.** The seam is horizontal in each panel and the rock without large faults. The
   parameters differ from mine to mine: find them from levelling over panels already mined out.
+
+### Tectonic plates
+
+- **Model.** A rigid plate turns about an axis through the centre of the Earth. The axis leaves
+  the Earth at the Euler pole. The velocity of a place is the vector product of the rotation and
+  its position, on the GRS80 ellipsoid. Heights are not used.
+- **Estimation.** Least squares with the velocities to the east and north, three unknowns for a
+  plate, all plates together. A plate needs two stations; the third one checks them.
+- **Stations that move differently.** Every station is compared with a model without it. They are
+  usually close to the edge of a plate, near a volcano, in a mine, or on ground that slides.
+  With many stations a few are marked by chance, the protocol says how many to expect.
+- **Accuracy.** Solutions of GNSS networks often give too small errors of velocities. Then
+  sigma0 is well above 1. Leave `"a_posteriori"`, or add a real error by `added_sigma_mm`.
+- **Velocity of the origin.** The centre of mass of the Earth is known worse than the
+  velocities. The model of ITRF2020 estimates this rate, mainly 0.7 mm/yr along the axis Z.
+  Set `estimate_origin_rate` only with several plates around the world.
+- **Check.** With stations of the frame IGb20 on 9 plates the rotations agree with the published
+  model of ITRF2020 (Altamimi et al. 2023) to 0.02 mas/yr (0.6 mm/yr) for 6 plates with at
+  least 7 stations. North America from 8 stations in its eastern part differs by 0.03 mas/yr,
+  India from 3 stations by 0.16 mas/yr.
 
 ---
 

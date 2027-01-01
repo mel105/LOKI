@@ -38,6 +38,10 @@ add_library(loki_geodesy STATIC
     src/miningLoader.cpp
     src/miningAnalyzer.cpp
     src/miningReport.cpp
+    src/plateMotion.cpp
+    src/plateLoader.cpp
+    src/plateAnalyzer.cpp
+    src/plateReport.cpp
     src/crustLoad.cpp
     src/crustLoadLoader.cpp
     src/crustLoadAnalyzer.cpp

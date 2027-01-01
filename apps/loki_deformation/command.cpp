@@ -8,6 +8,8 @@
 #include <loki/geodesy/deformationLoader.hpp>
 #include <loki/geodesy/miningAnalyzer.hpp>
 #include <loki/geodesy/miningLoader.hpp>
+#include <loki/geodesy/plateAnalyzer.hpp>
+#include <loki/geodesy/plateLoader.hpp>
 
 #include <cstdlib>
 
@@ -15,7 +17,7 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_deformation",
-    .description   = "Movements between two epochs with strain, movements by a load and over a mine",
+    .description   = "Movements between two epochs, by a load, over a mine and of tectonic plates",
     .defaultConfig = "config/deformation.json",
     .extraHelp     =
         "\ndeformation.task \"epochs\" (default):\n"
@@ -42,6 +44,10 @@ const loki::app::AppSpec SPEC{
         "  mining.file         panels: name; X; Y; thickness [m]; depth [m]; start; end; factor\n"
         "  mining.points_file  points: name; X; Y\n"
         "  mining.time_rate    Knothe's coefficient c [1/year], 0 = the surface sinks at once\n"
+        "\ndeformation.task \"plate\": Euler poles of tectonic plates from velocities of stations,\n"
+        "stations that move differently and velocities at places without a measurement\n"
+        "  plate.file  stations: name; latitude; longitude [deg]; vE; vN; sigma E; sigma N [mm/yr];\n"
+        "              correlation; plate. Without vE and vN the velocity is computed.\n"
 };
 
 } // namespace
@@ -54,6 +60,8 @@ int loki::cmd::deformation(int argc, char* argv[])
                 loki::geodesy::CrustLoadAnalyzer(cfg).run(loki::geodesy::loadCrustLoads(cfg));
             } else if (cfg.deformation.task == "mining") {
                 loki::geodesy::MiningAnalyzer(cfg).run(loki::geodesy::loadMining(cfg));
+            } else if (cfg.deformation.task == "plate") {
+                loki::geodesy::PlateAnalyzer(cfg).run(loki::geodesy::loadPlates(cfg));
             } else {
                 loki::geodesy::DeformationAnalyzer(cfg).run(loki::geodesy::loadEpochs(cfg));
             }

@@ -44,6 +44,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `deformation_epoch1.csv`, `deformation_epoch2.csv` | Synthetic slope in two epochs, 12 points, 4 of them moved | deformation |
 | `load_reservoir.csv`, `load_points.csv` | Synthetic water reservoir with two depths and points around it | deformation_load |
 | `mining_panels.csv`, `mining_points.csv` | Synthetic coal mine, 3 panels with dates of mining, 10 points across them | deformation_mining |
+| `plate_stations.csv` | Synthetic velocities of 33 stations on 3 plates, 3 of them move differently, and 3 places without a velocity | deformation_plate |
 | `sky_times.csv` | Times in UTC, two of them around a leap second | sky_time |
 | `sun_places.csv` | Four towns from the equator to the polar circle, three dates | sky_sun |
 | `sun_azimuth.csv` | Synthetic theodolite readings to the Sun and to a target, one wrong time | sky_azimuth |
