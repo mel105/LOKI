@@ -1,0 +1,41 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "orbit": {
+        "task": "fit",
+        "source": "elements",
+        "file": "positions.csv",
+        "delimiter": ";",
+        "satellite": "",
+        "epoch_scale": "gps",
+        "frame": "ecef",
+        "anomaly": "mean",
+        "time_zone": "UTC",
+        "forces": {
+            "gravity_degree": 12,
+            "sun": true,
+            "moon": true,
+            "sunlight_m2_kg": 0.0
+        },
+        "fit": {
+            "estimate_sunlight": true,
+            "variance": "a_posteriori",
+            "outliers": "remove",
+            "significance": 0.001
+        },
+        "interval": {
+            "start": "",
+            "hours": 48.0,
+            "step_minutes": 10.0
+        },
+        "site": {
+            "name": "Banska_Bystrica",
+            "lat": 48.7363,
+            "lon": 19.1462,
+            "h": 405.0
+        },
+        "min_elevation_deg": 10.0
+    }
+}

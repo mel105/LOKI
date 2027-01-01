@@ -3,9 +3,10 @@
         "options": [
             "orbit",
             "passes",
-            "elements"
+            "elements",
+            "fit"
         ],
-        "help": "orbit = positions of one satellite, its track on the map and how the forces change the orbit; passes = when and where the satellites are seen from your place; elements = Keplerian elements, position and velocity of all the orbits in the file."
+        "help": "orbit = positions of one satellite, its track on the map and how the forces change the orbit; passes = when and where the satellites are seen from your place; elements = Keplerian elements, position and velocity of all the orbits in the file; fit = the opposite way, the orbit of a satellite from its measured positions by least squares."
     },
     "orbit.source": {
         "options": [
@@ -13,16 +14,16 @@
             "elements",
             "state"
         ],
-        "help": "Content of the file. tle = two-line elements from celestrak.org, computed by SGP4; elements = Keplerian elements; state = position and velocity. The last two are integrated with the forces below."
+        "help": "Content of the file. tle = two-line elements from celestrak.org, computed by SGP4; elements = Keplerian elements; state = position and velocity. The last two are integrated with the forces below. Not used in the task fit."
     },
     "orbit.file": {
-        "help": "File with orbits relative to INPUT. Examples: samples/INPUT/satellites.tle (source tle) and samples/INPUT/orbits.csv (source elements). Use new two-line elements, after two weeks they are wrong by tens of km."
+        "help": "File with orbits relative to INPUT. Examples: samples/INPUT/satellites.tle (source tle) and samples/INPUT/orbits.csv (source elements). Task fit: table of positions, e.g. samples/INPUT/positions.csv. Use new two-line elements, after two weeks they are wrong by tens of km."
     },
     "orbit.delimiter": {
         "help": "Column separator, not used for tle."
     },
     "orbit.satellite": {
-        "help": "Name or catalogue number of the satellite, e.g. 25544 for the ISS. Empty = the first one in the task orbit, all of them in the other tasks."
+        "help": "Name or catalogue number of the satellite, e.g. 25544 for the ISS. Empty = the first one in the tasks orbit and fit, all of them in the other tasks."
     },
     "orbit.epoch_scale": {
         "options": [
@@ -40,7 +41,7 @@
             "gcrs",
             "ecef"
         ],
-        "help": "System of the source state. gcrs = inertial, axes of the year 2000; ecef = fixed to the Earth (WGS84)."
+        "help": "System of the source state and of the positions in the task fit. gcrs = inertial, axes of the year 2000; ecef = fixed to the Earth (WGS84)."
     },
     "orbit.anomaly": {
         "options": [
@@ -54,13 +55,36 @@
         "help": "Time of the clock for the output and for interval.start: UTC, WET, CET (Slovakia, Czechia) or EET, the last three with European summer time. Another country: a difference from UTC, e.g. +05:30."
     },
     "orbit.forces.gravity_degree": {
-        "help": "Detail of the gravity field, 0 - 20. 0 = the Earth is a point, 2 = with its flattening, 12 is enough for most satellites. Only for the sources elements and state; for tle it changes only the comparison of the forces."
+        "help": "Detail of the gravity field, 0 - 20. 0 = the Earth is a point, 2 = with its flattening, 12 is enough for most satellites. For the task fit and the sources elements and state; for tle it changes only the comparison of the forces."
     },
     "orbit.forces.sun": {
         "help": "Attraction of the Sun."
     },
     "orbit.forces.moon": {
         "help": "Attraction of the Moon."
+    },
+    "orbit.forces.sunlight_m2_kg": {
+        "help": "Pressure of the sunlight: coefficient of the surface (1 = black, 2 = mirror) * area / mass [m2/kg]. Navigation satellites have about 0.02 - 0.03, 0 = without it. The task fit can estimate it."
+    },
+    "orbit.fit.estimate_sunlight": {
+        "help": "Task fit. The pressure of the sunlight is estimated with the orbit. Turn it off for positions shorter than one revolution and for low satellites, where the drag of the air is stronger."
+    },
+    "orbit.fit.variance": {
+        "options": [
+            "a_posteriori",
+            "a_priori"
+        ],
+        "help": "Task fit. a_posteriori = the accuracy of the orbit comes from the residuals; a_priori = from the accuracy of the positions in the file."
+    },
+    "orbit.fit.outliers": {
+        "options": [
+            "report",
+            "remove"
+        ],
+        "help": "Task fit. report = suspicious positions are only marked; remove = they are left out one after another and the orbit is determined again."
+    },
+    "orbit.fit.significance": {
+        "help": "Task fit. Chance that good data have any suspicious position, e.g. 0.001."
     },
     "orbit.interval.start": {
         "help": "Local date and time of the beginning, e.g. 2027-06-21 20:00. Empty = the epoch of the orbit."

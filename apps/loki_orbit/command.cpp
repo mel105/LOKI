@@ -18,6 +18,8 @@ const loki::app::AppSpec SPEC{
         "                much the single forces move it from the ellipse of Kepler\n"
         "    passes   -- when and where the satellites are seen from orbit.site\n"
         "    elements -- Keplerian elements, position and velocity of all the orbits in the file\n"
+        "    fit      -- orbit by least squares from positions: name; epoch; x; y; z [m] and standard\n"
+        "                deviations [m], with the accuracy and a comparison of simpler models\n"
         "\norbit.source, content of orbit.file:\n"
         "    tle      -- two-line elements (celestrak.org), computed by SGP4\n"
         "    elements -- name; epoch; semi-major axis [km]; eccentricity; inclination; node;\n"

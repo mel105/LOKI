@@ -55,4 +55,7 @@ private:
 /// @brief True if the centre of the Sun is not behind the Earth. Vectors from the centre of the Earth [m].
 [[nodiscard]] bool isSunlit(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun);
 
+/// @brief Part of the disc of the Sun that the Earth does not cover, 0 - 1.
+[[nodiscard]] double sunlitFraction(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun);
+
 } // namespace loki::geodesy

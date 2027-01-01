@@ -332,11 +332,14 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   Tasks `azimuth` and `position` (`sunSights.hpp`, report in `skySightsReport.cpp`): `targetAzimuth()` and
   `sunFix()` estimate with the full covariance of the sights, common errors (watch, tilt, refraction) are
   in it; `sunFix()` searches the whole Earth. Checked with sights computed from DE421.
-  `loki_orbit` (`OrbitAnalyzer`, report in `orbitReport.cpp`): tasks `orbit`, `passes`, `elements`. All
+  `loki_orbit` (`OrbitAnalyzer`, report in `orbitReport.cpp`): tasks `orbit`, `passes`, `elements`, `fit`. All
   orbits are a `SatelliteOrbit` in GCRS: `KeplerianOrbit`, `NumericalOrbit` (Gragg-Bulirsch-Stoer, EGM2008
   from `src/egm2008Table.hpp`, Sun, Moon) and `TleOrbit` (SGP4). `EarthOrientation` turns GCRS to ECEF with
   UT1 and the pole; the axis of the rotation goes through the pole, in the velocity this is 3 mm/s for GPS.
-  Fits one day of precise GPS orbits to 26 m, with the sunlight pressure (not programmed yet) to 1 m.
+  `fitOrbit()` (orbitFit.hpp) determines an orbit from positions in CSV by
+  least squares (start from `velocityBetween()` = Lambert, then longer and longer parts of the data) with the
+  sunlight pressure as the seventh unknown: one day of precise GPS, Galileo, GLONASS or BeiDou orbits to under 1 m,
+  without the sunlight to 26 - 50 m. SP3 files are not read here, they belong to loki_gnss.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).

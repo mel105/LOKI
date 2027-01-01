@@ -16,7 +16,14 @@
         "forces": {
             "gravity_degree": 12,
             "sun": true,
-            "moon": true
+            "moon": true,
+            "sunlight_m2_kg": 0.0
+        },
+        "fit": {
+            "estimate_sunlight": true,
+            "variance": "a_posteriori",
+            "outliers": "report",
+            "significance": 0.001
         },
         "interval": {
             "start": "",

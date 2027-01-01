@@ -11,6 +11,15 @@ struct OrbitForcesConfig {
     int  gravityDegree{ 12 };           ///< Terms of the gravity field, 0 = point mass, 2 = flattening, at most 20.
     bool sun{ true };
     bool moon{ true };
+    double sunlight{ 0.0 };             ///< Pressure of the sunlight, coefficient * area / mass [m^2/kg] (JSON "sunlight_m2_kg").
+};
+
+/// @brief Determination of the orbit from positions (JSON section "orbit.fit").
+struct OrbitFitConfig {
+    bool        estimateSunlight{ true };       ///< The pressure of the sunlight is an unknown too.
+    std::string variance{ "a_posteriori" };     ///< "a_posteriori" | "a_priori"
+    std::string outliers{ "report" };           ///< "report" | "remove"
+    double      significance{ 0.001 };          ///< Chance that good data have any suspicious position.
 };
 
 /// @brief Times of the output (JSON section "orbit.interval").
@@ -25,7 +34,7 @@ struct OrbitIntervalConfig {
  */
 struct OrbitConfig {
     /// "orbit" = positions, track on the Earth, influence of forces | "passes" = passes over a place |
-    /// "elements" = conversion between elements and position with velocity
+    /// "elements" = conversion between elements and position with velocity | "fit" = orbit from positions
     std::string         task{ "orbit" };
     /// Content of the file: "tle" = two-line elements | "elements" | "state" = position and velocity
     std::string         source{ "tle" };
@@ -33,10 +42,11 @@ struct OrbitConfig {
     std::string         delimiter{ ";" };
     std::string         satellite{};            ///< Name or catalogue number; empty = the first one, for passes all.
     std::string         epochScale{ "utc" };    ///< "utc" | "ut1" | "tai" | "tt" | "gps" | "local", not for "tle".
-    std::string         frame{ "gcrs" };        ///< "gcrs" | "ecef", source "state".
+    std::string         frame{ "gcrs" };        ///< "gcrs" | "ecef", source "state" and task "fit".
     std::string         anomaly{ "mean" };      ///< "mean" | "true" | "eccentric", source "elements".
     std::string         timeZone{ "CET" };      ///< As sky.time_zone.
     OrbitForcesConfig   forces{};
+    OrbitFitConfig      fit{};
     OrbitIntervalConfig interval{};
     SkySiteConfig       site{};
     double              minElevationDeg{ 10.0 };    ///< Of a pass (JSON "orbit.min_elevation_deg").

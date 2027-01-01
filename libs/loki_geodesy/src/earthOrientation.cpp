@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 using namespace loki;
 
@@ -117,6 +118,24 @@ bool isSunlit(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun)
     const Eigen::Vector3d direction = (sun - satellite).normalized();
     const double          along     = satellite.dot(direction);
     return along > 0.0 || (satellite - along * direction).norm() > EARTH_RADIUS;
+}
+
+double sunlitFraction(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun)
+{
+    constexpr double      SUN_RADIUS = 6.957e8;
+    const Eigen::Vector3d toSun = sun - satellite;
+    // Radii of both discs on the sky and the distance of their centres.
+    const double a = std::asin(SUN_RADIUS / toSun.norm());
+    const double b = std::asin(std::min(1.0, EARTH_RADIUS / satellite.norm()));
+    const double c = std::atan2(toSun.cross(-satellite).norm(), -toSun.dot(satellite));
+    if (c >= a + b) return 1.0;
+    if (c <= b - a) return 0.0;
+    if (c <= a - b) return 1.0 - b * b / (a * a);       // the Earth is the smaller disc
+    const double x       = (c * c + a * a - b * b) / (2.0 * c);
+    const double y       = std::sqrt(std::max(0.0, a * a - x * x));
+    const double covered = a * a * std::acos(std::clamp(x / a, -1.0, 1.0))
+                         + b * b * std::acos(std::clamp((c - x) / b, -1.0, 1.0)) - c * y;
+    return std::clamp(1.0 - covered / (std::numbers::pi * a * a), 0.0, 1.0);
 }
 
 } // namespace loki::geodesy

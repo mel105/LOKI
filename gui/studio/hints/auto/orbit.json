@@ -9,10 +9,10 @@
         ]
     },
     "orbit.task": {
-        "help": "\"orbit\" = positions and track of one satellite, \"passes\" = passes of all the satellites over the site, \"elements\" = elements and state of all the orbits."
+        "help": "\"orbit\" = positions and track of one satellite, \"passes\" = passes of all the satellites over the site, \"elements\" = elements and state of all the orbits, \"fit\" = orbit of one satellite from its positions."
     },
     "orbit.source": {
-        "help": "Content of the file: \"tle\" = two-line elements, \"elements\" = Keplerian elements, \"state\" = position and velocity."
+        "help": "Content of the file: \"tle\" = two-line elements, \"elements\" = Keplerian elements, \"state\" = position and velocity. Not used in the task fit."
     },
     "orbit.file": {
         "help": "Orbits, relative to INPUT/."
@@ -21,13 +21,13 @@
         "help": "Column separator, not for \"tle\"."
     },
     "orbit.satellite": {
-        "help": "Name or catalogue number. Empty = the first one in the task orbit, all in the others."
+        "help": "Name or catalogue number. Empty = the first one in the tasks orbit and fit, all in the others."
     },
     "orbit.epoch_scale": {
         "help": "Time scale of the epochs: \"utc\", \"ut1\", \"tai\", \"tt\", \"gps\" or \"local\". TLE have always UTC."
     },
     "orbit.frame": {
-        "help": "System of the source state: \"gcrs\" = inertial, axes of the year 2000, \"ecef\" = fixed to the Earth (WGS84, ITRF)."
+        "help": "System of the source state and of the task fit: \"gcrs\" = inertial, axes of the year 2000, \"ecef\" = fixed to the Earth (WGS84, ITRF)."
     },
     "orbit.anomaly": {
         "help": "Last column of the source elements: \"mean\", \"true\" or \"eccentric\"."
@@ -43,6 +43,21 @@
     },
     "orbit.forces.moon": {
         "help": "Attraction of the Moon."
+    },
+    "orbit.forces.sunlight_m2_kg": {
+        "help": "Pressure of the sunlight: coefficient of the surface (1 = black, 2 = mirror) * area / mass [m^2/kg]. Navigation satellites 0.02 - 0.03."
+    },
+    "orbit.fit.estimate_sunlight": {
+        "help": "Task fit: the pressure of the sunlight is the seventh unknown, sunlight_m2_kg is its first value."
+    },
+    "orbit.fit.variance": {
+        "help": "\"a_posteriori\" = accuracy of the orbit from the residuals, \"a_priori\" = from the accuracy in the file."
+    },
+    "orbit.fit.outliers": {
+        "help": "\"report\" = suspicious positions are marked, \"remove\" = left out one after another, at most a quarter of them."
+    },
+    "orbit.fit.significance": {
+        "help": "Chance that good data have any suspicious position, in (0, 1)."
     },
     "orbit.interval.start": {
         "help": "Local date and time. Empty = the epoch of the orbit."

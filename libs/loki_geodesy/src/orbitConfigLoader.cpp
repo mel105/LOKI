@@ -24,7 +24,7 @@ OrbitConfig OrbitConfigLoader::parse(const nlohmann::json& j)
     using geodesyjson::requireOneOf;
     using geodesyjson::requireRange;
     constexpr int    MAX_DEGREE = 20;
-    constexpr double MAX_HOURS = 24.0 * 366.0, MAX_STEP_MINUTES = 1440.0;
+    constexpr double MAX_HOURS = 24.0 * 366.0, MAX_STEP_MINUTES = 1440.0, MAX_SUNLIGHT = 100.0;
     const auto       section = [&j](const char* name) { return j.value(name, nlohmann::json::object()); };
     const auto       fail    = [](const std::string& text) { throw ConfigException("ConfigLoader: orbit." + text); };
 
@@ -39,7 +39,7 @@ OrbitConfig OrbitConfigLoader::parse(const nlohmann::json& j)
     c.anomaly         = j.value("anomaly", c.anomaly);
     c.timeZone        = j.value("time_zone", c.timeZone);
     c.minElevationDeg = j.value("min_elevation_deg", c.minElevationDeg);
-    requireOneOf("orbit.task", c.task, {"orbit", "passes", "elements"});
+    requireOneOf("orbit.task", c.task, {"orbit", "passes", "elements", "fit"});
     requireOneOf("orbit.source", c.source, {"tle", "elements", "state"});
     requireOneOf("orbit.epoch_scale", c.epochScale, {"utc", "ut1", "tai", "tt", "gps", "local"});
     requireOneOf("orbit.frame", c.frame, {"gcrs", "ecef"});
@@ -54,6 +54,18 @@ OrbitConfig OrbitConfigLoader::parse(const nlohmann::json& j)
     c.forces.sun                = forces.value("sun", c.forces.sun);
     c.forces.moon               = forces.value("moon", c.forces.moon);
     if (c.forces.gravityDegree < 0 || c.forces.gravityDegree > MAX_DEGREE) fail("forces.gravity_degree must be 0 - 20.");
+
+    c.forces.sunlight = forces.value("sunlight_m2_kg", c.forces.sunlight);
+    requireRange("orbit.forces.sunlight_m2_kg", c.forces.sunlight, 0.0, MAX_SUNLIGHT);
+
+    const nlohmann::json fit = section("fit");
+    c.fit.estimateSunlight   = fit.value("estimate_sunlight", c.fit.estimateSunlight);
+    c.fit.variance           = fit.value("variance", c.fit.variance);
+    c.fit.outliers           = fit.value("outliers", c.fit.outliers);
+    c.fit.significance       = fit.value("significance", c.fit.significance);
+    requireOneOf("orbit.fit.variance", c.fit.variance, {"a_posteriori", "a_priori"});
+    requireOneOf("orbit.fit.outliers", c.fit.outliers, {"report", "remove"});
+    if (!(c.fit.significance > 0.0 && c.fit.significance < 1.0)) fail("fit.significance must be between 0 and 1.");
 
     const nlohmann::json interval = section("interval");
     c.interval.start              = interval.value("start", c.interval.start);

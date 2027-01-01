@@ -25,12 +25,23 @@ constexpr double MAX_STEP     = 900.0;                  // s
 constexpr double MAX_RADIUS   = 2.0e8;                  // m, farther the Moon is not a small force
 constexpr double EARTH_LOWEST = 6.3567e6;               // m, radius at the poles
 constexpr double TOLERANCE    = 1.0e-3;                 // s
+constexpr double LIGHT_STEP   = 10.0;                   // s, at the edge of the shadow
+constexpr double SUN_PRESSURE = 1361.0 / 299792458.0;   // N/m^2 on a black surface at 1 au
+constexpr double SUN_DISTANCE = 1.495978707e11;         // m, 1 au
 
 /// Attraction of a far body: of the satellite minus that of the Earth.
 Eigen::Vector3d tide(const Eigen::Vector3d& body, double gm, const Eigen::Vector3d& position)
 {
     const Eigen::Vector3d d = body - position;
     return gm * (d / std::pow(d.norm(), 3) - body / std::pow(body.norm(), 3));
+}
+
+/// Acceleration by the pressure of the sunlight.
+Eigen::Vector3d sunPressure(const Eigen::Vector3d& sun, double areaToMass, const Eigen::Vector3d& position)
+{
+    const Eigen::Vector3d d     = position - sun;
+    const double          ratio = SUN_DISTANCE / d.norm();
+    return sunlitFraction(position, sun) * SUN_PRESSURE * areaToMass * ratio * ratio * d.normalized();
 }
 
 } // namespace
@@ -74,6 +85,7 @@ Eigen::Vector3d NumericalOrbit::_acceleration(double t, const Eigen::Vector3d& p
     }
     if (m_forces.sun) sum += tide(m_earth->sun(time), GM_SUN, position);
     if (m_forces.moon) sum += tide(m_earth->moon(time), GM_MOON, position);
+    if (m_forces.sunlight != 0.0) sum += sunPressure(m_earth->sun(time), m_forces.sunlight, position);
     return sum;
 }
 
@@ -127,9 +139,17 @@ std::vector<NumericalOrbit::Node> NumericalOrbit::_integrate(const OrbitState& s
         const double rest = end - n.t;
         double       h    = std::min(MAX_STEP, STEP_ANGLE * std::sqrt(r * r * r / EARTH_GM));
         h                 = std::min(h, std::abs(rest));
+        const auto light = [this](const Node& x) {
+            return sunlitFraction(x.state.position, m_earth->sun(m_epoch.plusSeconds(x.t)));
+        };
         Node next;
-        next.t            = h == std::abs(rest) ? end : n.t + std::copysign(h, rest);
-        next.state        = _step(n.t, n.state, next.t - n.t);
+        while (true) {
+            next.t     = h == std::abs(rest) ? end : n.t + std::copysign(h, rest);
+            next.state = _step(n.t, n.state, next.t - n.t);
+            // The force changes suddenly in the shadow, long steps would not see where.
+            if (m_forces.sunlight == 0.0 || h <= LIGHT_STEP || light(n) == light(next)) break;
+            h = std::max(0.5 * h, LIGHT_STEP);
+        }
         next.acceleration = _acceleration(next.t, next.state.position);
         out.push_back(next);
     }

@@ -9264,18 +9264,23 @@ Orbit from Keplerian elements: `"task": "orbit"`, `"source": "elements"` and `"f
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"orbit"` | `"orbit"` = positions and track of one satellite, `"passes"` = passes of all the satellites over the site, `"elements"` = elements and state of all the orbits. |
-| `source` | string | `"tle"` | Content of the file: `"tle"` = two-line elements, `"elements"` = Keplerian elements, `"state"` = position and velocity. |
+| `task` | string | `"orbit"` | `"orbit"` = positions and track of one satellite, `"passes"` = passes of all the satellites over the site, `"elements"` = elements and state of all the orbits, `"fit"` = orbit of one satellite from its positions. |
+| `source` | string | `"tle"` | Content of the file: `"tle"` = two-line elements, `"elements"` = Keplerian elements, `"state"` = position and velocity. Not used in the task fit. |
 | `file` | string | required | Orbits, relative to `INPUT/`. |
 | `delimiter` | string | `";"` | Column separator, not for `"tle"`. |
-| `satellite` | string | `""` | Name or catalogue number. Empty = the first one in the task orbit, all in the others. |
+| `satellite` | string | `""` | Name or catalogue number. Empty = the first one in the tasks orbit and fit, all in the others. |
 | `epoch_scale` | string | `"utc"` | Time scale of the epochs: `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"gps"` or `"local"`. TLE have always UTC. |
-| `frame` | string | `"gcrs"` | System of the source state: `"gcrs"` = inertial, axes of the year 2000, `"ecef"` = fixed to the Earth (WGS84, ITRF). |
+| `frame` | string | `"gcrs"` | System of the source state and of the task fit: `"gcrs"` = inertial, axes of the year 2000, `"ecef"` = fixed to the Earth (WGS84, ITRF). |
 | `anomaly` | string | `"mean"` | Last column of the source elements: `"mean"`, `"true"` or `"eccentric"`. |
 | `time_zone` | string | `"CET"` | Time of the output and of `interval.start`, see section 29. |
 | `forces.gravity_degree` | int | `12` | Terms of the gravity field EGM2008, at most 20. `2` = flattening of the Earth, `0` = the Earth is a point. |
 | `forces.sun` | bool | `true` | Attraction of the Sun. |
 | `forces.moon` | bool | `true` | Attraction of the Moon. |
+| `forces.sunlight_m2_kg` | double | `0.0` | Pressure of the sunlight: coefficient of the surface (1 = black, 2 = mirror) * area / mass [m^2/kg]. Navigation satellites 0.02 - 0.03. |
+| `fit.estimate_sunlight` | bool | `true` | Task fit: the pressure of the sunlight is the seventh unknown, `sunlight_m2_kg` is its first value. |
+| `fit.variance` | string | `"a_posteriori"` | `"a_posteriori"` = accuracy of the orbit from the residuals, `"a_priori"` = from the accuracy in the file. |
+| `fit.outliers` | string | `"report"` | `"report"` = suspicious positions are marked, `"remove"` = left out one after another, at most a quarter of them. |
+| `fit.significance` | double | `0.001` | Chance that good data have any suspicious position, in (0, 1). |
 | `interval.start` | string | `""` | Local date and time. Empty = the epoch of the orbit. |
 | `interval.hours` | double | `24.0` | Length [h], at most 366 days. |
 | `interval.step_minutes` | double | `2.0` | Step of the positions in the task orbit [min]. |
@@ -9285,7 +9290,7 @@ Orbit from Keplerian elements: `"task": "orbit"`, `"source": "elements"` and `"f
 | `site.lon` | double | `0.0` | Longitude [deg], east is positive. |
 | `site.h` | double | `0.0` | Height [m], from -500 to 9000. |
 
-The forces belong to the sources elements and state. SGP4 has its own ones; with TLE the section only
+The forces belong to the sources elements and state and to the task fit. SGP4 has its own ones; with TLE the section only
 chooses the lines in the comparison of forces.
 
 ---
@@ -9314,6 +9319,14 @@ Source state:
 A;2027-06-21 00:00:00;26560000;0;0;0;2221.8164;3173.5481
 ```
 
+Task fit, positions of one or more satellites in any order. The standard deviation is optional, one
+for all the axes or three. At least three positions, two of them closer than a third of a revolution:
+
+```
+# name;epoch;x;y;z;standard deviation[m]
+NAVIGATION;2027-06-21 00:00:18;-20625969.292;8627794.160;13946154.175;0.1
+```
+
 ---
 
 ## 30.4 Output files
@@ -9327,6 +9340,8 @@ A;2027-06-21 00:00:00;26560000;0;0;0;2221.8164;3173.5481
 | `orbit_[file]_passes_protocol.txt` | `PROTOCOLS/` | Task passes: timetable. |
 | `orbit_[file]_passes.csv` | `CSV/` | Rise, highest point and set of every pass, azimuths, the part visible by eye. |
 | `orbit_[file]_sky.csv` | `CSV/` | Azimuth and elevation along each pass, for the plot. |
+| `orbit_[file]_fit_protocol.txt` | `PROTOCOLS/` | Task fit: elements and state with the accuracy, comparison of models, residuals. |
+| `orbit_[file]_fit.csv` | `CSV/` | Residuals up, along the flight and across it, determined positions, distance of every model, parameters. |
 | `orbit_[file]_elements_protocol.txt` | `PROTOCOLS/` | Task elements. |
 | `orbit_[file]_elements.csv` | `CSV/` | Elements, period, heights, state in GCRS and ECEF. |
 
@@ -9339,9 +9354,16 @@ A;2027-06-21 00:00:00;26560000;0;0;0;2221.8164;3173.5481
 - **SGP4** is the official code of D. Vallado. The accuracy is about 1 km at the epoch and gets worse
   by 1 - 3 km a day.
 - **Numerical orbit**: gravity field EGM2008, the Sun and the Moon as points. The integration itself
-  is accurate to 1 mm a day. Not included: drag of the air (km a day under 500 km), pressure of the
-  sunlight, tides and relativity. One day of a precise GPS or Galileo orbit is fitted to 25 - 50 m,
-  nearly all of it is the pressure of the sunlight.
+  is accurate to 1 mm a day. The pressure of the sunlight acts away from the Sun and disappears in the
+  shadow of the Earth. Not included: drag of the air (km a day under 500 km), tides and relativity.
+- **Orbit from positions** (task fit): the first approximation is the best ellipse through two near
+  positions (problem of Lambert). Least squares then give position and velocity at the first time and
+  the pressure of the sunlight, with their covariance. One day of precise orbits of GPS, Galileo,
+  GLONASS and BeiDou satellites is fitted to better than 1 m, without the sunlight to 25 - 50 m.
+- **Comparison of models**: the ellipse, then the flattening, the rest of the gravity field, the Moon,
+  the Sun and the sunlight are added one after another, each orbit is fitted to the same positions.
+- **Suspicious positions**: test of the three residuals of a position together. The accuracy counts
+  with random errors only; a missing force makes it too optimistic.
 - **Flattening** turns the plane of the orbit. The protocol gives the rate from the formula with J2
   and the rate in the computed orbit.
 - **Influence of the forces**: each force acts alone on the ellipse of the first position.

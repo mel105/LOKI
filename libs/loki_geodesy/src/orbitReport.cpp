@@ -75,12 +75,13 @@ void addState(loki::io::CsvTable& t, const std::string& frame, std::size_t count
 
 std::string modelText(const OrbitConfig& c)
 {
-    if (c.source == "tle") return "SGP4 from two-line elements, about 1 km at the epoch and 1 - 3 km worse each day";
+    if (c.source == "tle" && c.task != "fit") return "SGP4 from two-line elements, about 1 km at the epoch and 1 - 3 km worse each day";
     std::string s = "numerical integration, ";
     s += c.forces.gravityDegree >= 2 ? "gravity field EGM2008 to the degree " + std::to_string(c.forces.gravityDegree)
                                      : std::string("the Earth as a point mass");
     if (c.forces.sun) s += ", Sun";
     if (c.forces.moon) s += ", Moon";
+    if (c.forces.sunlight > 0.0 || (c.task == "fit" && c.fit.estimateSunlight)) s += ", pressure of the sunlight";
     return s;
 }
 
@@ -189,6 +190,7 @@ void OrbitAnalyzer::_writeOrbit(const OrbitTrack& r) const
     const auto         nameOf   = [](const std::string& name) -> std::string {
         if (name == "flattening") return "Flattening (J2)";
         if (name == "gravity") return "Rest of the gravity";
+        if (name == "sunlight") return "Sunlight";
         return name == "sun" ? "Sun" : "Moon";
     };
     {
@@ -229,8 +231,8 @@ void OrbitAnalyzer::_writeOrbit(const OrbitTrack& r) const
         }
         if (n > MAX_ROWS) p.line("\n  The other positions are in the CSV file.");
         if (!r.input.tle) {
-            p.line("\n  Not included: drag of the air (km a day under 500 km), pressure of the sunlight (tens of metres a day for");
-            p.line("  navigation satellites), tides and relativity (metres).");
+            p.line("\n  Not included: drag of the air (km a day under 500 km), tides and relativity (metres). The pressure of the");
+            p.line("  sunlight moves navigation satellites by tens of metres a day, it is set by orbit.forces.sunlight_m2_kg.");
         }
     }
 
@@ -268,6 +270,161 @@ void OrbitAnalyzer::_writeOrbit(const OrbitTrack& r) const
     t.addText("model", {r.input.tle ? "SGP4" : "numerical integration"});
     t.addText("time_zone", {m_zone.name()});
     t.write(m_cfg.csvDir / ("orbit_" + dataset + "_track.csv"));
+}
+
+// ---- task fit --------------------------------------------------------------------------
+
+void OrbitAnalyzer::_writeFit(const DeterminedOrbit& r) const
+{
+    const OrbitConfig&                c       = m_cfg.orbit;
+    const std::string                 dataset = _dataset();
+    const OrbitFit&                   f       = r.fit;
+    const std::vector<OrbitResidual>& x       = f.residuals;
+    const std::size_t                 n       = x.size();
+    const OrbitElements               e       = elementsFromState(f.state);
+    const OrbitElements               accuracy = elementsAccuracy(f.state, f.covariance);
+    const bool                        sunlight = f.covariance.rows() > 6;
+    const double                      lightSigma = sunlight ? std::sqrt(f.covariance(6, 6)) : 0.0;
+    const auto left = std::count_if(x.begin(), x.end(), [](const OrbitResidual& v) { return !v.used; });
+    const auto odd  = std::count_if(x.begin(), x.end(), [](const OrbitResidual& v) { return v.suspicious; });
+    const auto nameOf = [](const std::string& name) -> std::string {
+        if (name == "ellipse") return "Ellipse of Kepler";
+        if (name == "flattening") return "+ flattening (J2)";
+        if (name == "gravity") return "+ rest of the gravity";
+        if (name == "moon") return "+ Moon";
+        return name == "sun" ? "+ Sun" : "+ sunlight";
+    };
+    const auto sigma = [&f](Eigen::Index i) { return std::sqrt(f.covariance(i, i)); };
+    {
+        Protocol p(m_cfg.protocolsDir, "orbit", dataset + "_fit", "ORBIT FROM POSITIONS");
+        p.fact("Satellite", r.input.name);
+        p.fact("Input", c.file + ", " + (c.frame == "ecef" ? "ECEF" : "GCRS"));
+        p.fact("From, to", m_zone.text(x.front().time) + ", " + m_zone.text(x.back().time) + " (" + m_zone.name() + ")");
+        p.fact("Model", modelText(c));
+        p.fact("Positions", std::to_string(n) + ", left out " + std::to_string(left) + ", suspicious " + std::to_string(odd));
+        p.fact("Accuracy of input", r.input.knownAccuracy ? "from the file" : "not given, all positions have the same weight");
+        p.fact("Redundancy", std::to_string(f.dof));
+        if (r.input.knownAccuracy) {
+            p.fact("Sigma0", fixed(f.sigma0, 4) + " (1 = the positions fit as well as their accuracy says), p-value "
+                                 + fixed(f.globalPValue, 4));
+        } else {
+            p.fact("Accuracy of one axis", fixed(f.sigma0, 4) + " m, from the residuals");
+        }
+        p.fact("Distance (RMS)", fixed(f.rms, 4) + " m between the positions and the orbit");
+        const bool measured = c.fit.variance == "a_posteriori" || !r.input.knownAccuracy;
+        p.fact("Accuracy below", measured ? "from the residuals (a posteriori)" : "from the accuracy in the file (a priori)");
+        p.line("  The accuracy counts with random errors. Forces that are not in the model shift the orbit more.");
+
+        p.line("\nORBIT AT THE FIRST POSITION, INERTIAL SYSTEM GCRS\n");
+        p.fact("Epoch", f.epoch.text(TimeScale::UTC, 6) + " UTC, " + f.epoch.text(TimeScale::GPS, 6) + " GPS");
+        p.line();
+        p.head({{"element", 24}, {"value", 20}, {"std. deviation", 18}});
+        p.row({"Semi-major axis [km]", km(e.semiMajorAxis, 6), km(accuracy.semiMajorAxis, 6)});
+        p.row({"Eccentricity", fixed(e.eccentricity, 10), fixed(accuracy.eccentricity, 10)});
+        p.row({"Inclination [deg]", degrees(e.inclination, 8), degrees(accuracy.inclination, 8)});
+        p.row({"Node [deg]", degrees(e.node, 8), degrees(accuracy.node, 8)});
+        p.row({"Arg. of perigee [deg]", degrees(e.perigee, 8), degrees(accuracy.perigee, 8)});
+        p.row({"Mean anomaly [deg]", degrees(e.meanAnomaly, 8), degrees(accuracy.meanAnomaly, 8)});
+        constexpr const char* AXES[] = {"X", "Y", "Z"};
+        for (int k = 0; k < 3; ++k) p.row({AXES[k] + std::string(" [m]"), fixed(f.state.position[k], 4), fixed(sigma(k), 4)});
+        for (int k = 0; k < 3; ++k) {
+            p.row({"V" + std::string(AXES[k]) + " [m/s]", fixed(f.state.velocity[k], 7), fixed(sigma(k + 3), 7)});
+        }
+        if (sunlight) {
+            p.row({"Sunlight [m^2/kg]", fixed(f.forces.sunlight, 6), fixed(lightSigma, 6)});
+            p.line("\n  Sunlight = coefficient of the surface (1 = black, 2 = mirror) * area / mass.");
+            constexpr double CLEAR = 3.0;
+            if (std::abs(f.forces.sunlight) < CLEAR * lightSigma) {
+                p.line("  It cannot be told from zero here, the positions are too short or not accurate enough.");
+            } else if (f.forces.sunlight < 0.0) {
+                p.line("  A negative value is not possible, it replaces another force that is not in the model.");
+            }
+        }
+        p.line("\n  To compute this orbit to other times: orbit.source \"state\", frame \"gcrs\", epoch_scale \"utc\", the same forces,");
+        p.line("  sunlight_m2_kg " + fixed(f.forces.sunlight, 6) + ", and a file with the line");
+        std::string line = r.input.name + c.delimiter + f.epoch.text(TimeScale::UTC, 9);
+        for (int k = 0; k < 3; ++k) line += c.delimiter + fixed(f.state.position[k], 4);
+        for (int k = 0; k < 3; ++k) line += c.delimiter + fixed(f.state.velocity[k], 8);
+        p.line("  " + line);
+
+        p.line("\nHOW WELL SIMPLER MODELS FIT THE SAME POSITIONS");
+        p.line("  Each line adds one force and the orbit is determined again.\n");
+        p.head({{"model", 24}, {"RMS distance [m]", 18}, {"largest [m]", 14}});
+        for (const ModelFit& m : r.models) {
+            double largest = 0.0;
+            for (const double d : m.distance) largest = std::fmax(largest, d);
+            p.row({nameOf(m.name), fixed(m.rms, 4), std::isnan(m.rms) ? "-" : fixed(largest, 4)});
+        }
+
+        p.line("\nPOSITIONS");
+        p.line("  Measured minus determined: up, along the flight, across it. Std. dev. = accuracy of the determined position.\n");
+        p.head({{"local time", 24}, {"up [m]", 14}, {"along [m]", 14}, {"across [m]", 14}, {"distance [m]", 14},
+                {"std. dev. [m]", 14}, {"p-value", 10}, {"note", 12}});
+        for (std::size_t i = 0; i < std::min(n, MAX_ROWS); ++i) {
+            const OrbitResidual& v = x[i];
+            p.row({m_zone.text(v.time, 3), fixed(v.difference.x(), 4), fixed(v.difference.y(), 4), fixed(v.difference.z(), 4),
+                   fixed(v.difference.norm(), 4), fixed(v.sigma, 4), v.used ? fixed(v.pValue, 4) : "-",
+                   !v.used ? "left out" : v.suspicious ? "SUSPICIOUS" : std::isnan(v.pValue) ? "cannot be tested" : "ok"});
+        }
+        if (n > MAX_ROWS) p.line("\n  The other positions are in the CSV file.");
+    }
+
+    loki::io::CsvTable       t;
+    std::vector<std::string> utc, local;
+    for (const OrbitResidual& v : x) {
+        utc.push_back(v.time.text(TimeScale::UTC, 3));
+        local.push_back(m_zone.text(v.time, 3));
+    }
+    t.addText("utc", utc);
+    t.addText("local", local);
+    const auto numbers = [&](const std::string& name, const std::function<double(const OrbitResidual&)>& value) {
+        std::vector<double> column;
+        for (const OrbitResidual& v : x) column.push_back(value(v));
+        t.add(name, column);
+    };
+    numbers("mjd_local", [&](const OrbitResidual& v) { return mjdUtc(v.time) + m_zone.offset(v.time) / DAY; });
+    numbers("hours", [&](const OrbitResidual& v) { return v.time.secondsSince(x.front().time) / HOUR; });
+    numbers("up_m", [](const OrbitResidual& v) { return v.difference.x(); });
+    numbers("along_m", [](const OrbitResidual& v) { return v.difference.y(); });
+    numbers("across_m", [](const OrbitResidual& v) { return v.difference.z(); });
+    numbers("sigma_m", [](const OrbitResidual& v) { return v.sigma; });
+    numbers("used", [](const OrbitResidual& v) { return v.used ? 1.0 : 0.0; });
+    numbers("suspicious", [](const OrbitResidual& v) { return v.suspicious ? 1.0 : 0.0; });
+    numbers("p_value", [](const OrbitResidual& v) { return v.used ? v.pValue : NONE; });
+    addState(t, "gcrs", n, [&](std::size_t i) { return x[i].orbit; });
+    addState(t, "ecef", n, [&](std::size_t i) { return r.input.earth->toEarth(x[i].time, x[i].orbit); });
+    std::vector<std::string> models;
+    std::vector<double>      rms;
+    for (const ModelFit& m : r.models) {
+        t.add(m.name + "_m", m.distance);
+        models.push_back(m.name);
+        rms.push_back(m.rms);
+    }
+    t.addText("model", models);
+    t.add("model_rms_m", rms);
+    std::vector<std::string> names{"a_km", "e", "inclination_deg", "node_deg", "perigee_deg", "mean_anomaly_deg",
+                                   "x_m", "y_m", "z_m", "vx_m_s", "vy_m_s", "vz_m_s"};
+    std::vector<double> values, sigmas;
+    for (const OrbitElements* o : {&e, &accuracy}) {
+        std::vector<double>& to = o == &e ? values : sigmas;
+        to = {o->semiMajorAxis / KM, o->eccentricity, o->inclination * TO_DEG, o->node * TO_DEG, o->perigee * TO_DEG,
+              o->meanAnomaly * TO_DEG};
+    }
+    for (int k = 0; k < 6; ++k) {
+        values.push_back(k < 3 ? f.state.position[k] : f.state.velocity[k - 3]);
+        sigmas.push_back(sigma(k));
+    }
+    if (sunlight) {
+        names.emplace_back("sunlight_m2_kg");
+        values.push_back(f.forces.sunlight);
+        sigmas.push_back(lightSigma);
+    }
+    t.addText("parameter", names);
+    t.add("value", values);
+    t.add("std_deviation", sigmas);
+    t.addText("satellite", {r.input.name});
+    t.addText("time_zone", {m_zone.name()});
+    t.write(m_cfg.csvDir / ("orbit_" + dataset + "_fit.csv"));
 }
 
 // ---- task passes -----------------------------------------------------------------------

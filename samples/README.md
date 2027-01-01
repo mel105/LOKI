@@ -48,6 +48,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `sun_position.csv` | Synthetic zenith angles of the Sun from morning to afternoon | sky_position |
 | `satellites.tle` | Public two-line elements of the ISS, December 2019 | orbit, orbit_passes |
 | `orbits.csv` | Five typical orbits, not real satellites | orbit_numerical, orbit_elements |
+| `positions.csv` | Computed positions of a navigation satellite with random errors of 0.1 m, one gross error | orbit_fit |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products
