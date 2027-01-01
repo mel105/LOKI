@@ -4,6 +4,7 @@
 
 #include "loki/core/configLoader.hpp"
 #include "loki/core/exceptions.hpp"
+#include "loki/geodesy/timeZone.hpp"
 
 using namespace loki;
 
@@ -84,6 +85,32 @@ PlateConfig parsePlate(const nlohmann::json& j)
     return c;
 }
 
+TideConfig parseTide(const nlohmann::json& j)
+{
+    constexpr double  MAX_DAYS = 400.0, MAX_STEP_MINUTES = 1440.0;
+    const std::string key = "ConfigLoader: deformation.tide.";
+    TideConfig        c;
+    c.file        = j.value("file", c.file);
+    c.delimiter   = j.value("delimiter", c.delimiter);
+    c.oceanFile   = j.value("ocean_file", c.oceanFile);
+    c.timeZone    = j.value("time_zone", c.timeZone);
+    c.start       = j.value("start", c.start);
+    c.days        = j.value("days", c.days);
+    c.stepMinutes = j.value("step_minutes", c.stepMinutes);
+    c.permanent   = j.value("permanent", c.permanent);
+    if (c.file.empty()) throw ConfigException(key + "file must not be empty.");
+    if (c.start.empty()) throw ConfigException(key + "start must not be empty, for example \"2027-01-15 00:00\".");
+    if (c.delimiter.size() != 1) throw ConfigException(key + "delimiter must be one character.");
+    if (!(c.days > 0.0 && c.days <= MAX_DAYS)) throw ConfigException(key + "days must be in (0, 400].");
+    if (!(c.stepMinutes > 0.0 && c.stepMinutes <= MAX_STEP_MINUTES)) {
+        throw ConfigException(key + "step_minutes must be in (0, 1440].");
+    }
+    if (c.stepMinutes > c.days * MAX_STEP_MINUTES) throw ConfigException(key + "step_minutes is longer than days.");
+    geodesyjson::requireOneOf("deformation.tide.permanent", c.permanent, {"include", "remove"});
+    static_cast<void>(geodesy::TimeZone(c.timeZone));       // throws for an unknown zone
+    return c;
+}
+
 CrustLoadConfig parseLoad(const nlohmann::json& j)
 {
     constexpr double MAX_MARGIN = 20.0;
@@ -133,7 +160,7 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
     DeformationConfig cfg;
     cfg.task                = j.value("task", cfg.task);
     cfg.planeAxes           = j.value("plane_axes", cfg.planeAxes);
-    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load", "mining", "plate"});
+    geodesyjson::requireOneOf("deformation.task", cfg.task, {"epochs", "load", "mining", "plate", "tide"});
     geodesyjson::requireOneOf("deformation.plane_axes", cfg.planeAxes, {"en", "yx"});
     if (cfg.task == "load") {
         cfg.load = parseLoad(j.value("load", nlohmann::json::object()));
@@ -141,6 +168,10 @@ DeformationConfig DeformationConfigLoader::parse(const nlohmann::json& j)
     }
     if (cfg.task == "mining") {
         cfg.mining = parseMining(j.value("mining", nlohmann::json::object()));
+        return cfg;
+    }
+    if (cfg.task == "tide") {
+        cfg.tide = parseTide(j.value("tide", nlohmann::json::object()));
         return cfg;
     }
     cfg.significance        = j.value("significance", cfg.significance);

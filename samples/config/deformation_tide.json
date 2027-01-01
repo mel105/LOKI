@@ -1,0 +1,19 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "deformation": {
+        "task": "tide",
+        "tide": {
+            "file": "tide_points.csv",
+            "delimiter": ";",
+            "ocean_file": "tide_ocean.blq",
+            "time_zone": "CET",
+            "start": "2027-01-15 00:00",
+            "days": 30.0,
+            "step_minutes": 30.0,
+            "permanent": "include"
+        }
+    }
+}

@@ -10,6 +10,8 @@
 #include <loki/geodesy/miningLoader.hpp>
 #include <loki/geodesy/plateAnalyzer.hpp>
 #include <loki/geodesy/plateLoader.hpp>
+#include <loki/geodesy/tideAnalyzer.hpp>
+#include <loki/geodesy/tideLoader.hpp>
 
 #include <cstdlib>
 
@@ -17,7 +19,7 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_deformation",
-    .description   = "Movements between two epochs, by a load, over a mine and of tectonic plates",
+    .description   = "Movements between two epochs, by a load, over a mine, of tectonic plates and by tides",
     .defaultConfig = "config/deformation.json",
     .extraHelp     =
         "\ndeformation.task \"epochs\" (default):\n"
@@ -48,6 +50,11 @@ const loki::app::AppSpec SPEC{
         "stations that move differently and velocities at places without a measurement\n"
         "  plate.file  stations: name; latitude; longitude [deg]; vE; vN; sigma E; sigma N [mm/yr];\n"
         "              correlation; plate. Without vE and vN the velocity is computed.\n"
+        "\ndeformation.task \"tide\": movement of points up, to the north and to the east by the tides\n"
+        "of the solid Earth (Moon and Sun, IERS Conventions 2010) and of the ocean\n"
+        "  tide.file        points: name; latitude; longitude [deg]; height [m]\n"
+        "  tide.ocean_file  ocean loading of the points in the format BLQ, may be empty\n"
+        "  tide.start, tide.days, tide.step_minutes: times of the results\n"
 };
 
 } // namespace
@@ -62,6 +69,8 @@ int loki::cmd::deformation(int argc, char* argv[])
                 loki::geodesy::MiningAnalyzer(cfg).run(loki::geodesy::loadMining(cfg));
             } else if (cfg.deformation.task == "plate") {
                 loki::geodesy::PlateAnalyzer(cfg).run(loki::geodesy::loadPlates(cfg));
+            } else if (cfg.deformation.task == "tide") {
+                loki::geodesy::TideAnalyzer(cfg).run(loki::geodesy::loadTides(cfg));
             } else {
                 loki::geodesy::DeformationAnalyzer(cfg).run(loki::geodesy::loadEpochs(cfg));
             }

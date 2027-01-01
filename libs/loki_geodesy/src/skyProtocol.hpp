@@ -8,6 +8,8 @@
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -18,7 +20,7 @@
 
 /**
  * @file skyProtocol.hpp
- * @brief Protocols of loki_sky and loki_orbit: layout and lines common to their tasks (internal).
+ * @brief Protocols of loki_sky, loki_orbit and of tides: layout and lines common to their tasks (internal).
  */
 namespace loki::geodesy::skyreport {
 
@@ -35,7 +37,15 @@ inline double mjdUtc(const SkyTime& t)
     return (d.day - MJD_ZERO) + d.fraction;
 }
 
-/// Protocol with the title and the line under the columns; program is "sky" or "orbit".
+/// "ORBIT" from "orbit".
+inline std::string upper(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return text;
+}
+
+/// Protocol with the title and the line under the columns; program is for example "orbit".
 class Protocol {
 public:
     Protocol(const std::filesystem::path& dir, const std::string& program, const std::string& dataset,
@@ -45,7 +55,7 @@ public:
         std::filesystem::create_directories(dir);
         m_file.open(m_path);
         if (!m_file.is_open()) throw IoException("Cannot write " + m_path.string());
-        m_file << std::left << m_rule << "\n  LOKI " << (program == "sky" ? "SKY" : "ORBIT") << " PROTOCOL -- " << title << "\n" << m_rule << "\n";
+        m_file << std::left << m_rule << "\n  LOKI " << upper(program) << " PROTOCOL -- " << title << "\n" << m_rule << "\n";
     }
     ~Protocol()
     {

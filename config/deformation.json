@@ -58,6 +58,16 @@
             "variance": "a_posteriori",
             "outliers": "report",
             "excluded_stations": []
+        },
+        "tide": {
+            "file": "tide_points.csv",
+            "delimiter": ";",
+            "ocean_file": "",
+            "time_zone": "UTC",
+            "start": "2027-01-15 00:00",
+            "days": 30.0,
+            "step_minutes": 30.0,
+            "permanent": "include"
         }
     }
 }

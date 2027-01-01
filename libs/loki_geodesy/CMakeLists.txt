@@ -42,6 +42,11 @@ add_library(loki_geodesy STATIC
     src/plateLoader.cpp
     src/plateAnalyzer.cpp
     src/plateReport.cpp
+    src/solidTide.cpp
+    src/oceanTide.cpp
+    src/tideLoader.cpp
+    src/tideAnalyzer.cpp
+    src/tideReport.cpp
     src/crustLoad.cpp
     src/crustLoadLoader.cpp
     src/crustLoadAnalyzer.cpp
