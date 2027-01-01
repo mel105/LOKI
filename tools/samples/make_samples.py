@@ -538,6 +538,36 @@ def tectonic_plates() -> None:
     ], rows)
 
 
+def tides() -> None:
+    """Three places and a synthetic ocean loading, strong at the coast and weak inland."""
+    names = "M2 S2 N2 K2 K1 O1 P1 Q1 Mf Mm Ssa".split()
+    potential = [0.632, 0.294, 0.121, 0.080, 0.369, 0.262, 0.122, 0.050, 0.067, 0.035, 0.031]
+    places = {      # latitude, longitude, height; up / potential of semidiurnal, diurnal, long-period; phase
+        "COAST": (48.40, -4.50, 60.0, (0.065, 0.012, 0.009), -75.0),
+        "INLAND": (48.15, 17.11, 180.0, (0.0085, 0.0042, 0.010), -60.0),
+        "NORTH": (65.00, -20.00, 90.0, (0.030, 0.007, 0.011), 80.0)}
+    write("tide_points.csv", [
+        "# LOKI sample data -- places for the tides of the Earth",
+        "# point;latitude[deg];longitude[deg];height[m]",
+    ], [f"{n};{lat:.2f};{lon:.2f};{h:.1f}" for n, (lat, lon, h, _, _) in places.items()])
+    rows = []
+    for name, (lat, lon, h, response, phase) in places.items():
+        rows += [f"  {name}", f"$$ {name}, synthetic,  lon/lat: {lon:9.4f} {lat:9.4f} {h:8.2f}"]
+        species = [0] * 4 + [1] * 4 + [2] * 3
+        for part in (1.0, 0.25, 0.3):       # up, west, south
+            rows.append(" " + "".join(f" {part * response[k] * a:.5f}".replace("0.", ".", 1)
+                                      for k, a in zip(species, potential)))
+        for turn in (0.0, 120.0, -95.0):
+            angles = [(phase * (1 - 0.6 * k) + turn + 9 * (i % 4)) for i, k in enumerate(species)]
+            rows.append(" " + "".join(f"{(v + 180) % 360 - 180:7.1f}" for v in angles))
+    write("tide_ocean.blq", [
+        "$$ LOKI sample data -- synthetic ocean loading, NOT FOR REAL PLACES",
+        "$$ Real files: ocean tide loading provider of Onsala, holt.oso.chalmers.se/loading",
+        "$$ COLUMN ORDER: " + " ".join(f"{n:>3}" for n in names),
+        "$$ ROW ORDER: amplitudes [m] up, west, south; phases [deg] up, west, south",
+    ], rows + ["$$ END TABLE"])
+
+
 def sky() -> None:
     """Times around a leap second and today, places for the position of the Sun."""
     write("sky_times.csv", [
@@ -629,6 +659,7 @@ def main() -> None:
     crust_load()
     mining()
     tectonic_plates()
+    tides()
     sky()
     orbits()
     spatial_network()

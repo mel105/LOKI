@@ -9,7 +9,7 @@
         ]
     },
     "deformation.task": {
-        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load, \"mining\" = subsidence over mined panels, \"plate\" = rotation of tectonic plates."
+        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load, \"mining\" = subsidence over mined panels, \"plate\" = rotation of tectonic plates, \"tide\" = tides of the Earth."
     },
     "deformation.epoch1.file": {
         "help": "Coordinates of the first epoch, relative to INPUT/; a file that is not there is looked for in the CSV results."
@@ -130,5 +130,29 @@
     },
     "deformation.plate.excluded_stations": {
         "help": "Names of stations that are not used, only compared with the model."
+    },
+    "deformation.tide.file": {
+        "help": "Points, relative to INPUT/."
+    },
+    "deformation.tide.delimiter": {
+        "help": "Column separator of the points."
+    },
+    "deformation.tide.ocean_file": {
+        "help": "Ocean loading of the points in the format BLQ, relative to INPUT/. Empty = without the ocean."
+    },
+    "deformation.tide.time_zone": {
+        "help": "Time of start and of the results: \"UTC\", \"WET\", \"CET\", \"EET\" with European summer time, or \"+05:30\"."
+    },
+    "deformation.tide.start": {
+        "help": "First time, \"2027-01-15 00:00\"."
+    },
+    "deformation.tide.days": {
+        "help": "Length, at most 400 days."
+    },
+    "deformation.tide.step_minutes": {
+        "help": "Step of the results, at most 1440 minutes."
+    },
+    "deformation.tide.permanent": {
+        "help": "\"include\" = the whole tide, as in the IERS Conventions, \"remove\" = without its part that never changes."
     }
 }

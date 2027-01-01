@@ -98,6 +98,12 @@ loki_add_test_exe(
 )
 
 loki_add_test_exe(
+    NAME    test_tides
+    SOURCES test_tides.cpp
+    LIBS    loki_geodesy loki_core
+)
+
+loki_add_test_exe(
     NAME    test_sky
     SOURCES test_sky.cpp
     LIBS    loki_geodesy loki_core

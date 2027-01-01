@@ -52,16 +52,31 @@ struct PlateConfig {
     std::vector<std::string> excludedStations{};    ///< Only compared with the model.
 };
 
+/// @brief Settings of the task "tide" (JSON section "deformation.tide").
+struct TideConfig {
+    std::string file{};                 ///< Points, relative to INPUT/.
+    std::string delimiter{ ";" };
+    std::string oceanFile{};            ///< Ocean loading in the format BLQ, empty = without the ocean.
+    std::string timeZone{ "UTC" };      ///< Of start and of the results.
+    std::string start{};                ///< "2027-01-15 00:00"
+    double      days{ 30.0 };           ///< In (0, 400].
+    double      stepMinutes{ 30.0 };
+    /// "include" = as the IERS Conventions | "remove" = without the part that never changes
+    std::string permanent{ "include" };
+};
+
 /**
  * @brief Settings of loki_deformation (JSON section "deformation").
  */
 struct DeformationConfig {
     /// "epochs" = movements between two epochs | "load" = movement by a load on the surface |
-    /// "mining" = subsidence over mined panels | "plate" = rotation of tectonic plates
+    /// "mining" = subsidence over mined panels | "plate" = rotation of tectonic plates |
+    /// "tide" = movement by the Moon and the Sun
     std::string task{ "epochs" };
     CrustLoadConfig load{};
     MiningConfig mining{};
     PlateConfig plate{};
+    TideConfig tide{};
     DeformationFileConfig epoch1{};
     DeformationFileConfig epoch2{};
     /// Axes of the coordinates: "en" = east, north | "yx" = west, south (S-JTSK).

@@ -519,6 +519,12 @@ def program_tables() -> dict:
               "longitude_deg": [-99, 110, 20], "rate_deg_myr": [0.25, 0.67, 0.9], "ellipse_a_deg": [2, 1, 1],
               "ellipse_b_deg": [1, 1, 1], "ellipse_azimuth_deg": [30, 0, 0], "confidence": [0.95]},
              ["plate_poles"]),
+            ("deformation_T_tide.csv", tide_series(), ["tide_movement", "tide_causes", "tide_up", "tide_path"]),
+            ("deformation_T_globe.csv",
+             {"latitude_deg": [-90, -90, -90, 0, 0, 0, 90, 90, 90], "longitude_deg": [-180, 0, 180] * 3,
+              "up_mm": [-90, -90, -90, 40, 300, 40, -90, -90, -90], "time": ["2027-01-20 23:30:00 UTC"],
+              "highest_point": ["A"], "moon_latitude_deg": [20], "moon_longitude_deg": [170],
+              "sun_latitude_deg": [-20], "sun_longitude_deg": [-30]}, ["tide_globe"]),
             ("deformation_T_ground.csv", mine_map(),
              ["mine_subsidence", "mine_strain", "mine_development"]),
             ("deformation_T_history.csv",
@@ -565,6 +571,20 @@ def program_tables() -> dict:
             ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
              ["trajectory", "motion"])],
     }
+
+
+def tide_series(points=("A", "B"), days=5, ocean=True) -> dict:
+    """Simple waves of half a day at several points, one value in an hour."""
+    n = 24 * days + 1
+    wave = [100 * math.cos(2 * math.pi * i / 12.42) for i in range(n)] * len(points)
+    table = {"point": [p for p in points for _ in range(n)],
+             "time": [f"2027-01-{15 + i // 24:02d} {i % 24:02d}:00:00" for i in range(n)] * len(points),
+             "mjd_utc": [61420 + i / 24 for i in range(n)] * len(points)}
+    for part, share in (("", 1), ("moon_", 0.6), ("sun_", 0.3), ("correction_", 0.02), ("ocean_", 0.08)):
+        if ocean or part != "ocean_":
+            for axis, size in (("up", 1), ("north", 0.3), ("east", 0.4)):
+                table[f"{part}{axis}_mm"] = [v * share * size for v in wave]
+    return {**table, "time_zone": ["UTC"], "permanent": ["include"]}
 
 
 def plate_stations():
@@ -819,6 +839,24 @@ class AllProgramsTest(unittest.TestCase):
             texts = [t.get_text() for t in ax.texts]
             self.assertIn("S3 (50 mm)", texts)
             self.assertNotIn("own", texts)          # it has no velocity
+
+    def test_tides(self):
+        """One point has no comparison, the ocean is drawn only when it was computed, 6 points fit."""
+        from studio.plots import deformation
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deformation_T_tide.csv")
+            write_table(path, tide_series(points=("A",), ocean=False))
+            drawn = dict(deformation.figures(path))
+            self.assertNotIn("tide_up", drawn)
+            labels = [line.get_label() for line in drawn["tide_causes"].axes[0].lines]
+            self.assertIn("Moon", labels)
+            self.assertNotIn("Ocean", labels)
+            time = drawn["tide_causes"].axes[0].lines[1].get_xdata()
+            self.assertLessEqual(len(time), 3 * 24 + 1)
+            write_table(path, tide_series(points=tuple("ABCDEFGH"), days=4))
+            drawn = dict(deformation.figures(path))
+            self.assertEqual(len(drawn["tide_up"].axes), 6)
+            self.assertIn("first 6 of 8", " ".join(t.get_text() for t in drawn["tide_up"].texts))
 
     def test_horizontal_network(self):
         """Fixed points have no ellipse; a left out value outside the axis is written there."""

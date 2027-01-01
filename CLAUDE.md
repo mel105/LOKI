@@ -331,6 +331,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   areas and points of both tasks are read by `src/areaTable.hpp`. "plate" runs `PlateAnalyzer` (report in
   `plateReport.cpp`, plots in `plots/plates.py`): `estimatePlateMotion()` gives Euler poles of several plates at once,
   a station is tested against the model without it; checked with IGb20 against the plate model of ITRF2020.
+  "tide" runs `TideAnalyzer` (report in `tideReport.cpp`, plots in `plots/tides.py`): `SolidTide` = IERS 2010 steps 1
+  and 2 (pyTMD 0.02 mm), `OceanTide` = BLQ with 342 tides (HARDISP 0.002 mm), `doodsonArguments()` has the longitude
+  of the Moon of date, without the second precession of DEHANTTIDEINEL: 0.15 mm, this is not a bug.
   `loki_sky` (`SkyAnalyzer`, report in `skyReport.cpp`, config in `skyConfig.hpp`): tasks `time`, `sun`,
   `daylight`. `SkyTime` holds one instant (TAI as two parts) and converts UTC, UT1, TAI, TT, GPS and
   sidereal time by ERFA; do not add seconds to UTC fractions of a day, days with a leap second are longer.

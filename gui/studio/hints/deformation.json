@@ -4,9 +4,10 @@
             "epochs",
             "load",
             "mining",
-            "plate"
+            "plate",
+            "tide"
         ],
-        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks under water, snow or another load, settings in the section load; mining = subsidence over mined panels, settings in the section mining; plate = Euler poles of tectonic plates, settings in the section plate."
+        "help": "epochs = movements of points between two epochs and the strain; load = how much the Earth surface sinks under water, snow or another load, settings in the section load; mining = subsidence over mined panels, settings in the section mining; plate = Euler poles of tectonic plates, settings in the section plate; tide = movement of points by the Moon, the Sun and the ocean, settings in the section tide."
     },
     "deformation.epoch1.file": {
         "help": "Task epochs. Coordinates of the first epoch, relative to INPUT. One point in a line: name, two coordinates [m], their sigmas [mm] and correlation. A result of loki_network can be used too: network_..._positions.csv."
@@ -137,5 +138,33 @@
     },
     "deformation.plate.excluded_stations": {
         "help": "Names of stations that are not used for the model, only compared with it."
+    },
+    "deformation.tide.file": {
+        "help": "Points, relative to INPUT, one in a line: name, latitude, longitude [deg], height [m]. Example: samples/INPUT/tide_points.csv."
+    },
+    "deformation.tide.delimiter": {
+        "help": "Column separator."
+    },
+    "deformation.tide.ocean_file": {
+        "help": "Ocean loading of the points in the format BLQ, relative to INPUT. It is free from the ocean loading provider of Onsala (holt.oso.chalmers.se/loading). The names must be the same as in the file of points. Empty = without the ocean."
+    },
+    "deformation.tide.time_zone": {
+        "help": "Time of the clock for start and for the results: UTC, WET, CET (Slovakia, Czechia) or EET, the last three with European summer time. Another country: a difference from UTC, e.g. +05:30."
+    },
+    "deformation.tide.start": {
+        "help": "First date and time, e.g. 2027-01-15 00:00."
+    },
+    "deformation.tide.days": {
+        "help": "How many days to compute, at most 400. 30 days show two strong and two weak tides."
+    },
+    "deformation.tide.step_minutes": {
+        "help": "Step of the results in minutes."
+    },
+    "deformation.tide.permanent": {
+        "options": [
+            "include",
+            "remove"
+        ],
+        "help": "include = the whole tide, as in the IERS Conventions, for corrections of measurements; remove = without its part that never changes, the movement is then about the mean position."
     }
 }

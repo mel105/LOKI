@@ -7,6 +7,7 @@ from typing import List, Optional, Sequence
 
 import matplotlib
 import numpy as np
+from matplotlib.colorbar import Colorbar
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
 from matplotlib.figure import Figure
@@ -101,10 +102,11 @@ def heatmap(ax, values: np.ndarray, columns: Sequence[str], rows: Sequence[str],
     return image
 
 
-def colorbar(fig: Figure, image, ax, label: str) -> None:
+def colorbar(fig: Figure, image, ax, label: str) -> Colorbar:
     bar = fig.colorbar(image, ax=ax, pad=0.015, aspect=28)
     bar.set_label(label)
     bar.outline.set_visible(False)
+    return bar
 
 
 def mjd_to_date(mjd: np.ndarray) -> np.ndarray:

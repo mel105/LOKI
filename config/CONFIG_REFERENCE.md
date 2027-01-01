@@ -8950,8 +8950,9 @@ A complete example is `samples/config/network_plan.json`.
 tests which points really moved and which differ only by the errors of the measurements, and
 computes the strain tensor of the area: how it stretches, shrinks, shears and rotates.
 With `"task": "load"` it computes how much the surface of the Earth sinks and moves under water,
-snow or another load, with `"task": "mining"` the subsidence over a mine, and with
-`"task": "plate"` the rotation of tectonic plates from velocities of stations.
+snow or another load, with `"task": "mining"` the subsidence over a mine, with
+`"task": "plate"` the rotation of tectonic plates from velocities of stations, and with
+`"task": "tide"` the movement of points by the tides of the solid Earth and of the ocean.
 
 ---
 
@@ -8986,13 +8987,16 @@ The subsidence over a mine: `"task": "mining"` and
 
 Euler poles of tectonic plates: `"task": "plate"` and `"plate": { "file": "stations.csv" }`.
 
+Tides: `"task": "tide"` and
+`"tide": { "file": "points.csv", "start": "2027-01-15 00:00", "days": 30 }`.
+
 ---
 
 ## 28.2 Keys of the section deformation
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load, `"mining"` = subsidence over mined panels, `"plate"` = rotation of tectonic plates. |
+| `task` | string | `"epochs"` | `"epochs"` = movements between two epochs, `"load"` = movement of the surface by a load, `"mining"` = subsidence over mined panels, `"plate"` = rotation of tectonic plates, `"tide"` = tides of the Earth. |
 | `epoch1.file` | string | required | Coordinates of the first epoch, relative to `INPUT/`; a file that is not there is looked for in the CSV results. |
 | `epoch1.delimiter` | string | `";"` | Column separator. |
 | `epoch2.file` | string | required | Coordinates of the second epoch, same rules as `epoch1.file`. |
@@ -9046,6 +9050,19 @@ With `"task": "plate"` only `significance`, `confidence_level` and these keys ar
 | `plate.variance` | string | `"a_posteriori"` | Accuracy of the results: `"a_posteriori"` = from the fit, `"a_priori"` = from the accuracy of the velocities. |
 | `plate.outliers` | string | `"report"` | `"report"` = stations that move differently are only marked, `"remove"` = they are left out, the worst one first. |
 | `plate.excluded_stations` | array | `[]` | Names of stations that are not used, only compared with the model. |
+
+With `"task": "tide"` only these keys are used:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `tide.file` | string | required | Points, relative to `INPUT/`. |
+| `tide.delimiter` | string | `";"` | Column separator of the points. |
+| `tide.ocean_file` | string | `""` | Ocean loading of the points in the format BLQ, relative to `INPUT/`. Empty = without the ocean. |
+| `tide.time_zone` | string | `"UTC"` | Time of `start` and of the results: `"UTC"`, `"WET"`, `"CET"`, `"EET"` with European summer time, or `"+05:30"`. |
+| `tide.start` | string | required | First time, `"2027-01-15 00:00"`. |
+| `tide.days` | double | `30.0` | Length, at most 400 days. |
+| `tide.step_minutes` | double | `30.0` | Step of the results, at most 1440 minutes. |
+| `tide.permanent` | string | `"include"` | `"include"` = the whole tide, as in the IERS Conventions, `"remove"` = without its part that never changes. |
 
 ### `datum` options
 
@@ -9125,6 +9142,27 @@ Without `vE` and `vN` the velocity is computed from the model. Without the accur
 `plate.velocity_sigma_mm` is used. When no line has a plate, all stations are on one; names of
 plates are free.
 
+Points for the tides, one in a line, the height may be missing:
+
+```
+# point;latitude[deg];longitude[deg];height[m]
+Bratislava;48.15;17.11;180.0
+```
+
+The file BLQ comes from the free ocean tide loading provider of the Onsala Space Observatory
+(M. S. Bos, H.-G. Scherneck, holt.oso.chalmers.se/loading). Use the same names of the points,
+large and small letters are equal:
+
+```
+$$ COLUMN ORDER:  M2  S2  N2  K2  K1  O1  P1  Q1  MF  MM SSA
+  BRATISLAVA
+$$ Bratislava, lon/lat:   17.1100   48.1500
+  three lines of amplitudes [m] up, west, south, 11 numbers in each
+  three lines of phases [deg] up, west, south, 11 numbers in each
+```
+
+A warning is written when the comment `lon/lat` is more than 10 km from the point.
+
 ---
 
 ## 28.4 Output files
@@ -9162,6 +9200,14 @@ With `"task": "plate"`:
 | `deformation_[stations]_protocol.txt` | `PROTOCOLS/` | Euler poles, rotations about the axes, plates relative to each other, all stations. |
 | `deformation_[stations]_stations.csv` | `CSV/` | Given velocity, velocity of the model, difference with an error ellipse, p-value. |
 | `deformation_[stations]_poles.csv` | `CSV/` | Rotation of every plate in the frame, then of the pairs of plates, with covariance. |
+
+With `"task": "tide"`:
+
+| File | Location | Description |
+|------|----------|-------------|
+| `deformation_[points]_protocol.txt` | `PROTOCOLS/` | Largest movements and their time, shares of the Moon, the Sun and the ocean, strong and weak tides, differences between the points. |
+| `deformation_[points]_tide.csv` | `CSV/` | Movement up, north and east in time, the sum and every share. |
+| `deformation_[points]_globe.csv` | `CSV/` | Movement up of the whole Earth when the first point is the highest, without the ocean. |
 
 ---
 
@@ -9237,6 +9283,29 @@ With `"task": "plate"`:
   model of ITRF2020 (Altamimi et al. 2023) to 0.02 mas/yr (0.6 mm/yr) for 6 plates with at
   least 7 stations. North America from 8 stations in its eastern part differs by 0.03 mas/yr,
   India from 3 stations by 0.16 mas/yr.
+
+### Tides
+
+- **Solid Earth.** IERS Conventions (2010), chapter 7.1.1. Step 1: the Moon and the Sun pull the
+  Earth, its answer is given by Love numbers of the second and third degree, a small delay comes
+  from the friction inside the Earth. Step 2: corrections of single tides. The largest one, 12 mm,
+  belongs to the sidereal day, because the liquid core resonates with it.
+- **Planets** are not used. Venus moves the surface at most by 0.012 mm, Jupiter by 0.0013 mm.
+- **Ocean.** IERS Conventions (2010), chapter 7.1.2. The water of the ocean tide bends the crust:
+  centimetres at the coast, millimetres inland. The file BLQ has 11 tides. The answer of the crust
+  is interpolated between their frequencies and used for 342 tides.
+- **Permanent part.** The mean of the tide is not zero: the equator is 6 cm higher and the poles
+  are 12 cm lower. Coordinates in ITRF are without the whole tide, this part included. Use
+  `"include"` to correct a GNSS or VLBI measurement, `"remove"` to see only what moves.
+- **Not included:** the tide of the pole (up to 2 cm in a year) and loading by the atmosphere. The
+  weight of the air over an area can be computed by the task `load`.
+- **Check.** The ocean agrees with the program HARDISP of the IERS to 0.002 mm, its test cases are
+  in the unit tests. The solid Earth agrees with the library pyTMD to 0.02 mm when both use the
+  same positions and arguments. The usual programs for step 2 add the precession to the longitude
+  of the Moon twice, LOKI does not. This makes a difference of up to 0.15 mm.
+- **Source of the 342 tides:** Cartwright and Tayler (1971), Cartwright and Edden (1973), in the
+  selection of the routine ADMINT by D. C. Agnew from the IERS Conventions software. The program is
+  not software of the IERS and is not endorsed by it.
 
 ---
 

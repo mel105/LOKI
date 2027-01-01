@@ -102,7 +102,7 @@ MODULES: List[Module] = [
     Module("deformation", "Deformations", "geodesy", "loki_deformation", "loki_deformation",
            "deformation.json", "Movements of points between two epochs with a test of what really "
            "moved, the strain tensor of the area, sinking of the crust under a load, "
-           "subsidence over a mine, and the rotation of tectonic plates.", input_key="deformation.epoch1.file"),
+           "subsidence over a mine, the rotation of tectonic plates, and the tides of the Earth.", input_key="deformation.epoch1.file"),
     Module("sky", "Time and sky", "geodesy", "loki_sky", "loki_sky",
            "sky.json", "Sunrise, sunset and length of days, position of the Sun, conversion of "
            "time scales, and azimuth, latitude and longitude from measurements of the Sun.",

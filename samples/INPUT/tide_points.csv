@@ -1,0 +1,5 @@
+# LOKI sample data -- places for the tides of the Earth
+# point;latitude[deg];longitude[deg];height[m]
+COAST;48.40;-4.50;60.0
+INLAND;48.15;17.11;180.0
+NORTH;65.00;-20.00;90.0
