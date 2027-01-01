@@ -9,7 +9,7 @@
         ]
     },
     "deformation.task": {
-        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load."
+        "help": "\"epochs\" = movements between two epochs, \"load\" = movement of the surface by a load, \"mining\" = subsidence over mined panels."
     },
     "deformation.epoch1.file": {
         "help": "Coordinates of the first epoch, relative to INPUT/; a file that is not there is looked for in the CSV results."
@@ -76,5 +76,35 @@
     },
     "deformation.load.map_margin": {
         "help": "Space around the loads in the map, share of their extent, in [0, 20]."
+    },
+    "deformation.mining.file": {
+        "help": "Mined panels, relative to INPUT/."
+    },
+    "deformation.mining.points_file": {
+        "help": "Points where the deformation is wanted. Empty = only the maps."
+    },
+    "deformation.mining.delimiter": {
+        "help": "Column separator of both files."
+    },
+    "deformation.mining.subsidence_factor": {
+        "help": "Largest subsidence / thickness, in (0, 1], when it is not in the file."
+    },
+    "deformation.mining.tan_beta": {
+        "help": "Tangent of the angle of main influences."
+    },
+    "deformation.mining.horizontal_factor": {
+        "help": "Horizontal movement / (radius of influences x tilt)."
+    },
+    "deformation.mining.time_rate": {
+        "help": "Knothe's coefficient c [1/year]. 0 = the surface sinks at once."
+    },
+    "deformation.mining.dates": {
+        "help": "Dates of the maps before the final state, \"2027-06-30\" or \"2027.5\", at most 12."
+    },
+    "deformation.mining.map_points": {
+        "help": "Nodes along the longer side of the map, in [5, 500]."
+    },
+    "deformation.mining.map_margin": {
+        "help": "Space around the panels in the map, in radii of influences, in [0, 10]."
     }
 }

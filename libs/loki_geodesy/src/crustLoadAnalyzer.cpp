@@ -1,5 +1,7 @@
 #include <loki/geodesy/crustLoadAnalyzer.hpp>
 
+#include "areaTable.hpp"
+
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/geodesy/geodesicLine.hpp>
@@ -7,7 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <numbers>
 
 using namespace loki;
@@ -22,8 +23,6 @@ constexpr double MAX_SIDE     = 25.0e3;     // longer geodesics are curved in th
 constexpr double CURVE_START  = 1.0;        // of the curve of a point load [m]
 constexpr double CURVE_END    = 2.0e7;      // [m]
 constexpr int    CURVE_STEPS  = 146;        // 20 in a decade
-constexpr double MIN_COSINE   = 0.01;       // of the latitude, keeps the map near a pole usable
-constexpr double TURN         = 360.0;
 
 const math::Ellipsoid& ellipsoid()
 {
@@ -68,40 +67,6 @@ std::vector<Eigen::Vector2d> relative(const std::vector<Eigen::Vector2d>& vertic
     return out;
 }
 
-/// Nodes of a regular map around the loads.
-std::vector<Eigen::Vector2d> mapNodes(const std::vector<LoadPolygon>& loads, bool geodetic,
-                                      const CrustLoadConfig& c)
-{
-    Eigen::Vector2d lower = Eigen::Vector2d::Constant(std::numeric_limits<double>::max());
-    Eigen::Vector2d upper = -lower;
-    const double    first = loads[0].vertices[0].x();
-    for (const LoadPolygon& load : loads) {
-        for (Eigen::Vector2d v : load.vertices) {
-            // Longitudes continue across the date line.
-            if (geodetic) v.x() -= TURN * std::round((v.x() - first) / TURN);
-            lower = lower.cwiseMin(v);
-            upper = upper.cwiseMax(v);
-        }
-    }
-    // Axis x in units of y, so that the nodes are in squares.
-    const Eigen::Vector2d middle  = 0.5 * (lower + upper);
-    const double          stretch = geodetic ? std::max(MIN_COSINE, std::cos(middle.y() * TO_RAD)) : 1.0;
-    Eigen::Vector2d       half    = 0.5 * (upper - lower);
-    half.x() *= stretch;
-    half.array() += c.mapMargin * half.maxCoeff();
-    const double step = 2.0 * half.maxCoeff() / (c.mapPoints - 1);
-    const int    nx   = std::max(1, static_cast<int>(std::round(half.x() / step)));
-    const int    ny   = std::max(1, static_cast<int>(std::round(half.y() / step)));
-    std::vector<Eigen::Vector2d> nodes;
-    for (int j = -ny; j <= ny; ++j) {
-        for (int i = -nx; i <= nx; ++i) {
-            const Eigen::Vector2d node(middle.x() + i * step / stretch, middle.y() + j * step);
-            if (!geodetic || std::abs(node.y()) <= 90.0) nodes.push_back(node);
-        }
-    }
-    return nodes;
-}
-
 } // namespace
 
 CrustLoadAnalyzer::CrustLoadAnalyzer(const DeformationAppConfig& cfg) : m_cfg(cfg) {}
@@ -110,8 +75,9 @@ CrustLoadResult CrustLoadAnalyzer::estimate(const CrustLoadData& data) const
 {
     if (data.loads.empty()) throw DataException("CrustLoadAnalyzer: no loads.");
     CrustLoadResult                           r;
-    std::vector<std::vector<Eigen::Vector2d>> outlines;
+    std::vector<std::vector<Eigen::Vector2d>> outlines, areas;
     for (const LoadPolygon& load : data.loads) {
+        areas.push_back(load.vertices);
         for (const Eigen::Vector2d& v : relative(load.vertices, load.vertices.at(0), data.geodetic)) {
             if (v.norm() > MAX_EXTENT) {
                 throw DataException("The load '" + load.name + "' is over 5000 km large. "
@@ -140,7 +106,8 @@ CrustLoadResult CrustLoadAnalyzer::estimate(const CrustLoadData& data) const
         return sum;
     };
     for (const Eigen::Vector2d& p : data.points) r.movements.push_back(movement(p));
-    r.map = mapNodes(data.loads, data.geodetic, m_cfg.deformation.load);
+    r.map = mapNodes(areas, data.geodetic, m_cfg.deformation.load.mapPoints,
+                     m_cfg.deformation.load.mapMargin);
     for (const Eigen::Vector2d& p : r.map) r.mapMovements.push_back(movement(p));
     for (int i = 0; i <= CURVE_STEPS; ++i) {
         r.distances.push_back(CURVE_START * std::pow(CURVE_END / CURVE_START,

@@ -407,7 +407,13 @@ def program_tables() -> dict:
              None),
             ("deformation_T_distance.csv",
              {"distance_m": [1, 100, 1000, 1e6], "up_m_per_kg": [-1e-10, -1e-12, -1e-13, -1e-17],
-              "away_m_per_kg": [-1e-11, -1e-13, -1e-14, -1e-18]}, ["distance"])],
+              "away_m_per_kg": [-1e-11, -1e-13, -1e-14, -1e-18]}, ["distance"]),
+            ("deformation_T_ground.csv", mine_map(),
+             ["mine_subsidence", "mine_strain", "mine_development"]),
+            ("deformation_T_history.csv",
+             {"point": [f"P{k}" for k in range(8) for _ in range(3)], "year": [2024, 2025, 2026] * 8,
+              "subsidence_m": [k * i / 10 for k in range(8) for i in range(3)],
+              "tilt_x_mm_m": [1] * 24, "tilt_y_mm_m": [0] * 24}, ["mine_history"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -468,6 +474,16 @@ def load_map(axes="en"):
     return {"x_m": x, "y_m": y, "up_m": [-0.01 / (1 + (a - 2) ** 2 + (b - 2) ** 2) for a, b in zip(x, y)],
             "movement_x_m": [0.001 * (2 - a) for a in x], "movement_y_m": [0.001 * (2 - b) for b in y],
             "axes": [axes], "mass_kg": [2e9]}
+
+
+def mine_map():
+    """The map of load_map() at one date and in the final state, where everything is doubled."""
+    t = load_map()
+    half = {"x_m": t["x_m"], "y_m": t["y_m"], "subsidence_m": [-v for v in t["up_m"]],
+            "movement_x_m": t["movement_x_m"], "movement_y_m": t["movement_y_m"],
+            "strain_largest_mm_m": small(30), "strain_smallest_mm_m": [-v for v in small(30)]}
+    out = {k: v + (v if k in ("x_m", "y_m") else [2 * i for i in v]) for k, v in half.items()}
+    return {"date": ["2025-01-01"] * 30 + ["final"] * 30, **out, "axes": ["en"]}
 
 
 def epoch_strain() -> dict:
@@ -569,6 +585,21 @@ class AllProgramsTest(unittest.TestCase):
             names = {a.get_text() for a in ax.texts}
             self.assertIn("in", names)
             self.assertNotIn("out", names)
+
+    def test_mining(self):
+        """The final maps use only the final rows; the development in time shows 6 points."""
+        from studio.plots import deformation
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deformation_T_ground.csv")
+            table = mine_map()
+            write_table(path, table)
+            drawn = dict(deformation.figures(path))
+            shown = drawn["mine_subsidence"].axes[0].collections[0].get_array()
+            self.assertAlmostEqual(float(shown.max()), max(table["subsidence_m"]))
+            titles = [ax.get_title() for ax in drawn["mine_development"].axes]
+            self.assertEqual([t.split(":")[0] for t in titles[:2]], ["2025-01-01", "final"])
+            write_table(path, {k: v[30:] if len(v) > 1 else v for k, v in table.items()})
+            self.assertNotIn("mine_development", dict(deformation.figures(path)))
 
     def test_horizontal_network(self):
         """Fixed points have no ellipse; a left out value outside the axis is written there."""

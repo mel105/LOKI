@@ -41,6 +41,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `horizontal_measurements.csv`, `horizontal_points.csv` | Synthetic network of directions, distances and GNSS vectors, 7 points, one distance with a gross error | network (`network_horizontal.json`) |
 | `deformation_epoch1.csv`, `deformation_epoch2.csv` | Synthetic slope in two epochs, 12 points, 4 of them moved | deformation |
 | `load_reservoir.csv`, `load_points.csv` | Synthetic water reservoir with two depths and points around it | deformation_load |
+| `mining_panels.csv`, `mining_points.csv` | Synthetic coal mine, 3 panels with dates of mining, 10 points across them | deformation_mining |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

@@ -1,0 +1,15 @@
+# LOKI sample data -- synthetic coal mine (not a real one)
+# The face starts at the first side of a panel (first and second vertex).
+# panel;E[m];N[m];thickness[m];depth[m];start;end;subsidence factor, values in the first line
+panel 1;481200;5390300;2.4;480;2024-02-01;2025-01-15
+panel 1;481420;5390300
+panel 1;481420;5391250
+panel 1;481200;5391250
+panel 2;481440;5390300;2.4;495;2025-03-01;2026-02-15
+panel 2;481660;5390300
+panel 2;481660;5391250
+panel 2;481440;5391250
+panel 3;481680;5390300;2.4;510;2026-04-01;2027-03-15
+panel 3;481900;5390300
+panel 3;481900;5391250
+panel 3;481680;5391250

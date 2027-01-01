@@ -391,6 +391,26 @@ def crust_load() -> None:
     ], [f"{name};{481000 + x};{5390000 + y}" for name, (x, y) in points.items()])
 
 
+def mining() -> None:
+    """Three synthetic panels of a coal seam mined one after another, points on a line across them."""
+    rows = []
+    for k, (start, end) in enumerate((("2024-02-01", "2025-01-15"), ("2025-03-01", "2026-02-15"),
+                                      ("2026-04-01", "2027-03-15"))):
+        x = 481200 + 240 * k
+        corners = ((x, 5390300), (x + 220, 5390300), (x + 220, 5391250), (x, 5391250))
+        for i, (a, b) in enumerate(corners):
+            rows.append(f"panel {k + 1};{a};{b}" + (f";2.4;{480 + 15 * k};{start};{end}" if i == 0 else ""))
+    write("mining_panels.csv", [
+        "# LOKI sample data -- synthetic coal mine (not a real one)",
+        "# The face starts at the first side of a panel (first and second vertex).",
+        "# panel;E[m];N[m];thickness[m];depth[m];start;end;subsidence factor, values in the first line",
+    ], rows)
+    write("mining_points.csv", [
+        "# LOKI sample data -- points on a road across the synthetic panels",
+        "# point;E[m];N[m]",
+    ], [f"R{i + 1};{480900 + 130 * i};{5390700 + 20 * i}" for i in range(10)])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -408,6 +428,7 @@ def main() -> None:
     horizontal_network(rng)
     deformation(rng)
     crust_load()
+    mining()
 
 
 if __name__ == "__main__":

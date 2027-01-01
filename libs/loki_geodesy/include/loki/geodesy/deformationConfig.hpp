@@ -26,13 +26,29 @@ struct CrustLoadConfig {
     double      mapMargin{ 1.0 };       ///< Around the loads, share of their extent, in [0, 20].
 };
 
+/// @brief Settings of the task "mining" (JSON section "deformation.mining").
+struct MiningConfig {
+    std::string file{};                 ///< Mined panels, relative to INPUT/.
+    std::string pointsFile{};           ///< Points where the deformation is wanted, empty = only the map.
+    std::string delimiter{ ";" };       ///< Of both files.
+    double      subsidenceFactor{ 0.8 };    ///< Largest subsidence / thickness, unless it is in the file.
+    double      tanBeta{ 2.0 };         ///< Tangent of the angle of main influences.
+    double      horizontalFactor{ 0.4 };    ///< Horizontal movement / (radius of influences * tilt).
+    double      timeRate{ 0.0 };        ///< Knothe's coefficient c [1/year], 0 = at once.
+    std::vector<std::string> dates{};   ///< Of the maps before the final state, "2027-06-30" or "2027.5".
+    int         mapPoints{ 61 };        ///< Along the longer side of the map, in [5, 500].
+    double      mapMargin{ 1.2 };       ///< Around the panels, in radii of influences, in [0, 10].
+};
+
 /**
  * @brief Settings of loki_deformation (JSON section "deformation").
  */
 struct DeformationConfig {
-    /// "epochs" = movements between two epochs | "load" = movement by a load on the surface
+    /// "epochs" = movements between two epochs | "load" = movement by a load on the surface |
+    /// "mining" = subsidence over mined panels
     std::string task{ "epochs" };
     CrustLoadConfig load{};
+    MiningConfig mining{};
     DeformationFileConfig epoch1{};
     DeformationFileConfig epoch2{};
     /// Axes of the coordinates: "en" = east, north | "yx" = west, south (S-JTSK).

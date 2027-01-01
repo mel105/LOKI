@@ -32,6 +32,22 @@
             "density": 1000.0,
             "map_points": 61,
             "map_margin": 1.0
+        },
+        "mining": {
+            "file": "mining_panels.csv",
+            "points_file": "mining_points.csv",
+            "delimiter": ";",
+            "subsidence_factor": 0.8,
+            "tan_beta": 2.0,
+            "horizontal_factor": 0.4,
+            "time_rate": 2.0,
+            "dates": [
+                "2025-02-01",
+                "2026-03-01",
+                "2027-04-01"
+            ],
+            "map_points": 61,
+            "map_margin": 1.2
         }
     }
 }

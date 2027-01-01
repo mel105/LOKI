@@ -6,7 +6,7 @@ deformation_[dataset]_points.csv:
     movement_test  length of every movement and the smallest one that the test finds
 deformation_[dataset]_strain.csv:
     strain         triangles coloured by the change of the area, with principal strains
-Tables of the task "load" are drawn by crust_load.py.
+Tables of the task "load" are drawn by crust_load.py, of the task "mining" by mining.py.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import numpy as np
 from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 
-from . import crust_load, style
+from . import crust_load, mining, style
 from .ellipses import error_ellipses, length_unit, plan_axes, round_down
 from .names import PLOTTERS
 from .table import Table, sibling
@@ -40,6 +40,8 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     kind = PLOTTERS["deformation"].suffix(stem)
     if kind in ("_map", "_distance"):
         yield from crust_load.figures(csv_path)
+    elif kind in ("_ground", "_history"):
+        yield from mining.figures(csv_path)
     elif kind == "_points":
         t = _points(csv_path)
         yield "movements", movements(name, t)
