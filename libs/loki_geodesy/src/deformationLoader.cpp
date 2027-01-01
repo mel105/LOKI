@@ -92,6 +92,10 @@ Epoch readEpoch(const std::filesystem::path& path, char delimiter, const std::st
     };
     readLines(path, delimiter, ANY_COUNT, [&](const Cells& cells) {
         const bool isFirst = std::exchange(first, false);
+        if (isFirst && std::find(cells.text.begin(), cells.text.end(), "sigma_up_m") != cells.text.end()) {
+            throw DataException(path.filename().string() + " is a network in space, movements are "
+                                "computed only from horizontal networks.");
+        }
         if (isFirst && std::find(cells.text.begin(), cells.text.end(), "sigma_x_m") != cells.text.end()) {
             for (std::size_t i = 0; i < cells.text.size(); ++i) columns.emplace(cells.text[i], i);
             for (const char* name : {"point", "x_m", "y_m", "sigma_y_m", "axes", "datum", "redundancy",

@@ -2,6 +2,8 @@
 
 #include <loki/geodesy/horizontalAdjustment.hpp>
 #include <loki/geodesy/networkConfig.hpp>
+#include <loki/geodesy/spatialAdjustment.hpp>
+#include <loki/geodesy/spatialFrame.hpp>
 
 #include <Eigen/Dense>
 
@@ -69,5 +71,37 @@ struct HorizontalData {
  * @throws FileNotFoundException, ParseException with the number of the line, DataException.
  */
 [[nodiscard]] HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg);
+
+/// @brief Input of a network in space in metres and radians.
+struct SpatialData {
+    std::vector<SpatialPoint>       points;        ///< Points with measurements.
+    std::vector<SpatialObservation> observations;
+    std::vector<std::string>        sets;          ///< Name of every set of directions.
+    std::vector<std::string>        unused;        ///< Points without measurements.
+    std::filesystem::path           observationsPath;
+    SpatialFrame                    frame;         ///< System of the coordinates in the files.
+};
+
+/**
+ * @brief Reads both input files of a network in space.
+ *
+ * Points: name; role ("fixed", "weighted", "new"); three coordinates; their sigmas to the east,
+ * north and up [mm] for "weighted"; deflection of the vertical xi; eta [arcsec]; height of the
+ * geoid [m]. Everything after the role may be missing for a new point.
+ *
+ * Measurements, the first cell is the type; sigma and the cells after it may be missing:
+ *   distance;  from; to; value [m]; sigma [mm]; height of the instrument; of the target [m]
+ *   zenith;    from; to; value; sigma; height of the instrument; of the target [m]
+ *   direction; station; target; value; sigma; name of the set
+ *   angle;     station; left target; right target; value; sigma
+ *   azimuth;   from; to; value; sigma
+ *   height;    from; to; levelled height difference [m]; sigma [mm]
+ *   vector;    from; to; three differences [m]; three sigmas [mm]; correlations 12; 13; 23
+ *
+ * Vectors are geocentric (dX, dY, dZ); with the coordinates "local" they are dE, dN, dU.
+ *
+ * @throws FileNotFoundException, ParseException with the number of the line, DataException.
+ */
+[[nodiscard]] SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg);
 
 } // namespace loki::geodesy

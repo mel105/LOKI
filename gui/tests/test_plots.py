@@ -579,6 +579,11 @@ def plan_measurements() -> dict:
             "test": ["left out", "ok", "SUSPICIOUS", "ok"], "power": [0.8]}
 
 
+def spatial_points() -> dict:
+    return {**plan_points(), "sigma_east_m": [0, 0.002, 0.003], "sigma_north_m": [0, 0.002, 0.003],
+            "sigma_up_m": [0, 0.004, 0.009], "axes": ["en"], "origin": ["middle"]}
+
+
 def epoch_points() -> dict:
     nan = "nan"
     return {"point": ["A", "B", "C", "D"], "result": ["fixed", "stable", "not significant", "MOVED"],
@@ -797,6 +802,22 @@ class AllProgramsTest(unittest.TestCase):
             figures = dict(network.figures(lines))
             self.assertIn("\u221220.0", [t.get_text() for t in figures["residuals"].axes[0].texts])
             self.assertEqual(len(figures["reliability"].axes), 2)
+
+    def test_network_in_space(self):
+        """Three components of a vector, and no bars for a fixed point."""
+        from studio.plots import network
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "network_T_positions.csv")
+            lines = os.path.join(tmp, "network_T_measurements.csv")
+            write_table(path, spatial_points())
+            write_table(lines, {**plan_measurements(), "type": ["distance", "height", "zenith", "vector"],
+                                "correction_3": ["nan", "nan", "nan", 3],
+                                "sigma_correction_3": ["nan", "nan", "nan", 2]})
+            figures = dict(network.figures(path))
+            self.assertIn("middle", figures["plan"].axes[0].get_xlabel())
+            self.assertEqual(len(figures["spatial_accuracy"].axes[0].patches), 6)
+            drawn = dict(network.figures(lines))["residuals"].axes[0].lines
+            self.assertIn(1.5, [float(y) for line in drawn for y in line.get_ydata()])
 
     def test_helmert_in_a_plane(self):
         from studio.plots import helmert

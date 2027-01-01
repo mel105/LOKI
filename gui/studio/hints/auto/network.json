@@ -9,7 +9,7 @@
         ]
     },
     "network.type": {
-        "help": "\"levelling\" = heights, \"horizontal\" = plane coordinates."
+        "help": "\"levelling\" = heights, \"horizontal\" = plane coordinates, \"spatial\" = coordinates in space."
     },
     "network.observations.file": {
         "help": "Measurements, relative to INPUT/."
@@ -66,6 +66,54 @@
         "help": "Probability that the error ellipse contains the point, in (0, 1)."
     },
     "network.horizontal.power": {
+        "help": "Probability with which the test finds the smallest detectable error, in (0, 1)."
+    },
+    "network.spatial.coordinates": {
+        "help": "Coordinates of the points: \"local\" = east, north, height of an own system, \"ecef\" = X, Y, Z, \"geod\" = latitude, longitude [deg], height, \"utm\", \"jtsk\"."
+    },
+    "network.spatial.utm_zone": {
+        "help": "Zone for \"utm\", 1 to 60, negative = southern hemisphere."
+    },
+    "network.spatial.jtsk": {
+        "help": "Realisation of S-JTSK: \"sk\", \"sk_jtsk03\" or \"cz\". The order of the axes is in plane_axes."
+    },
+    "network.spatial.heights": {
+        "help": "Heights of \"geod\", \"utm\" and \"jtsk\": \"ellipsoidal\", \"bpv_sk\", \"bpv_cz\", \"evrf2007_sk\"."
+    },
+    "network.spatial.angle_unit": {
+        "help": "Unit of the measured angles: \"gon\" (accuracy in mgon) or \"deg\" (decimal degrees, accuracy in arcseconds)."
+    },
+    "network.spatial.direction_sigma": {
+        "help": "Standard deviation of directions, angles and bearings without their own one [mgon or arcsec]."
+    },
+    "network.spatial.zenith_sigma": {
+        "help": "Standard deviation of zenith angles without their own one [mgon or arcsec]."
+    },
+    "network.spatial.distance_sigma_mm": {
+        "help": "Constant part of the standard deviation of a distance [mm]."
+    },
+    "network.spatial.distance_sigma_ppm": {
+        "help": "Part that grows with the distance [mm per km]."
+    },
+    "network.spatial.height_sigma_mm": {
+        "help": "Standard deviation of height differences without their own one [mm]."
+    },
+    "network.spatial.refraction": {
+        "help": "Coefficient of refraction: radius of the Earth / radius of the line of sight."
+    },
+    "network.spatial.estimate_refraction": {
+        "help": "Estimate one common coefficient of refraction from the zenith angles."
+    },
+    "network.spatial.datum": {
+        "help": "\"known\" = the known points hold the network, \"free\" = free network, all points are unknown."
+    },
+    "network.spatial.estimate_scale": {
+        "help": "Estimate one common scale of all distances."
+    },
+    "network.spatial.confidence_level": {
+        "help": "Probability that the error ellipse contains the point, in (0, 1)."
+    },
+    "network.spatial.power": {
         "help": "Probability with which the test finds the smallest detectable error, in (0, 1)."
     }
 }

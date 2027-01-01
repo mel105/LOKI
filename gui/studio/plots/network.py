@@ -10,9 +10,10 @@ network_[dataset]_closures.csv:
     closures          closures of loops and lines with their limits
 network_[dataset]_covariance.csv:
     correlation       correlations of the adjusted heights or coordinates
-network_[dataset]_positions.csv (horizontal network):
+network_[dataset]_positions.csv (horizontal network, network in space):
     plan              points with error ellipses and measured lines
-network_[dataset]_measurements.csv (horizontal network):
+    spatial_accuracy  standard deviations to the east, north and up (only in space)
+network_[dataset]_measurements.csv (horizontal network, network in space):
     residuals         corrections divided by their accuracy
     reliability       redundancy and influence of errors that are not detected
 """
@@ -32,7 +33,7 @@ from .table import Table, sibling
 
 CONFIDENCE = 1.96   # standard deviations of a 95 % interval
 MAX_LABELS = 40
-MAX_SIGHTS = 70     # measurements of a horizontal network with their names
+MAX_SIGHTS = 70     # measurements with their names
 WEAK = 0.3          # redundancy under which an error is hard to find
 MAX_LOOPS = 25      # loops with the closure written in the map
 ROOM = 1.6          # height of the plot of corrections relative to the good ones
@@ -62,6 +63,8 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
         lines = sibling(csv_path, "_positions", "_measurements")
         if lines:
             yield "plan", plan(name, t, _measurements(lines))
+        if "sigma_up_m" in t:
+            yield "spatial_accuracy", spatial_accuracy(name, t)
     elif kind == "_measurements":
         t = _measurements(csv_path)
         yield "residuals", residuals(name, t)
@@ -262,7 +265,8 @@ def corrections(name: str, t: Table) -> Figure:
 def plan(name: str, t: Table, m: Table) -> Figure:
     x, y = t["x_m"], t["y_m"]
     at = {p: (px, py) for p, px, py in zip(t.text("point"), x, y)}
-    fig = style.figure(f"Horizontal network: {name}",
+    spatial = "sigma_up_m" in t
+    fig = style.figure(f"{'Network in space' if spatial else 'Horizontal network'}: {name}",
                        f"{_count(len(x), 'point')}, {_verdicts(m)}"
                        + ("; free network" if t.label("datum") == "free" else ""), 7.0)
     ax = fig.subplots()
@@ -300,13 +304,38 @@ def plan(name: str, t: Table, m: Table) -> Figure:
     ax.margins(0.08)
     ax.set_aspect(1.0, adjustable="datalim")
     plan_axes(ax, t.label("axes") == "yx")
+    if spatial and t.label("origin") == "middle":
+        ax.set_xlabel("East from the middle of the network [m]")
+        ax.set_ylabel("North from the middle of the network [m]")
     fig.legend(loc="outside lower center", ncols=4)
+    return fig
+
+
+def spatial_accuracy(name: str, t: Table) -> Figure:
+    parts = [(label, t[f"sigma_{key}_m"]) for key, label in
+             (("east", "east"), ("north", "north"), ("up", "height"))]
+    shown = np.flatnonzero(sum(v for _, v in parts) > 0)        # fixed points have no errors
+    largest = [np.max(v[shown], initial=0.0) for _, v in parts]
+    unit, label = length_unit(max(largest))
+    fig = style.figure(f"Accuracy of the coordinates: {name}",
+                       "Standard deviations, largest "
+                       + ", ".join(f"{key} {v / unit:.2g} {label}" for (key, _), v in zip(parts, largest)),
+                       4.6)
+    ax = fig.subplots()
+    colors = [c for c in style.CATEGORICAL if c != style.ORANGE]
+    at = np.arange(len(shown))
+    for i, (key, v) in enumerate(parts):
+        ax.bar(at + 0.27 * (i - 1), v[shown] / unit, width=0.24, color=colors[i], label=key)
+    ax.set_ylabel(f"Sigma [{label}]")
+    ax.grid(axis="x", visible=False)
+    _name_ticks(ax, [t.text("point")[i] for i in shown], "Point, in the order of the table")
+    fig.legend(loc="outside lower center", ncols=3)
     return fig
 
 
 def _measurement_ticks(ax, m: Table) -> None:
     short = {"direction": "dir", "distance": "dist", "angle": "ang", "bearing": "brg",
-             "vector": "vec"}
+             "vector": "vec", "zenith": "zen", "height": "hgt", "azimuth": "az"}
     names = [f"{short.get(k, k)} {a}-{b}" for k, a, b in
              zip(m.text("type"), m.text("station"), m.text("target"))]
     if len(names) > MAX_SIGHTS:
@@ -319,8 +348,8 @@ def residuals(name: str, m: Table) -> Figure:
     test = np.array(m.text("test"))
     kinds = np.array(m.text("type"))
     parts = [(m["correction"], m["sigma_correction"])]
-    if "correction_2" in m:
-        parts.append((m["correction_2"], m["sigma_correction_2"]))
+    parts += [(m[f"correction_{k}"], m[f"sigma_correction_{k}"]) for k in (2, 3)
+              if f"correction_{k}" in m]
     ratio = np.array([np.divide(v, s, out=np.full(len(v), np.nan), where=s > 0) for v, s in parts])
     shown = np.nanmax(np.abs(np.where(test == LEFT, np.nan, ratio)), initial=CONFIDENCE)
     edge = max(ROOM * shown, 4.0)

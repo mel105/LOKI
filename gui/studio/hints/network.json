@@ -2,15 +2,16 @@
     "network.type": {
         "options": [
             "levelling",
-            "horizontal"
+            "horizontal",
+            "spatial"
         ],
-        "help": "levelling = heights from measured height differences; horizontal = plane coordinates from distances, directions, angles, bearings and GNSS vectors, settings in the section horizontal."
+        "help": "levelling = heights from measured height differences; horizontal = plane coordinates from distances, directions, angles, bearings and GNSS vectors, settings in the section horizontal; spatial = coordinates in space (3D) from slope distances, zenith angles, directions, levelling and GNSS vectors, settings in the section spatial."
     },
     "network.observations.file": {
-        "help": "Measurements, relative to INPUT, one in a line. Levelling: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights. Horizontal: the first column is distance, direction, angle, bearing or vector; then points, value and accuracy. Example: samples/INPUT/horizontal_measurements.csv."
+        "help": "Measurements, relative to INPUT, one in a line. Levelling: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights. Horizontal: the first column is distance, direction, angle, bearing or vector; then points, value and accuracy. Spatial: also zenith, height and azimuth, slope distances with the heights of the instrument and target, vectors with three components. Examples: samples/INPUT/horizontal_measurements.csv, spatial_measurements.csv."
     },
     "network.points.file": {
-        "help": "Points, relative to INPUT, one in a line. Levelling: name, known height [m], its sigma [mm], east and north [m]; only the name is required, a height without a sigma is fixed. Horizontal: name, role (fixed, weighted, new), two coordinates [m], their sigmas [mm] and correlation; new points can be without coordinates."
+        "help": "Points, relative to INPUT, one in a line. Levelling: name, known height [m], its sigma [mm], east and north [m]; only the name is required, a height without a sigma is fixed. Horizontal: name, role (fixed, weighted, new), two coordinates [m], their sigmas [mm] and correlation; new points can be without coordinates. Spatial: three coordinates, sigmas to the east, north and up [mm], deflection of the vertical [arcsec] and height of the geoid [m]; all that is not needed can be missing."
     },
     "network.weights": {
         "options": [
@@ -80,6 +81,80 @@
         "help": "Probability that the error ellipse contains the point, e.g. 0.95."
     },
     "network.horizontal.power": {
+        "help": "Probability with which the test finds the smallest detectable error of a measurement, e.g. 0.8. Used for the reliability of the network."
+    },
+    "network.spatial.coordinates": {
+        "options": [
+            "local",
+            "ecef",
+            "geod",
+            "utm",
+            "jtsk"
+        ],
+        "help": "Coordinates of the points. local = east, north, height of your own system (one distance scale, no map); ecef = geocentric X, Y, Z; geod = latitude, longitude [deg], height; utm and jtsk = map coordinates and height, the program takes the distortion of the map into account."
+    },
+    "network.spatial.utm_zone": {
+        "help": "Only for utm. Zone 1 - 60, negative = southern hemisphere. Slovakia is in 33 and 34."
+    },
+    "network.spatial.jtsk": {
+        "options": [
+            "sk",
+            "sk_jtsk03",
+            "cz"
+        ],
+        "help": "Only for jtsk. sk = S-JTSK in Slovakia; sk_jtsk03 = its realisation JTSK03; cz = S-JTSK in Czechia. The order Y, X or east, north is in plane_axes."
+    },
+    "network.spatial.heights": {
+        "options": [
+            "ellipsoidal",
+            "bpv_sk",
+            "bpv_cz",
+            "evrf2007_sk"
+        ],
+        "help": "Heights of geod, utm and jtsk. ellipsoidal = from GNSS; bpv_sk, bpv_cz = Baltic heights; evrf2007_sk = EVRF2007. With national heights levelled differences and GNSS vectors fit together without the column with the geoid."
+    },
+    "network.spatial.angle_unit": {
+        "options": [
+            "gon",
+            "deg"
+        ],
+        "help": "Unit of measured directions, angles and bearings. gon = accuracy in mgon; deg = decimal degrees, accuracy in arcseconds."
+    },
+    "network.spatial.direction_sigma": {
+        "help": "Standard deviation of one direction, horizontal angle or azimuth that has none in the file, in mgon or arcseconds."
+    },
+    "network.spatial.zenith_sigma": {
+        "help": "Standard deviation of one zenith angle that has none in the file, in mgon or arcseconds. It contains the changes of refraction, so it is larger than for directions."
+    },
+    "network.spatial.distance_sigma_mm": {
+        "help": "Accuracy of distances without a sigma in the file: constant part in mm. A distance meter 2 mm + 2 ppm has 2 here."
+    },
+    "network.spatial.distance_sigma_ppm": {
+        "help": "Accuracy of distances without a sigma in the file: part that grows with the distance, in mm per km."
+    },
+    "network.spatial.height_sigma_mm": {
+        "help": "Standard deviation of a levelled height difference that has none in the file [mm]."
+    },
+    "network.spatial.refraction": {
+        "help": "Coefficient of refraction: how much the line of sight is bent compared with the curvature of the Earth. Usually 0.13, close to warm ground it can be even negative."
+    },
+    "network.spatial.estimate_refraction": {
+        "help": "Estimate one common coefficient of refraction from the zenith angles. Useful with zenith angles from both ends or with known heights."
+    },
+    "network.spatial.datum": {
+        "options": [
+            "known",
+            "free"
+        ],
+        "help": "known = the known points hold the network; free = all points are unknown and the network is only placed near the given coordinates, it shows the accuracy of the shape."
+    },
+    "network.spatial.estimate_scale": {
+        "help": "Estimate one common scale of all slope distances. It finds a wrong distance meter."
+    },
+    "network.spatial.confidence_level": {
+        "help": "Probability that the error ellipsoid and the error ellipse contain the point, e.g. 0.95."
+    },
+    "network.spatial.power": {
         "help": "Probability with which the test finds the smallest detectable error of a measurement, e.g. 0.8. Used for the reliability of the network."
     }
 }
