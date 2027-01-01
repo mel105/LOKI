@@ -36,6 +36,21 @@
             "start": "2027-01-01",
             "end": "2027-12-31",
             "horizon_deg": 0.0
+        },
+        "sights": {
+            "file": "sun_azimuth.csv",
+            "delimiter": ";",
+            "angle_unit": "gon",
+            "vertical": "zenith",
+            "clock_correction_s": 0.0,
+            "sigma_reading_arcsec": 10.0,
+            "sigma_time_s": 0.3,
+            "sigma_clock_s": 0.3,
+            "sigma_level_arcsec": 5.0,
+            "sigma_instrument_arcsec": 20.0,
+            "sigma_site_m": 10.0,
+            "refraction_error": 0.02,
+            "significance": 0.01
         }
     }
 }

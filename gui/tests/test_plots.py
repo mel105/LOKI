@@ -225,6 +225,23 @@ def sky_paths(latitude=48):
             "latitude_deg": [latitude], "year": [2027]}
 
 
+def sky_azimuth():
+    """The target lies in the north, one sight is left out."""
+    return {"mjd_local": [61540.30 + k / 900 for k in range(4)], "face": [1, 1, 2, 2],
+            "test": ["ok", "ok", "left out", "ok"], "sigma_arcsec": [16] * 4,
+            "target_deg": [0.002, 359.999, 0.05, 359.998], "azimuth_deg": [359.9995],
+            "azimuth_sigma_arcsec": [7]}
+
+
+def sky_position():
+    return {"mjd_local": [61540.3, 61540.4, 61540.5, 61540.6], "face": [1, 2, 1, 2],
+            "test": ["ok", "ok", "left out", "ok"], "sigma_arcsec": [12] * 4,
+            "sun_azimuth_deg": [92, 128, 183, 245], "correction_arcsec": [5, -6, 90, 3],
+            "latitude_deg": [48.7], "longitude_deg": [19.1], "sigma_north_m": [200],
+            "sigma_east_m": [150], "correlation": [0.4], "site": ["Home_town"],
+            "site_north_m": [100], "site_east_m": [-50]}
+
+
 def program_tables() -> dict:
     """One small table of every kind: {program: [(file name, columns, plot types)]}."""
     a, b, c = wave(1), wave(2), wave(3)
@@ -459,7 +476,9 @@ def program_tables() -> dict:
                                "time_known": [1, 0]}, ["ut1"]),
             ("sky_T_sun.csv", sky_sun(), ["sun_position"]),
             ("sky_T_days.csv", sky_days(), ["daylight", "day_length"]),
-            ("sky_T_paths.csv", sky_paths(), ["sun_paths"])],
+            ("sky_T_paths.csv", sky_paths(), ["sun_paths"]),
+            ("sky_T_azimuth.csv", sky_azimuth(), ["target"]),
+            ("sky_T_position.csv", sky_position(), ["position", "sights"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -632,6 +651,21 @@ class AllProgramsTest(unittest.TestCase):
                 write_table(path, sky_paths(latitude))
                 ax = dict(sky.figures(path))["sun_paths"].axes[0]
                 self.assertAlmostEqual(sum(ax.get_xlim()) / 2, centre)
+
+    def test_sun_sights(self):
+        """Azimuths around the north; an ellipse turned to the north-east."""
+        from studio.plots import sky
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sky_T_azimuth.csv")
+            write_table(path, sky_azimuth())
+            ax = dict(sky.figures(path))["target"].axes[0]
+            self.assertLess(max(abs(v) for v in ax.get_ylim()), 300)
+            path = os.path.join(tmp, "sky_T_position.csv")
+            write_table(path, sky_position())
+            ax = dict(sky.figures(path))["position"].axes[0]
+            (ellipse,) = ax.patches
+            self.assertTrue(45 < ellipse.angle % 180 < 90)      # longer to the north, positive correlation
+            self.assertGreater(ellipse.width, ellipse.height)
 
     def test_crust_load(self):
         """Arrows point to the load also with the axes of S-JTSK; an uplift has two colours."""

@@ -136,4 +136,73 @@ std::vector<SunRequest> loadSunRequests(const SkyAppConfig& cfg)
     return out;
 }
 
+double parseAngle(const std::string& text, const std::string& unit, const std::string& where)
+{
+    static const std::regex DECIMAL(R"(\s*[-+]?\d+(?:\.\d*)?\s*)");
+    static const std::regex DMS(R"(\s*([-+]?)(\d+)(?:[ :-]+(\d{1,2})(?:[ :-]+(\d{1,2}(?:\.\d*)?))?)?\s*)");
+    constexpr double        GON = 0.9, SIXTY = 60.0;
+    std::smatch             m;
+    if (unit != "dms") {
+        if (!std::regex_match(text, DECIMAL)) {
+            throw ParseException(where + ": '" + text + "' is not an angle in " + unit + ".");
+        }
+        return std::stod(text) * (unit == "gon" ? GON : 1.0) * TO_RAD;
+    }
+    const auto part = [&m](std::size_t i) { return m[i].matched ? std::stod(m[i]) : 0.0; };
+    if (!std::regex_match(text, m, DMS) || part(3) >= SIXTY || part(4) >= SIXTY) {
+        throw ParseException(where + ": '" + text + "' is not an angle like 123 45 10.5.");
+    }
+    return (m[1] == "-" ? -1.0 : 1.0) * (part(2) + part(3) / SIXTY + part(4) / (SIXTY * SIXTY)) * TO_RAD;
+}
+
+std::vector<SunSight> loadSights(const SkyAppConfig& cfg)
+{
+    enum : std::size_t { TIME, FACE, EDGE, SUN, TARGET, COLUMNS };
+    constexpr std::size_t       MAX_SIGHTS = 1000;      // the covariance matrix is full
+    constexpr double            PI         = std::numbers::pi;
+    const SkySightsConfig&      c          = cfg.sky.sights;
+    const bool                  azimuth    = cfg.sky.task == "azimuth";
+    const std::optional<double> ut1        = ownUt1(cfg.sky);
+    const TimeZone              zone(cfg.sky.timeZone);
+    std::vector<SunSight>       out;
+    readLines(cfg.workspace / "INPUT" / c.file, c.delimiter[0], azimuth ? COLUMNS : COLUMNS - 1,
+              [&](const Cells& cells) {
+        for (std::size_t i = TIME; i < (azimuth ? COLUMNS : TARGET); ++i) {
+            if (!cells.has(i)) {
+                throw ParseException(cells.where + (azimuth ? ": time; face; edge; Sun; target are expected."
+                                                            : ": time; face; edge; vertical reading are expected."));
+            }
+        }
+        SunSight s;
+        s.time = located(cells.where, [&] {
+            return zone.toTime(parseCalendar(cells.text[TIME], cells.where), ut1).plusSeconds(c.clockCorrectionS);
+        });
+        if (cells.text[FACE] != "1" && cells.text[FACE] != "2") {
+            throw ParseException(cells.where + ": the face must be 1 or 2.");
+        }
+        s.face = cells.text[FACE] == "2" ? 2 : 1;
+        const std::string low = azimuth ? "left" : "lower", high = azimuth ? "right" : "upper";
+        const std::string& edge = cells.text[EDGE];
+        if (edge != low && edge != high && edge != "centre" && edge != "center") {
+            throw ParseException(cells.where + ": the edge must be " + low + ", " + high + " or centre.");
+        }
+        s.edge = edge == low ? -1 : edge == high ? 1 : 0;
+        s.sun  = parseAngle(cells.text[SUN], c.angleUnit, cells.where);
+        if (azimuth) {
+            s.target = parseAngle(cells.text[TARGET], c.angleUnit, cells.where);
+        } else {
+            if (c.vertical == "zenith") s.sun = PI / 2 - (s.face == 2 ? 2 * PI - s.sun : s.sun);
+            if (!(s.sun >= -1.0 * TO_RAD && s.sun <= 91.0 * TO_RAD)) {
+                throw ParseException(cells.where + ": the Sun would be under the horizon. Check sights.vertical, "
+                                                   "sights.angle_unit and the face.");
+            }
+        }
+        if (out.size() == MAX_SIGHTS) throw DataException("More than 1000 sights of the Sun.");
+        out.push_back(s);
+    });
+    if (out.empty()) throw DataException("No sight of the Sun in " + c.file + ".");
+    LOKI_INFO("SkyLoader: " + std::to_string(out.size()) + " sights of the Sun");
+    return out;
+}
+
 } // namespace loki::geodesy

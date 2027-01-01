@@ -29,6 +29,31 @@ void tellUt1(const std::vector<SkyTime>& times)
     }
 }
 
+SightAccuracy accuracyOf(const SkySightsConfig& c)
+{
+    constexpr double ARCSEC = std::numbers::pi / (180.0 * 3600.0);
+    return {c.sigmaReadingArcsec * ARCSEC, c.sigmaTimeS, c.sigmaClockS, c.sigmaLevelArcsec * ARCSEC,
+            c.sigmaInstrumentArcsec * ARCSEC, c.sigmaSiteM, c.refractionError};
+}
+
+std::vector<SkyTime> timesOf(const std::vector<SunSight>& sights)
+{
+    std::vector<SkyTime> out;
+    for (const SunSight& s : sights) out.push_back(s.time);
+    return out;
+}
+
+/// Messages about the result of both tasks.
+void tellAdjustment(const SightAdjustment& a)
+{
+    const auto left = std::count_if(a.sights.begin(), a.sights.end(), [](const SightResidual& r) { return !r.used; });
+    if (left > 0) LOKI_WARNING("SkyAnalyzer: sights left out as gross errors: " + std::to_string(left));
+    if (a.varianceFactor > 1.0) {
+        LOKI_WARNING("SkyAnalyzer: the sights differ more than their accuracy allows, the accuracy of the result was "
+                     "made worse accordingly.");
+    }
+}
+
 /// Diagram of the paths of the Sun in one year.
 std::vector<SunPathPoint> sunPaths(int year, const SkySite& site, const TimeZone& zone, const Atmosphere& air,
                                    std::optional<double> ut1)
@@ -67,6 +92,8 @@ void SkyAnalyzer::run() const
 {
     if (m_cfg.sky.task == "time") runTimes(loadTimes(m_cfg));
     else if (m_cfg.sky.task == "sun") runSun(loadSunRequests(m_cfg));
+    else if (m_cfg.sky.task == "azimuth") runAzimuth(loadSights(m_cfg));
+    else if (m_cfg.sky.task == "position") runPosition(loadSights(m_cfg));
     else runDaylight();
 }
 
@@ -141,6 +168,26 @@ DaylightResult SkyAnalyzer::runDaylight() const
     DaylightResult r = daylight();
     LOKI_INFO("SkyAnalyzer: " + std::to_string(r.days.size()) + " days");
     _writeDaylight(r);
+    return r;
+}
+
+TargetAzimuth SkyAnalyzer::runAzimuth(const std::vector<SunSight>& sights) const
+{
+    tellUt1(timesOf(sights));
+    TargetAzimuth r = targetAzimuth(sights, siteOf(m_cfg.sky.site), accuracyOf(m_cfg.sky.sights),
+                                    m_cfg.sky.sights.significance);
+    tellAdjustment(r.adjustment);
+    _writeAzimuth(sights, r);
+    return r;
+}
+
+SunFix SkyAnalyzer::runPosition(const std::vector<SunSight>& sights) const
+{
+    tellUt1(timesOf(sights));
+    SunFix r = sunFix(sights, airOf(m_cfg.sky.atmosphere), siteOf(m_cfg.sky.site), accuracyOf(m_cfg.sky.sights),
+                      m_cfg.sky.sights.significance);
+    tellAdjustment(r.adjustment);
+    _writePosition(sights, r);
     return r;
 }
 

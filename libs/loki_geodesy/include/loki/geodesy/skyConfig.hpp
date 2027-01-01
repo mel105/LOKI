@@ -47,11 +47,29 @@ struct SkyDaylightConfig {
     double      horizonDeg{ 0.0 };      ///< Elevation of the real horizon, in [-3, 45].
 };
 
+/// @brief Settings of the tasks "azimuth" and "position" (JSON section "sky.sights").
+struct SkySightsConfig {
+    std::string file{};                     ///< Measurements of the Sun, relative to INPUT/.
+    std::string delimiter{ ";" };
+    std::string angleUnit{ "gon" };         ///< "gon" | "deg" | "dms" (degrees minutes seconds)
+    std::string vertical{ "zenith" };       ///< "zenith" | "elevation", readings of the task "position"
+    double      clockCorrectionS{ 0.0 };    ///< Added to the times [s].
+    double      sigmaReadingArcsec{ 10.0 }; ///< One reading with the pointing.
+    double      sigmaTimeS{ 0.3 };          ///< Random error of one time.
+    double      sigmaClockS{ 0.3 };         ///< Error of the correction of the watch.
+    double      sigmaLevelArcsec{ 5.0 };    ///< Tilt of the vertical axis.
+    double      sigmaInstrumentArcsec{ 20.0 };  ///< Axes and vertical index, only when one face is measured.
+    double      sigmaSiteM{ 10.0 };         ///< Position of the place, task "azimuth".
+    double      refractionError{ 0.02 };    ///< Share of the refraction, task "position".
+    double      significance{ 0.01 };       ///< Of the tests for gross errors.
+};
+
 /**
  * @brief Settings of loki_sky (JSON section "sky").
  */
 struct SkyConfig {
-    /// "time" = time scales | "sun" = position of the Sun | "daylight" = sunrise, sunset, length of days
+    /// "time" = time scales | "sun" = position of the Sun | "daylight" = sunrise, sunset, length of days |
+    /// "azimuth" = azimuth of a target from the Sun | "position" = latitude and longitude from the Sun
     std::string         task{ "daylight" };
     std::string         timeZone{ "CET" };  ///< "UTC" | "WET" | "CET" | "EET" | a difference like "+05:30"
     std::string         ut1{ "table" };     ///< "table" of the IERS | "value" = dut1S
@@ -61,6 +79,7 @@ struct SkyConfig {
     SkyTimeConfig       time{};
     SkySunConfig        sun{};
     SkyDaylightConfig   daylight{};
+    SkySightsConfig     sights{};
 };
 
 /**

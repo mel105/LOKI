@@ -329,6 +329,9 @@ program in `apps/` shares: `AppSpec` (name, description, default config, extra h
   `refraction()` (refro of SLALIB, 0.001"), `sunDays()` = sunrise and twilight. UT1 - UTC is in
   `src/ut1Table.hpp`, made by `tools/sky/make_ut1_table.py` from the IERS file C04; run it again
   once a year, after its end `ut1Known()` is false and the last value is kept.
+  Tasks `azimuth` and `position` (`sunSights.hpp`, report in `skySightsReport.cpp`): `targetAzimuth()` and
+  `sunFix()` estimate with the full covariance of the sights, common errors (watch, tilt, refraction) are
+  in it; `sunFix()` searches the whole Earth. Checked with sights computed from DE421.
 - Geodesics: `geodesicInverse()` / `geodesicDirect()` (GeographicLib in C, one file, fetched
   by CMake; its own CMakeLists is not used). `meanSphere()` gives great circles. Their
   derivatives are in `geodesicAccuracy.hpp` (reduced length and scales, exact for long lines).

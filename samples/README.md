@@ -44,6 +44,8 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `mining_panels.csv`, `mining_points.csv` | Synthetic coal mine, 3 panels with dates of mining, 10 points across them | deformation_mining |
 | `sky_times.csv` | Times in UTC, two of them around a leap second | sky_time |
 | `sun_places.csv` | Four towns from the equator to the polar circle, three dates | sky_sun |
+| `sun_azimuth.csv` | Synthetic theodolite readings to the Sun and to a target, one wrong time | sky_azimuth |
+| `sun_position.csv` | Synthetic zenith angles of the Sun from morning to afternoon | sky_position |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

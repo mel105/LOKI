@@ -47,10 +47,12 @@ add_library(loki_geodesy STATIC
     src/refraction.cpp
     src/sunPosition.cpp
     src/sunDay.cpp
+    src/sunSights.cpp
     src/skyConfigLoader.cpp
     src/skyLoader.cpp
     src/skyAnalyzer.cpp
     src/skyReport.cpp
+    src/skySightsReport.cpp
     src/propagationCheck.cpp
     src/transformAnalyzer.cpp
     src/geodesicLine.cpp

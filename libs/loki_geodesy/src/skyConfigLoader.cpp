@@ -56,6 +56,44 @@ SkyAtmosphereConfig parseAtmosphere(const nlohmann::json& j)
     return c;
 }
 
+SkySightsConfig parseSights(const nlohmann::json& s)
+{
+    constexpr double SMALLEST_ARCSEC = 1.0e-3, LARGEST_ARCSEC = 36000.0, LARGEST_S = 3600.0, LARGEST_M = 1.0e5;
+    SkySightsConfig  c;
+    c.file                  = s.value("file", c.file);
+    c.delimiter             = s.value("delimiter", c.delimiter);
+    c.angleUnit             = s.value("angle_unit", c.angleUnit);
+    c.vertical              = s.value("vertical", c.vertical);
+    c.clockCorrectionS      = s.value("clock_correction_s", c.clockCorrectionS);
+    c.sigmaReadingArcsec    = s.value("sigma_reading_arcsec", c.sigmaReadingArcsec);
+    c.sigmaTimeS            = s.value("sigma_time_s", c.sigmaTimeS);
+    c.sigmaClockS           = s.value("sigma_clock_s", c.sigmaClockS);
+    c.sigmaLevelArcsec      = s.value("sigma_level_arcsec", c.sigmaLevelArcsec);
+    c.sigmaInstrumentArcsec = s.value("sigma_instrument_arcsec", c.sigmaInstrumentArcsec);
+    c.sigmaSiteM            = s.value("sigma_site_m", c.sigmaSiteM);
+    c.refractionError       = s.value("refraction_error", c.refractionError);
+    c.significance          = s.value("significance", c.significance);
+    if (c.file.empty()) throw ConfigException(KEY + "sights.file must not be empty.");
+    requireDelimiter("sights", c.delimiter);
+    geodesyjson::requireOneOf("sky.sights.angle_unit", c.angleUnit, {"gon", "deg", "dms"});
+    geodesyjson::requireOneOf("sky.sights.vertical", c.vertical, {"zenith", "elevation"});
+    if (!std::isfinite(c.clockCorrectionS)) throw ConfigException(KEY + "sights.clock_correction_s must be a number.");
+    if (!(c.sigmaReadingArcsec >= SMALLEST_ARCSEC)) {
+        throw ConfigException(KEY + "sights.sigma_reading_arcsec must be at least 0.001.");
+    }
+    requireRange("sights.sigma_reading_arcsec", c.sigmaReadingArcsec, 0.0, LARGEST_ARCSEC);
+    requireRange("sights.sigma_time_s", c.sigmaTimeS, 0.0, LARGEST_S);
+    requireRange("sights.sigma_clock_s", c.sigmaClockS, 0.0, LARGEST_S);
+    requireRange("sights.sigma_level_arcsec", c.sigmaLevelArcsec, 0.0, LARGEST_ARCSEC);
+    requireRange("sights.sigma_instrument_arcsec", c.sigmaInstrumentArcsec, 0.0, LARGEST_ARCSEC);
+    requireRange("sights.sigma_site_m", c.sigmaSiteM, 0.0, LARGEST_M);
+    requireRange("sights.refraction_error", c.refractionError, 0.0, 1.0);
+    if (!(c.significance > 0.0 && c.significance < 1.0)) {
+        throw ConfigException(KEY + "sights.significance must be in (0, 1).");
+    }
+    return c;
+}
+
 } // namespace
 
 SkyAppConfig SkyConfigLoader::load(const std::filesystem::path& jsonPath)
@@ -75,7 +113,7 @@ SkyConfig SkyConfigLoader::parse(const nlohmann::json& j)
     cfg.timeZone = j.value("time_zone", cfg.timeZone);
     cfg.ut1      = j.value("ut1", cfg.ut1);
     cfg.dut1S    = j.value("dut1_s", cfg.dut1S);
-    geodesyjson::requireOneOf("sky.task", cfg.task, {"time", "sun", "daylight"});
+    geodesyjson::requireOneOf("sky.task", cfg.task, {"time", "sun", "daylight", "azimuth", "position"});
     geodesyjson::requireOneOf("sky.ut1", cfg.ut1, {"table", "value"});
     if (!(std::abs(cfg.dut1S) <= MAX_DUT1)) {
         throw ConfigException(KEY + "dut1_s must be between -0.9 and 0.9 s.");
@@ -111,6 +149,8 @@ SkyConfig SkyConfigLoader::parse(const nlohmann::json& j)
             throw ConfigException(KEY + "sun needs a file, or start and end.");
         }
         if (!(c.stepMinutes > 0.0)) throw ConfigException(KEY + "sun.step_minutes must be positive.");
+    } else if (cfg.task == "azimuth" || cfg.task == "position") {
+        cfg.sights = parseSights(section("sights"));
     } else {
         const nlohmann::json s = section("daylight");
         SkyDaylightConfig&   c = cfg.daylight;
