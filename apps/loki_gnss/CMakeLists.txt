@@ -15,10 +15,6 @@ target_link_libraries(loki_gnss_app_cmd
 
 target_compile_features(loki_gnss_app_cmd PRIVATE cxx_std_20)
 
-# Lets loki_gnss find tools/hatanaka/CRX2RNX in the source tree when the
-# configured path and the workspace copy are missing.
-target_compile_definitions(loki_gnss_app_cmd PRIVATE LOKI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-
 # Program loki_gnss: a thin main() around loki::cmd::gnss (also used by "loki gnss").
 add_executable(loki_gnss_app
     main.cpp

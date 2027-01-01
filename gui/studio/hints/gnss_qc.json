@@ -1,0 +1,23 @@
+{
+    "gnss.obs_file": {
+        "help": "RINEX 3 file to check: .rnx, .rin, .crx, also .gz. Empty = the file of the station and day from the folder of downloaded data; the button Download gets it."
+    },
+    "gnss.nav_file": {
+        "help": "Navigation messages of all constellations for the same day. Empty = looked up, the button Download gets it. Without the file missing satellites cannot be found."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Satellites under this elevation do not count in the verdicts, their signals are weak everywhere."
+    },
+    "gnss_qc.limits.epochs_percent.warning": { "help": "Warning when fewer epochs are recorded [%]." },
+    "gnss_qc.limits.epochs_percent.bad": { "help": "Bad when fewer epochs are recorded [%]." },
+    "gnss_qc.limits.observations_percent.warning": { "help": "Warning when fewer of the expected observations are recorded on two frequencies [%]." },
+    "gnss_qc.limits.observations_percent.bad": { "help": "Bad when fewer of the expected observations are recorded on two frequencies [%]." },
+    "gnss_qc.limits.slips_per_1000.warning": { "help": "Warning when the phase is interrupted more often in 1000 observations." },
+    "gnss_qc.limits.slips_per_1000.bad": { "help": "Bad when the phase is interrupted more often in 1000 observations. When one satellite causes it, only a warning." },
+    "gnss_qc.limits.multipath_m.warning": { "help": "Warning when multipath with the noise of any code is larger [m]. Good stations have 0.1 to 0.5 m." },
+    "gnss_qc.limits.multipath_m.bad": { "help": "Bad when multipath with the noise of any code is larger [m]." },
+    "gnss_qc.limits.signal_dbhz.warning": { "help": "Warning when any signal is weaker on high satellites [dB-Hz]. Good stations have 47 to 57." },
+    "gnss_qc.limits.signal_dbhz.bad": { "help": "Bad when any signal is weaker on high satellites [dB-Hz]." },
+    "gnss_qc.limits.header_position_m.warning": { "help": "Warning when the position in the header is farther from the computed one [m]." },
+    "gnss_qc.limits.header_position_m.bad": { "help": "Bad when the position in the header is farther from the computed one [m]." }
+}

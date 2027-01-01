@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` | `gnss_qc` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -445,6 +445,7 @@ loki/
 |   +-- loki_orbit/                  <- library loki_geodesy
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
+|   +-- loki_gnss_qc/                <- library loki_gnss
 |   +-- loki_climatology/            <- PLANNED
 |   +-- loki_gnss_rail/              <- PLANNED
 |   +-- loki_gravity/                <- PLANNED
@@ -632,19 +633,27 @@ Pipeline: gzip via zlib (C++ API, no subprocess), CRX2RNX via `_popen("cmd /c ..
 - Solid Earth Tides (IERS2010 step-1): tested, marginally worsens SPP (~3 cm).
   Cause: low-precision analytical Moon/Sun ephemeris (Meeus truncated series, ~1 arcmin).
   Recommendation: keep solid_tides=false for SPP; use full JPL DE440 for PPP.
-- Default constellations: GPS + GALILEO only (see GLONASS/BeiDou note below).
+- Default constellations: GPS + GALILEO (see GLONASS and BeiDou below).
 
-### loki_gnss -- GLONASS and BeiDou -- TODO (deferred)
-GLONASS and BeiDou are parsed and have orbit propagators (RK4 for GLO, Kepler for BDS)
-but produce incorrect SPP results when added to the solution. Root cause: time system
-conversion errors.
-- GLONASS uses UTC+3h (Moscow time) -- conversion to GPS time in parser/propagator
-  not fully verified.
-- BeiDou uses BDT with 14-second offset from GPS (NOT 18s like UTC).
-  The offset may be applied incorrectly in some code paths.
-- Both constellations are DISABLED by default in gnss.json (constellations: GPS, GALILEO).
-- Debug deferred to a separate thread. Do NOT enable GLO/BDS in SPP until fixed.
-- When debugging: verify tk = t_obs - toe for a known satellite against RTKLIB output.
+### loki_gnss -- GLONASS and BeiDou
+Both work since January 2027. Every time in `NavFile` is GPS time: the parser converts GLONASS
+from UTC and BeiDou from BDT (14 s, weeks + 1356). Checked against CODE SP3, DOY 075/2024, median:
+GPS 1.8 m, Galileo 0.9 m, GLONASS 2.9 m, BeiDou 1.3 m (before: 146 km and 50000 km).
+- GLONASS: the Coriolis term needs the velocity; BeiDou geostationary satellites (PRN 1-5, 59-63)
+  have elements in a plane tilted by -5 deg. QZSS has its own list `qzsEph`, its numbers overlap GPS.
+- Calendar dates go through `gpsTimeFromCalendar()` (gnssUtils), not through UTC and 18 s.
+- SPP of GOPE, 3D RMS: GPS+GAL 1.2 m, +BDS 2.0 m with all four. Defaults stay GPS + GALILEO. PPP
+  knows only these two.
+
+### loki_gnss_qc -- quality control
+Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/gnss_qc.py`.
+- `gnssSession.hpp`: options (--download, --station, --date), loading and lookup of files shared with
+  loki_gnss. `ObsQuality` finds everything in an OBS file, `rateObservations()` gives verdicts by the
+  limits of the config, `GnssQcAnalyzer` writes protocol and CSV (`gnssQcReport.cpp`).
+- Slips: geometry-free jump against the median rate; wide-lane jumps only when the phases show a
+  trace too, otherwise multipath of codes makes false ones (WTZR: 42 -> 5 for GLONASS).
+- Times in the CSV files are MJD in GPS time (`mjd_gps`).
+- Next: SP3 (gaps, distance from `fitOrbit()`), CLK, NAV against SP3.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -869,7 +878,9 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | COMPLETE | loki_spatial, loki_geodesy, loki_multivariate | COMPLETE |
 | Faza 0 | GNSS downloader | COMPLETE |
 | Faza 0 | loki_gnss SPP (GPS+Galileo, ~1.6m RMS) | COMPLETE |
-| Faza 0 | loki_gnss GLONASS+BeiDou SPP | TODO (time system debug deferred) |
+| Faza 0 | loki_gnss GLONASS+BeiDou orbits and SPP | COMPLETE |
+| Faza 0 | loki_gnss_qc: OBS | COMPLETE |
+| Faza 0 | loki_gnss_qc: SP3, CLK, NAV | NEXT |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

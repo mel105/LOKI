@@ -640,6 +640,108 @@ def orbits() -> None:
         ("GEOSTATIONARY", "42164.17;0.0002;0.05;80;0;203"))])
 
 
+def gnss_observations(rng: random.Random) -> None:
+    """RINEX files of an invented station and invented satellites, with several faults.
+
+    5 epochs are missing, E04 is never recorded, the phase of G10 slips, the codes jump
+    by 1 ms against the phases and there is strong multipath in the west.
+    """
+    light, turn = 299792458.0, 7.2921151467e-5
+    gm = {"G": 3.986005e14, "E": 3.986004418e14}
+    f1, f2 = 1575.42e6, {"G": 1227.60e6, "E": 1176.45e6}
+    codes = {"G": ("C1C", "L1C", "S1C", "C2W", "L2W", "S2W"), "E": ("C1C", "L1C", "S1C", "C5Q", "L5Q", "S5Q")}
+    week, sow0, toe, step, n_epochs = 2303, 432000.0, 435600.0, 60, 100     # 2024-03-01 00:00 GPS time
+    epoch0 = dt.datetime(2024, 3, 1)
+    lat, lon = math.radians(48.7), math.radians(19.1)
+    station = geod2ecef(48.7, 19.1, 400.0)
+    satellites = {}
+    for system, sqrt_a, planes, per_plane in (("G", 5153.7, 6, 4), ("E", 5440.6, 3, 8)):
+        for i in range(planes * per_plane):
+            p, k = divmod(i, per_plane)
+            satellites[f"{system}{i + 1:02d}"] = (
+                sqrt_a, 0.96, round(2 * math.pi * p / planes - 2.0 + (0.5 if system == "E" else 0.0), 9),
+                round(2 * math.pi * (k / per_plane + p / planes / per_plane), 9), round(rng.uniform(-2e-4, 2e-4), 12))
+
+    def position(name, sow):
+        sqrt_a, incl, node0, m0, _ = satellites[name]
+        a = sqrt_a ** 2
+        u = m0 + math.sqrt(gm[name[0]] / a ** 3) * (sow - toe)
+        node = node0 - turn * (sow - toe) - turn * toe
+        x, y = a * math.cos(u), a * math.sin(u)
+        return (x * math.cos(node) - y * math.cos(incl) * math.sin(node),
+                x * math.sin(node) + y * math.cos(incl) * math.cos(node), y * math.sin(incl))
+
+    def label(content, name):
+        return f"{content:<60}{name}"
+
+    # -- Navigation file
+    nav = []
+    for name, (sqrt_a, incl, node0, m0, clock) in satellites.items():
+        number = lambda v: f"{v:19.12E}"
+        nav.append(f"{name} 2024 03 01 01 00 00" + number(clock) + number(0) + number(0))
+        for line in ((1, 0, 0, m0), (0, 0, 0, sqrt_a), (toe, 0, node0, 0), (incl, 0, 0, 0),
+                     (0, 517 if name[0] == "E" else 1, week, 0), (2, 0, 0, 0 if name[0] == "E" else 1), (toe - 3600, 0)):
+            nav.append("    " + "".join(number(v) for v in line))
+    write("gnss_demo_nav.rnx", [
+        label("     3.04           N: GNSS NAV DATA    M: MIXED", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")], nav)
+
+    # -- Observations
+    ambiguity = {name: (rng.randrange(-10 ** 6, 10 ** 6), rng.randrange(-10 ** 6, 10 ** 6)) for name in satellites}
+    rows = []
+    for k in range(n_epochs):
+        if 40 <= k < 45:
+            continue
+        sow = sow0 + k * step
+        clock = 1.5e-5 + 2e-9 * k * step
+        lines = []
+        for name in satellites:
+            system = name[0]
+            travel = 0.075
+            for _ in range(3):
+                x, y, z = position(name, sow - travel)
+                angle = turn * travel
+                x, y = x * math.cos(angle) + y * math.sin(angle), -x * math.sin(angle) + y * math.cos(angle)
+                d = [x - station[0], y - station[1], z - station[2]]
+                travel = math.hypot(*d) / light
+            e = -math.sin(lon) * d[0] + math.cos(lon) * d[1]
+            n = (-math.sin(lat) * math.cos(lon) * d[0] - math.sin(lat) * math.sin(lon) * d[1]
+                 + math.cos(lat) * d[2])
+            u = (math.cos(lat) * math.cos(lon) * d[0] + math.cos(lat) * math.sin(lon) * d[1]
+                 + math.sin(lat) * d[2])
+            elevation, azimuth = math.atan2(u, math.hypot(e, n)), math.atan2(e, n) % (2 * math.pi)
+            if elevation < math.radians(7) or name == "E04":
+                continue
+            low = 1 / math.sin(elevation)
+            rho = math.hypot(*d) + (clock - satellites[name][4]) * light + 2.4 * low
+            jump = 0.001 * light if k >= 70 else 0.0
+            noise = 0.15 * low ** 0.5
+            wave = 1.5 if math.radians(240) < azimuth < math.radians(300) else 0.1
+            line = name
+            for band, (f, strength) in enumerate(((f1, 52), (f2[system], 48))):
+                iono = 2.0 * min(low, 3.0) * (f1 / f) ** 2
+                code = rho + jump + iono + rng.gauss(0, noise) + wave * math.sin(2 * math.pi * k * step / (700 + 90 * band))
+                phase = (rho - iono + rng.gauss(0, 0.002)) * f / light + ambiguity[name][band]
+                if name == "G10" and k >= 55:
+                    phase += (3, 1)[band]
+                line += f"{code:14.3f}  {phase:14.3f}  {strength - 8 * (low - 1) ** 0.5 + rng.gauss(0, 0.5):14.3f}  "
+            lines.append(line.rstrip())
+        when = epoch0 + dt.timedelta(seconds=k * step)
+        rows.append(f"> {when:%Y %m %d %H %M} {when.second:10.7f}  0{len(lines):3d}")
+        rows += lines
+    write("gnss_demo.rnx", [
+        label("     3.04           OBSERVATION DATA    M: MIXED", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented station", "COMMENT"), label("DEMO", "MARKER NAME"),
+        label(f"{'1':<20}{'INVENTED RECEIVER':<20}{'1':<20}", "REC # / TYPE / VERS"),
+        label(f"{'1':<20}{'INVENTED ANTENNA':<20}", "ANT # / TYPE"),
+        label("".join(f"{v:14.4f}" for v in station), "APPROX POSITION XYZ"),
+        label("".join(f"{v:14.4f}" for v in (0, 0, 0)), "ANTENNA: DELTA H/E/N"),
+        *(label(f"{s}  {len(c):3d} " + " ".join(c), "SYS / # / OBS TYPES") for s, c in codes.items()),
+        label(f"{step:10.3f}", "INTERVAL"),
+        label("  2024    03    01    00    00    0.0000000     GPS", "TIME OF FIRST OBS"),
+        label("", "END OF HEADER")], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -664,6 +766,7 @@ def main() -> None:
     orbits()
     spatial_network()
     plan_of_network()
+    gnss_observations(random.Random(SEED))
 
 
 if __name__ == "__main__":

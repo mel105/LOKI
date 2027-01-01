@@ -91,7 +91,7 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
             if not m["binary_found"]:
                 print("FAILED: missing program", m["binary"])
                 ok = False
-            elif m["id"] != "gnss":
+            elif not m["id"].startswith("gnss"):
                 config = studio.call(f"/api/module?id={m['id']}")["config"]
                 ok = check(m["id"], studio.run(m["id"], config)) and ok
     if gnss:
@@ -104,6 +104,10 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
             shutil.copytree(gnss_data, store, dirs_exist_ok=True)
         ok = check("gnss download", studio.run("gnss", config, True), plots=False) and ok
         ppp = check("gnss PPP", studio.run("gnss", config))
+        qc = studio.call("/api/module?id=gnss_qc")["config"]
+        for key in ("station", "year", "doy"):
+            qc["gnss"][key] = config["gnss"][key]
+        ok = check("gnss_qc", studio.run("gnss_qc", qc)) and ok
         if ppp and gnss_data:
             shutil.copytree(store, gnss_data, dirs_exist_ok=True)
         ok = ppp and ok

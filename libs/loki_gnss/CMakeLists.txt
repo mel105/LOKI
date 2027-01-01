@@ -31,6 +31,13 @@ add_library(loki_gnss STATIC
     src/gnssProductCatalog.cpp
     src/sessionMerge.cpp
     src/gnssDownloader.cpp
+    src/gnssSession.cpp
+    # Quality of the input files (loki_gnss_qc)
+    src/gnssQcConfigLoader.cpp
+    src/signalBands.cpp
+    src/obsQuality.cpp
+    src/gnssQcAnalyzer.cpp
+    src/gnssQcReport.cpp
 )
 
 target_include_directories(loki_gnss
@@ -63,3 +70,8 @@ target_include_directories(loki_gnss SYSTEM PUBLIC
     $<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>)
 
 target_compile_features(loki_gnss PRIVATE cxx_std_20)
+
+# Lets the GNSS programs find tools/hatanaka/CRX2RNX in the source tree when the
+# configured path and the workspace copy are missing.
+set_source_files_properties(src/gnssSession.cpp PROPERTIES
+    COMPILE_DEFINITIONS LOKI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

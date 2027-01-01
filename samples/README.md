@@ -53,6 +53,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `satellites.tle` | Public two-line elements of the ISS, December 2019 | orbit, orbit_passes |
 | `orbits.csv` | Five typical orbits, not real satellites | orbit_numerical, orbit_elements, orbit_lagrange |
 | `positions.csv` | Computed positions of a navigation satellite with random errors of 0.1 m, one gross error | orbit_fit |
+| `gnss_demo.rnx`, `gnss_demo_nav.rnx` | RINEX files of an invented station and satellites, 100 min, with faults: 5 missing epochs, a slip of G10, E04 never recorded, a jump of the codes by 1 ms, strong multipath in the west | gnss_qc |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

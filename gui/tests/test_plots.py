@@ -567,6 +567,16 @@ def program_tables() -> dict:
             ("orbit_T_sky.csv", orbit_sky(), ["sky_tracks"]),
             ("orbit_T_fit.csv", orbit_fit(), ["fit_models", "fit_residuals"]),
             ("orbit_T_lagrange.csv", orbit_lagrange(), ["mean_elements", "force_rates"])],
+        "gnss_qc": [
+            ("gnss_qc_T_epochs.csv", {"mjd_gps": MJD, "gps": one, "galileo": one, "clock_ms": a,
+                                      "jump_mjd_gps": MJD[3:4], "jump_ms": [1], "jump_code_only": [0]},
+             ["satellites"]),
+            ("gnss_qc_T_tracking.csv", gnss_qc_tracking(), ["tracking_gps", "tracking_galileo"]),
+            ("gnss_qc_T_signals.csv", gnss_qc_signals(), ["signals", "signals_elevation"]),
+            ("gnss_qc_T_directions.csv", {
+                "signal": ["G1C", "G1C", "G2W", "E1C"], "elevation_deg": [2.5, 87.5, 42.5, 42.5],
+                "azimuth_deg": [5, 355, 185, 185], "multipath_m": [0.5, "nan", 0.3, 0.2],
+                "strength_dbhz": [30, 50, "nan", 45]}, ["sky"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -591,6 +601,30 @@ def program_tables() -> dict:
             ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
              ["trajectory", "motion"])],
     }
+
+
+def gnss_qc_tracking(elevations=True) -> dict:
+    """G01 with a gap and a slip, G02 never recorded, E01 without an ephemeris."""
+    day = 60384
+    visible = {"visible_satellite": ["G01", "G02"], "visible_start_mjd_gps": [day, day + 0.2],
+               "visible_end_mjd_gps": [day + 0.4, day + 0.5]}
+    return {"satellite": ["G01", "G01", "E01"], "start_mjd_gps": [day, day + 0.2, day],
+            "end_mjd_gps": [day + 0.18, day + 0.4, day + 0.3],
+            **(visible if elevations else dict.fromkeys(visible, ())),
+            "interruption_satellite": ["G01", "G01", "G01", "E01"],
+            "interruption_mjd_gps": [day + 0.2, day + 0.3, day + 0.39, day + 0.1],
+            "interruption_kind": ["gap", "slip", "reported", "slip"],
+            "interruption_length_s": [1728, 0, 0, 0],
+            "interruption_elevation_deg": [40, 50, 5, "nan"] if elevations else ["nan"] * 4,
+            "gap_start_mjd_gps": [day + 0.45], "gap_end_mjd_gps": [day + 0.47], "mask_deg": [10]}
+
+
+def gnss_qc_signals() -> dict:
+    return {"signal": ["G1C", "G2W", "E1C"], "codes_percent": [100, 99, "nan"],
+            "phases_percent": [100, 99, "nan"], "codes": [10, 9, 0], "multipath_m": [0.3, 0.4, "nan"],
+            "strength_dbhz": [45, 35, "nan"], "ring_signal": ["G1C", "G1C", "G2W", "E1C"],
+            "ring_elevation_deg": [12.5, 17.5, 12.5, 12.5], "ring_multipath_m": [0.5, 0.4, 0.6, "nan"],
+            "ring_strength_dbhz": [35, 38, 20, 36]}
 
 
 def tide_series(points=("A", "B"), days=5, ocean=True) -> dict:
@@ -705,7 +739,8 @@ class AllProgramsTest(unittest.TestCase):
                     if expected is None:
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
-                                                 "network", "deformation", "sky", "orbit", "gnss") else "T_c"
+                                                 "network", "deformation", "sky", "orbit", "gnss",
+                                                 "gnss_qc") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -751,6 +786,18 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_gnss_qc_without_elevations(self):
+        """With the NAV file only interruptions over the mask are counted, without it all of them."""
+        from studio.plots import gnss_qc
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "gnss_qc_T_tracking.csv")
+            for elevations, count in ((True, 2), (False, 3)):
+                write_table(path, gnss_qc_tracking(elevations))
+                fig = dict(gnss_qc.figures(path))["tracking_gps"]
+                self.assertTrue(any(f"{count} interruptions" in t.get_text() for t in fig.texts))
+                rows = [t.get_text() for t in fig.axes[0].get_yticklabels()]
+                self.assertEqual(rows, ["G01", "G02"] if elevations else ["G01"])
 
     def test_orbit(self):
         """The track ends at the edge of the map, a pass over midnight is in two days."""
@@ -1092,8 +1139,9 @@ class GnuplotOffTest(unittest.TestCase):
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
             library = "geodesy" if program in ("transform", "helmert", "network",
-                                                  "deformation", "sky", "orbit") else program
-            path = os.path.join(libs, f"loki_{library}", "src", f"{program}ConfigLoader.cpp")
+                                                  "deformation", "sky", "orbit") else program.split("_")[0]
+            stem = "gnssQc" if program == "gnss_qc" else program
+            path = os.path.join(libs, f"loki_{library}", "src", f"{stem}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
                 source = f.read()
             if program == "gnss":
@@ -1107,7 +1155,7 @@ class GnuplotOffTest(unittest.TestCase):
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
                 self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
-                                                   "deformation", "sky", "orbit"), program)
+                                                   "deformation", "sky", "orbit", "gnss_qc"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

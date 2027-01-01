@@ -56,6 +56,9 @@ int deformation(int argc, char* argv[]);
 /// @brief Program loki_sky: same arguments and outputs as the separate binary.
 int sky(int argc, char* argv[]);
 
+/// @brief Program loki_gnss_qc: same arguments and outputs as the separate binary.
+int gnssQc(int argc, char* argv[]);
+
 /// @brief Program loki_orbit: same arguments and outputs as the separate binary.
 int orbit(int argc, char* argv[]);
 

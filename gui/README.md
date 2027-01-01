@@ -107,6 +107,7 @@ the format set by `plots.output_format`:
 | Satellite orbits | `ground_track`, `elements`, `forces`; `pass_times`, `sky_tracks`; `fit_models`, `fit_residuals` |
 | Time and sky | `daylight`, `day_length`, `sun_paths`; `sun_position`; `ut1`; `target`; `position`, `sights` |
 | GNSS | `satcount`, `skyplot`, `elevation`, `spp_...` / `ppp_...`: `solution`, `position`, `scatter`, `residuals`; `spp_isb`, `ppp_satellites`; `trajectory`, `motion` (kinematic) |
+| GNSS quality control | `satellites`, `tracking_[system]`, `signals`, `signals_elevation`, `sky` |
 
 No program uses gnuplot in Studio: the plot flags in `plots` and `gnss.figures` have no
 effect there and the config stored with the run has them all off. Started from the
