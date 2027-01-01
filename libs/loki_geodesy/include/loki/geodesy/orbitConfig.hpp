@@ -1,0 +1,52 @@
+#pragma once
+
+#include <loki/geodesy/skyConfig.hpp>
+
+#include <string>
+
+namespace loki {
+
+/// @brief Forces of the computed orbit besides the point mass (JSON section "orbit.forces").
+struct OrbitForcesConfig {
+    int  gravityDegree{ 12 };           ///< Terms of the gravity field, 0 = point mass, 2 = flattening, at most 20.
+    bool sun{ true };
+    bool moon{ true };
+};
+
+/// @brief Times of the output (JSON section "orbit.interval").
+struct OrbitIntervalConfig {
+    std::string start{};                ///< Local date and time, empty = the epoch of the orbit.
+    double      hours{ 24.0 };
+    double      stepMinutes{ 2.0 };     ///< Task "orbit".
+};
+
+/**
+ * @brief Settings of loki_orbit (JSON section "orbit").
+ */
+struct OrbitConfig {
+    /// "orbit" = positions, track on the Earth, influence of forces | "passes" = passes over a place |
+    /// "elements" = conversion between elements and position with velocity
+    std::string         task{ "orbit" };
+    /// Content of the file: "tle" = two-line elements | "elements" | "state" = position and velocity
+    std::string         source{ "tle" };
+    std::string         file{};                 ///< One or more orbits, relative to INPUT/.
+    std::string         delimiter{ ";" };
+    std::string         satellite{};            ///< Name or catalogue number; empty = the first one, for passes all.
+    std::string         epochScale{ "utc" };    ///< "utc" | "ut1" | "tai" | "tt" | "gps" | "local", not for "tle".
+    std::string         frame{ "gcrs" };        ///< "gcrs" | "ecef", source "state".
+    std::string         anomaly{ "mean" };      ///< "mean" | "true" | "eccentric", source "elements".
+    std::string         timeZone{ "CET" };      ///< As sky.time_zone.
+    OrbitForcesConfig   forces{};
+    OrbitIntervalConfig interval{};
+    SkySiteConfig       site{};
+    double              minElevationDeg{ 10.0 };    ///< Of a pass (JSON "orbit.min_elevation_deg").
+};
+
+/**
+ * @brief Complete configuration of loki_orbit.
+ */
+struct OrbitAppConfig : AppConfig {
+    OrbitConfig orbit;
+};
+
+} // namespace loki

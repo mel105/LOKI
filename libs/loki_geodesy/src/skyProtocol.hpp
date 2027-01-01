@@ -18,7 +18,7 @@
 
 /**
  * @file skyProtocol.hpp
- * @brief Protocols of loki_sky: layout and lines common to its tasks (internal).
+ * @brief Protocols of loki_sky and loki_orbit: layout and lines common to their tasks (internal).
  */
 namespace loki::geodesy::skyreport {
 
@@ -35,21 +35,22 @@ inline double mjdUtc(const SkyTime& t)
     return (d.day - MJD_ZERO) + d.fraction;
 }
 
-/// Protocol with the title and the line under the columns.
+/// Protocol with the title and the line under the columns; program is "sky" or "orbit".
 class Protocol {
 public:
-    Protocol(const std::filesystem::path& dir, const std::string& dataset, const std::string& title)
-        : m_path(dir / ("sky_" + dataset + "_protocol.txt"))
+    Protocol(const std::filesystem::path& dir, const std::string& program, const std::string& dataset,
+             const std::string& title)
+        : m_path(dir / (program + "_" + dataset + "_protocol.txt"))
     {
         std::filesystem::create_directories(dir);
         m_file.open(m_path);
-        if (!m_file.is_open()) throw IoException("SkyAnalyzer: cannot write " + m_path.string());
-        m_file << std::left << m_rule << "\n  LOKI SKY PROTOCOL -- " << title << "\n" << m_rule << "\n";
+        if (!m_file.is_open()) throw IoException("Cannot write " + m_path.string());
+        m_file << std::left << m_rule << "\n  LOKI " << (program == "sky" ? "SKY" : "ORBIT") << " PROTOCOL -- " << title << "\n" << m_rule << "\n";
     }
     ~Protocol()
     {
         m_file << "\n" << m_rule << "\n";
-        LOKI_INFO("SkyAnalyzer: protocol written to " + m_path.string());
+        LOKI_INFO("Protocol written to " + m_path.string());
     }
     Protocol(const Protocol&)            = delete;
     Protocol& operator=(const Protocol&) = delete;

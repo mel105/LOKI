@@ -9227,3 +9227,125 @@ Years 1972 to 2100 are possible; UTC with leap seconds exists since 1972.
   test needs at least two redundant sights.
 - **Plumb line**: the results belong to the direction of gravity. The latitude and longitude can
   differ from GNSS by a few arcsec (up to a few hundred metres).
+
+---
+
+# 30. loki_orbit
+
+`loki_orbit` computes orbits of satellites around the Earth: the track on the map, passes over a
+place, and Keplerian elements. The orbit comes from two-line elements (TLE), from Keplerian elements,
+or from a position with velocity.
+
+---
+
+## 30.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "orbit": {
+        "task": "passes",
+        "file": "satellites.tle",
+        "interval": { "start": "2027-06-21", "hours": 72 },
+        "site": { "name": "Banska_Bystrica", "lat": 48.7363, "lon": 19.1462, "h": 405.0 }
+    }
+}
+```
+
+Two-line elements are published at https://celestrak.org (menu *Current GP Element Sets*, format TLE).
+Save the text to `INPUT/`. Use new elements: after one or two weeks they are wrong by tens of km.
+
+Orbit from Keplerian elements: `"task": "orbit"`, `"source": "elements"` and `"file": "orbits.csv"`.
+
+---
+
+## 30.2 Keys of the section orbit
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `task` | string | `"orbit"` | `"orbit"` = positions and track of one satellite, `"passes"` = passes of all the satellites over the site, `"elements"` = elements and state of all the orbits. |
+| `source` | string | `"tle"` | Content of the file: `"tle"` = two-line elements, `"elements"` = Keplerian elements, `"state"` = position and velocity. |
+| `file` | string | required | Orbits, relative to `INPUT/`. |
+| `delimiter` | string | `";"` | Column separator, not for `"tle"`. |
+| `satellite` | string | `""` | Name or catalogue number. Empty = the first one in the task orbit, all in the others. |
+| `epoch_scale` | string | `"utc"` | Time scale of the epochs: `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"gps"` or `"local"`. TLE have always UTC. |
+| `frame` | string | `"gcrs"` | System of the source state: `"gcrs"` = inertial, axes of the year 2000, `"ecef"` = fixed to the Earth (WGS84, ITRF). |
+| `anomaly` | string | `"mean"` | Last column of the source elements: `"mean"`, `"true"` or `"eccentric"`. |
+| `time_zone` | string | `"CET"` | Time of the output and of `interval.start`, see section 29. |
+| `forces.gravity_degree` | int | `12` | Terms of the gravity field EGM2008, at most 20. `2` = flattening of the Earth, `0` = the Earth is a point. |
+| `forces.sun` | bool | `true` | Attraction of the Sun. |
+| `forces.moon` | bool | `true` | Attraction of the Moon. |
+| `interval.start` | string | `""` | Local date and time. Empty = the epoch of the orbit. |
+| `interval.hours` | double | `24.0` | Length [h], at most 366 days. |
+| `interval.step_minutes` | double | `2.0` | Step of the positions in the task orbit [min]. |
+| `min_elevation_deg` | double | `10.0` | A pass begins and ends at this elevation [deg], in [0, 89]. |
+| `site.name` | string | `"site"` | Name of the place. |
+| `site.lat` | double | `0.0` | Latitude [deg]. |
+| `site.lon` | double | `0.0` | Longitude [deg], east is positive. |
+| `site.h` | double | `0.0` | Height [m], from -500 to 9000. |
+
+The forces belong to the sources elements and state. SGP4 has its own ones; with TLE the section only
+chooses the lines in the comparison of forces.
+
+---
+
+## 30.3 Input files
+
+Source tle, with or without the lines with names:
+
+```
+ISS (ZARYA)
+1 25544U 98067A   19343.69339541  .00001764  00000-0  38792-4 0  9991
+2 25544  51.6439 211.2001 0007417  17.6667  85.6398 15.50103472202482
+```
+
+Source elements:
+
+```
+# name;epoch;semi-major axis[km];eccentricity;inclination;node;argument of perigee;anomaly[deg]
+NAVIGATION;2027-06-21 00:00:00;26560;0.008;55;40;30;10
+```
+
+Source state:
+
+```
+# name;epoch;x;y;z[m];vx;vy;vz[m/s]
+A;2027-06-21 00:00:00;26560000;0;0;0;2221.8164;3173.5481
+```
+
+---
+
+## 30.4 Output files
+
+`[file]` is the name of the input file, with the satellite if it is chosen.
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `orbit_[file]_track_protocol.txt` | `PROTOCOLS/` | Task orbit: elements, influence of the forces, positions. |
+| `orbit_[file]_track.csv` | `CSV/` | Time, latitude, longitude, height, light, position and velocity in GCRS and ECEF, elements, distance from the ellipse and the influence of each force. |
+| `orbit_[file]_passes_protocol.txt` | `PROTOCOLS/` | Task passes: timetable. |
+| `orbit_[file]_passes.csv` | `CSV/` | Rise, highest point and set of every pass, azimuths, the part visible by eye. |
+| `orbit_[file]_sky.csv` | `CSV/` | Azimuth and elevation along each pass, for the plot. |
+| `orbit_[file]_elements_protocol.txt` | `PROTOCOLS/` | Task elements. |
+| `orbit_[file]_elements.csv` | `CSV/` | Elements, period, heights, state in GCRS and ECEF. |
+
+---
+
+## 30.5 How it is computed
+
+- **Elements** describe the ellipse that touches the orbit at the given time. The forces change them
+  all the time. The mean elements of a TLE are different and only SGP4 may use them.
+- **SGP4** is the official code of D. Vallado. The accuracy is about 1 km at the epoch and gets worse
+  by 1 - 3 km a day.
+- **Numerical orbit**: gravity field EGM2008, the Sun and the Moon as points. The integration itself
+  is accurate to 1 mm a day. Not included: drag of the air (km a day under 500 km), pressure of the
+  sunlight, tides and relativity. One day of a precise GPS or Galileo orbit is fitted to 25 - 50 m,
+  nearly all of it is the pressure of the sunlight.
+- **Flattening** turns the plane of the orbit. The protocol gives the rate from the formula with J2
+  and the rate in the computed orbit.
+- **Influence of the forces**: each force acts alone on the ellipse of the first position.
+- **Rotation of the Earth**: IAU 2006/2000A from ERFA, UT1 and the pole from the table of the IERS.
+  After its end the last values are kept, this is an error of up to tens of metres on the ground.
+- **Visible by eye**: the satellite is in the sunlight and the Sun is more than 6 degrees under the
+  horizon. Brightness is not computed, only large satellites can be seen. Refraction is not included.

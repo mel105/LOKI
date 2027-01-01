@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <string>
 
 namespace loki {
 
@@ -22,6 +23,9 @@ public:
 
     /// Parses the "sky" JSON section.
     static SkyConfig parse(const nlohmann::json& j);
+
+    /// Parses the place of an observer, section is the name of the parent ("sky") for the messages.
+    static SkySiteConfig parseSite(const nlohmann::json& j, const std::string& section);
 };
 
 } // namespace loki

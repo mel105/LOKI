@@ -1,0 +1,89 @@
+{
+    "orbit.task": {
+        "options": [
+            "orbit",
+            "passes",
+            "elements"
+        ],
+        "help": "orbit = positions of one satellite, its track on the map and how the forces change the orbit; passes = when and where the satellites are seen from your place; elements = Keplerian elements, position and velocity of all the orbits in the file."
+    },
+    "orbit.source": {
+        "options": [
+            "tle",
+            "elements",
+            "state"
+        ],
+        "help": "Content of the file. tle = two-line elements from celestrak.org, computed by SGP4; elements = Keplerian elements; state = position and velocity. The last two are integrated with the forces below."
+    },
+    "orbit.file": {
+        "help": "File with orbits relative to INPUT. Examples: samples/INPUT/satellites.tle (source tle) and samples/INPUT/orbits.csv (source elements). Use new two-line elements, after two weeks they are wrong by tens of km."
+    },
+    "orbit.delimiter": {
+        "help": "Column separator, not used for tle."
+    },
+    "orbit.satellite": {
+        "help": "Name or catalogue number of the satellite, e.g. 25544 for the ISS. Empty = the first one in the task orbit, all of them in the other tasks."
+    },
+    "orbit.epoch_scale": {
+        "options": [
+            "utc",
+            "gps",
+            "tai",
+            "tt",
+            "ut1",
+            "local"
+        ],
+        "help": "Time scale of the epochs in the file, not used for tle. GPS positions usually have gps."
+    },
+    "orbit.frame": {
+        "options": [
+            "gcrs",
+            "ecef"
+        ],
+        "help": "System of the source state. gcrs = inertial, axes of the year 2000; ecef = fixed to the Earth (WGS84)."
+    },
+    "orbit.anomaly": {
+        "options": [
+            "mean",
+            "true",
+            "eccentric"
+        ],
+        "help": "Last column of the source elements. mean = grows evenly with time; true = the real angle seen from the Earth; eccentric = seen from the centre of the ellipse."
+    },
+    "orbit.time_zone": {
+        "help": "Time of the clock for the output and for interval.start: UTC, WET, CET (Slovakia, Czechia) or EET, the last three with European summer time. Another country: a difference from UTC, e.g. +05:30."
+    },
+    "orbit.forces.gravity_degree": {
+        "help": "Detail of the gravity field, 0 - 20. 0 = the Earth is a point, 2 = with its flattening, 12 is enough for most satellites. Only for the sources elements and state; for tle it changes only the comparison of the forces."
+    },
+    "orbit.forces.sun": {
+        "help": "Attraction of the Sun."
+    },
+    "orbit.forces.moon": {
+        "help": "Attraction of the Moon."
+    },
+    "orbit.interval.start": {
+        "help": "Local date and time of the beginning, e.g. 2027-06-21 20:00. Empty = the epoch of the orbit."
+    },
+    "orbit.interval.hours": {
+        "help": "Length of the interval [h]."
+    },
+    "orbit.interval.step_minutes": {
+        "help": "Task orbit. Step of the positions [min], for low satellites at most 2."
+    },
+    "orbit.site.name": {
+        "help": "Task passes. Name of your place."
+    },
+    "orbit.site.lat": {
+        "help": "Latitude [deg], north is positive."
+    },
+    "orbit.site.lon": {
+        "help": "Longitude [deg], east is positive."
+    },
+    "orbit.site.h": {
+        "help": "Height [m]."
+    },
+    "orbit.min_elevation_deg": {
+        "help": "Task passes. A pass begins and ends at this elevation over the horizon [deg]. Lower values give more passes, near the horizon the view is often blocked."
+    }
+}

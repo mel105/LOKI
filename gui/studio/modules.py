@@ -106,6 +106,10 @@ MODULES: List[Module] = [
            "sky.json", "Sunrise, sunset and length of days, position of the Sun, conversion of "
            "time scales, and azimuth, latitude and longitude from measurements of the Sun.",
            input_key="sky.sun.file"),
+    Module("orbit", "Satellite orbits", "geodesy", "loki_orbit", "loki_orbit",
+           "orbit.json", "Track of a satellite on the map, passes over your place, Keplerian elements, "
+           "and how the flattening of the Earth, the Sun and the Moon change the orbit.",
+           input_key="orbit.file"),
     Module("gnss", "GNSS", "gnss", "loki_gnss", "loki_gnss", "gnss.json",
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),

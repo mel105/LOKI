@@ -36,6 +36,12 @@ struct CalendarTime {
     double second{0.0};
 };
 
+/// @brief Axis of the rotation on the surface of the Earth, from the pole of the coordinates.
+struct PolePosition {
+    double x{0.0};      ///< To the meridian of Greenwich [rad].
+    double y{0.0};      ///< To 90 degrees west [rad].
+};
+
 /**
  * @brief Instant of time known in several time scales, from 1972 to 2100.
  *
@@ -85,6 +91,9 @@ public:
 
     /// @brief False after the end of the table of UT1, where UT1 is only an estimate.
     [[nodiscard]] bool ut1Known() const;
+
+    /// @brief Position of the pole from the table of the IERS, after its end the last one.
+    [[nodiscard]] PolePosition pole() const;
 
     /// @brief Weeks from 1980-01-06, no rollover; negative before.
     [[nodiscard]] int gpsWeek() const;

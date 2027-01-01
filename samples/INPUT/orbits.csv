@@ -1,0 +1,7 @@
+# LOKI sample data -- typical orbits, not real satellites
+# name;epoch UTC;semi-major axis[km];eccentricity;inclination;node;argument of perigee;mean anomaly[deg]
+NAVIGATION;2027-06-21 00:00:00;26560;0.008;55;40;30;10
+LOW_ORBIT;2027-06-21 00:00:00;6790;0.0008;51.6;120;60;0
+SUN_SYNCHRONOUS;2027-06-21 00:00:00;7078;0.0012;98.19;185;90;0
+LONG_ELLIPSE;2027-06-21 00:00:00;26554;0.72;63.4;250;270;0
+GEOSTATIONARY;2027-06-21 00:00:00;42164.17;0.0002;0.05;80;0;203

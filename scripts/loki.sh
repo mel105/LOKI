@@ -35,6 +35,7 @@
 #   network          apps/loki_network/loki_network.exe
 #   deformation      apps/loki_deformation/loki_deformation.exe
 #   sky              apps/loki_sky/loki_sky.exe
+#   orbit            apps/loki_orbit/loki_orbit.exe
 #   multivariate     apps/loki_multivariate/loki_multivariate.exe
 #   gnss             apps/loki_gnss/loki_gnss.exe
 #
@@ -120,6 +121,7 @@ declare -A APP_EXE=(
     [network]="apps/loki_network/loki_network.exe"
     [deformation]="apps/loki_deformation/loki_deformation.exe"
     [sky]="apps/loki_sky/loki_sky.exe"
+    [orbit]="apps/loki_orbit/loki_orbit.exe"
     [multivariate]="apps/loki_multivariate/loki_multivariate.exe"     
     [gnss]="apps/loki_gnss/loki_gnss.exe"      
     [demo_sampling]="tests/demo/demo_sampling.exe"

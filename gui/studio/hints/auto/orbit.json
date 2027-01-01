@@ -1,0 +1,71 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "orbit.task": {
+        "help": "\"orbit\" = positions and track of one satellite, \"passes\" = passes of all the satellites over the site, \"elements\" = elements and state of all the orbits."
+    },
+    "orbit.source": {
+        "help": "Content of the file: \"tle\" = two-line elements, \"elements\" = Keplerian elements, \"state\" = position and velocity."
+    },
+    "orbit.file": {
+        "help": "Orbits, relative to INPUT/."
+    },
+    "orbit.delimiter": {
+        "help": "Column separator, not for \"tle\"."
+    },
+    "orbit.satellite": {
+        "help": "Name or catalogue number. Empty = the first one in the task orbit, all in the others."
+    },
+    "orbit.epoch_scale": {
+        "help": "Time scale of the epochs: \"utc\", \"ut1\", \"tai\", \"tt\", \"gps\" or \"local\". TLE have always UTC."
+    },
+    "orbit.frame": {
+        "help": "System of the source state: \"gcrs\" = inertial, axes of the year 2000, \"ecef\" = fixed to the Earth (WGS84, ITRF)."
+    },
+    "orbit.anomaly": {
+        "help": "Last column of the source elements: \"mean\", \"true\" or \"eccentric\"."
+    },
+    "orbit.time_zone": {
+        "help": "Time of the output and of interval.start, see section 29."
+    },
+    "orbit.forces.gravity_degree": {
+        "help": "Terms of the gravity field EGM2008, at most 20. 2 = flattening of the Earth, 0 = the Earth is a point."
+    },
+    "orbit.forces.sun": {
+        "help": "Attraction of the Sun."
+    },
+    "orbit.forces.moon": {
+        "help": "Attraction of the Moon."
+    },
+    "orbit.interval.start": {
+        "help": "Local date and time. Empty = the epoch of the orbit."
+    },
+    "orbit.interval.hours": {
+        "help": "Length [h], at most 366 days."
+    },
+    "orbit.interval.step_minutes": {
+        "help": "Step of the positions in the task orbit [min]."
+    },
+    "orbit.site.name": {
+        "help": "Name of the place."
+    },
+    "orbit.site.lat": {
+        "help": "Latitude [deg]."
+    },
+    "orbit.site.lon": {
+        "help": "Longitude [deg], east is positive."
+    },
+    "orbit.site.h": {
+        "help": "Height [m], from -500 to 9000."
+    },
+    "orbit.min_elevation_deg": {
+        "help": "A pass begins and ends at this elevation [deg], in [0, 89]."
+    }
+}

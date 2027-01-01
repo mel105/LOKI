@@ -1,0 +1,88 @@
+#pragma once
+
+#include <loki/geodesy/orbitConfig.hpp>
+#include <loki/geodesy/orbitLoader.hpp>
+#include <loki/geodesy/satellitePass.hpp>
+#include <loki/geodesy/timeZone.hpp>
+
+#include <string>
+#include <vector>
+
+namespace loki::geodesy {
+
+/// @brief Satellite at one time.
+struct OrbitPoint {
+    SkyTime         time;
+    OrbitState      inertial;           ///< GCRS.
+    OrbitState      fixed;              ///< Fixed to the Earth.
+    double          latitude{0.0};      ///< Of the point under the satellite, geodetic [deg].
+    double          longitude{0.0};     ///< In (-180, 180] [deg].
+    double          height{0.0};        ///< Over the ellipsoid [m].
+    bool            sunlit{false};
+    OrbitElements   elements;           ///< Of the ellipse that touches the orbit at this time.
+    /// Orbit minus the ellipse of the first point: up, along the flight, across it [m].
+    Eigen::Vector3d departure{Eigen::Vector3d::Zero()};
+};
+
+/// @brief How far one force alone moves the satellite from the ellipse.
+struct ForceInfluence {
+    std::string         name;
+    std::vector<double> distance;       ///< For every point [m].
+};
+
+/// @brief Result of the task "orbit".
+struct OrbitTrack {
+    OrbitInput                  input;
+    std::vector<OrbitPoint>     points;
+    std::vector<ForceInfluence> influences;
+    double                      nodeRate{0.0};      ///< Mean turning of the node in the points [rad/s].
+};
+
+/// @brief Passes of one satellite.
+struct SatellitePasses {
+    OrbitInput                 input;
+    std::vector<SatellitePass> passes;
+};
+
+/**
+ * @brief Program loki_orbit: orbits of satellites, their tracks on the Earth and passes over a place.
+ *
+ * Each run function computes one task and writes its protocol and CSV tables.
+ */
+class OrbitAnalyzer {
+public:
+
+    /// @brief Keeps the configuration; the output directories are used by the run functions.
+    explicit OrbitAnalyzer(const OrbitAppConfig& cfg);
+
+    /// @brief Runs the task of the configuration.
+    void run() const;
+
+    /// @brief Task "elements": elements, position and velocity of all the orbits.
+    void runElements(const std::vector<OrbitInput>& orbits) const;
+
+    /// @brief Task "orbit" for one satellite.
+    OrbitTrack runOrbit(const OrbitInput& orbit) const;
+
+    /// @brief Task "passes" for all the satellites.
+    std::vector<SatellitePasses> runPasses(const std::vector<OrbitInput>& orbits) const;
+
+    /// @brief Positions in the interval of the config without writing files.
+    [[nodiscard]] OrbitTrack track(const OrbitInput& orbit) const;
+
+    /// @brief Passes in the interval of the config without writing files.
+    [[nodiscard]] SatellitePasses passes(const OrbitInput& orbit) const;
+
+private:
+    OrbitAppConfig m_cfg;
+    TimeZone       m_zone;
+
+    [[nodiscard]] std::string _dataset() const;
+    [[nodiscard]] SkyTime     _start(const OrbitInput& orbit) const;
+
+    void _writeElements(const std::vector<OrbitInput>& orbits) const;
+    void _writeOrbit   (const OrbitTrack& r) const;
+    void _writePasses  (const std::vector<SatellitePasses>& r) const;
+};
+
+} // namespace loki::geodesy

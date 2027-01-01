@@ -1,0 +1,34 @@
+{
+    "workspace": "..",
+    "output": {
+        "log_level": "info"
+    },
+    "orbit": {
+        "task": "orbit",
+        "source": "tle",
+        "file": "satellites.tle",
+        "delimiter": ";",
+        "satellite": "",
+        "epoch_scale": "utc",
+        "frame": "gcrs",
+        "anomaly": "mean",
+        "time_zone": "CET",
+        "forces": {
+            "gravity_degree": 12,
+            "sun": true,
+            "moon": true
+        },
+        "interval": {
+            "start": "",
+            "hours": 24.0,
+            "step_minutes": 2.0
+        },
+        "site": {
+            "name": "Banska_Bystrica",
+            "lat": 48.7363,
+            "lon": 19.1462,
+            "h": 405.0
+        },
+        "min_elevation_deg": 10.0
+    }
+}

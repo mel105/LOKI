@@ -19,6 +19,9 @@ namespace loki::geodesyjson {
 void requireOneOf(const std::string& key, const std::string& value,
                   const std::vector<std::string>& valid);
 
+/// Throws ConfigException unless value is in [low, high].
+void requireRange(const std::string& key, double value, double low, double high);
+
 /// Throws ConfigException unless value names a coordinate system that is not a projection.
 void requireSystem(const std::string& key, const std::string& value);
 
