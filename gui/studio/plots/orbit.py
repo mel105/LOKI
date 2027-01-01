@@ -9,6 +9,9 @@ orbit_[dataset]_passes.csv:
     pass_times    passes over the place by date and hour
 orbit_[dataset]_sky.csv:
     sky_tracks    the highest passes on the sky of the place
+orbit_[dataset]_fit.csv:
+    fit_models    how far the ellipse and the better models are from the measured positions
+    fit_residuals measured minus determined position: up, along the flight and across it
 """
 
 from __future__ import annotations
@@ -32,7 +35,11 @@ SHADOW = style.BLUE_DARK
 LAND, SEA = "#dcdcd6", "#f6f8fa"
 FORCES = (("flattening_km", "Flattening of the Earth (J2)", style.BLUE),
           ("gravity_km", "Rest of the gravity field", "#00b894"),
-          ("moon_km", "Moon", "#6a4ce2"), ("sun_km", "Sun", "#f2a600"))
+          ("moon_km", "Moon", "#6a4ce2"), ("sun_km", "Sun", "#f2a600"),
+          ("sunlight_km", "Pressure of the sunlight", style.ORANGE))
+MODELS = {"ellipse": ("Ellipse of Kepler", style.INK_SOFT), "flattening": ("+ flattening of the Earth", style.BLUE),
+          "gravity": ("+ rest of the gravity field", "#00b894"), "moon": ("+ Moon", "#6a4ce2"),
+          "sun": ("+ Sun", "#f2a600"), "sunlight": ("+ pressure of the sunlight", style.ORANGE)}
 SMALLEST_KM = 1e-6          # of the logarithmic axis
 MAX_TRACKS = 8              # passes on one sky
 MAX_DAYS = 60               # rows of the plot of passes
@@ -54,6 +61,11 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
         t = Table(csv_path, ("satellite", "rise_mjd", "set_mjd", "top_elevation_deg"), PROGRAM)
         if len(t.text("satellite")) and t.text("satellite")[0]:
             yield "pass_times", pass_times(t)
+    elif suffix == "_fit":
+        t = Table(csv_path, ("mjd_local", "hours", "up_m", "along_m", "across_m", "used", "suspicious", "model",
+                             "model_rms_m", "satellite"), PROGRAM)
+        yield "fit_models", fit_models(t)
+        yield "fit_residuals", fit_residuals(t)
     else:
         t = Table(csv_path, ("pass", "azimuth_deg", "elevation_deg", "visible"), PROGRAM)
         if len(t["pass"]):
@@ -149,6 +161,75 @@ def forces(t: Table) -> Figure:
     ax.set_xlabel("Hours from the beginning")
     ax.margins(x=0.01)
     fig.legend(loc="outside lower center", ncols=5)
+    return fig
+
+
+def _length(metres: float) -> str:
+    if metres >= 1000:
+        return f"{metres / 1000:.3g} km" if metres < 1e6 else f"{metres / 1000:.0f} km"
+    return f"{metres:.3g} m" if metres >= 0.1 else f"{metres * 1000:.3g} mm"
+
+
+def fit_models(t: Table) -> Figure:
+    fig = style.figure(f"What the forces explain: {t.text('satellite')[0]}",
+                       "Each model adds one force, its orbit is fitted to the same positions", 5.4)
+    left, right = fig.subplots(1, 2, width_ratios=(1, 1.5))
+    hours = t["hours"]
+    names = [name for name in t.text("model") if name]
+    rms = t["model_rms_m"][:len(names)]
+    known = rms[np.isfinite(rms) & (rms > 0)]
+    lowest = 10 ** np.floor(np.log10(known.min()) - 0.3) if len(known) else 1e-3
+    for row, (name, value) in enumerate(zip(names, rms)):
+        label, color = MODELS[name]
+        if not np.isfinite(value):
+            left.text(lowest * 1.2, row, "does not fit", va="center", color=style.INK_SOFT)
+            continue
+        left.barh(row, max(value, lowest), height=0.62, color=color)
+        left.text(max(value, lowest) * 1.15, row, _length(value), va="center", color=style.INK)
+        right.plot(hours, np.maximum(t[f"{name}_m"], lowest / 10), color=color, lw=1.8, label=label)
+    left.set_yticks(range(len(names)), [MODELS[name][0] for name in names])
+    left.set_ylim(len(names) - 0.5, -0.5)
+    left.set_xscale("log")
+    highest = known.max() if len(known) else 1.0
+    left.set_xlim(lowest, highest * (highest / lowest) ** 0.3)      # room for the numbers
+    left.set_xlabel("RMS distance from the positions [m]")
+    left.grid(axis="y", visible=False)
+    right.set_yscale("log")
+    right.set_xlabel("Hours from the first position")
+    right.set_ylabel("Distance from the position [m]")
+    right.margins(x=0.01)
+    return fig
+
+
+def fit_residuals(t: Table) -> Figure:
+    used, odd = t["used"] > 0, t["suspicious"] > 0
+    parts = np.array([t["up_m"], t["along_m"], t["across_m"]])
+    rms = float(np.sqrt(np.mean(np.sum(parts[:, used] ** 2, axis=0))))
+    note = f", left out {int((~used).sum())}" if (~used).any() else ""
+    fig = style.figure(f"Measured minus determined position: {t.text('satellite')[0]}",
+                       f"RMS distance {_length(rms)}, {len(used)} positions{note}", 6.4)
+    axes = fig.subplots(3, 1, sharex=True, sharey=True)
+    date = style.mjd_to_date(t["mjd_local"])
+    # Positions that were left out can be far away, they stay at the edge.
+    limit = 1.25 * float(np.abs(parts[:, used]).max()) or 1.0
+    for ax, y, label in zip(axes, parts, ("Up [m]", "Along the flight [m]", "Across it [m]")):
+        ax.axhline(0, color=style.INK_SOFT, lw=0.8)
+        fine = used & ~odd
+        ax.plot(date[fine], y[fine], "o", ms=3.5, color=style.BLUE, label="Position")
+        for mask, marker, color, text in ((used & odd, "D", style.ORANGE, "Suspicious"),
+                                          (~used, "X", style.ORANGE, "Left out, at the edge if farther")):
+            if mask.any():
+                ax.plot(date[mask], np.clip(y[mask], -limit * 0.96, limit * 0.96), marker, ms=7, color=color,
+                        mec="white", mew=0.6, label=text, clip_on=False)
+        ax.set_ylabel(label)
+        ax.set_ylim(-limit, limit)
+        ax.margins(x=0.01)
+    style.date_axis(axes[-1])
+    axes[-1].set_xlabel(f"Local time ({t.text('time_zone')[0]})")
+    fig.align_ylabels(axes)
+    handles, labels = axes[0].get_legend_handles_labels()
+    if len(handles) > 1:
+        fig.legend(handles, labels, loc="outside lower center", ncols=3)
     return fig
 
 

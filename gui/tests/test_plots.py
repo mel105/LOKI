@@ -212,6 +212,22 @@ def orbit_passes():
         "top_elevation_deg": [85, 20], "min_elevation_deg": [10], "site": ["X"], "time_zone": ["CET"]}
 
 
+def orbit_fit():
+    """The ellipse does not fit at all, one position is suspicious and one far one is left out."""
+    import numpy as np
+    n = 20
+    hours, nan = np.arange(n) / 2, float("nan")
+    up = 0.1 * np.sin(hours)
+    up[5], up[9] = 0.4, 500.0
+    used = [0 if i == 9 else 1 for i in range(n)]
+    return {
+        "mjd_local": 61577 + hours / 24, "hours": hours, "up_m": up, "along_m": 0.1 * np.cos(hours),
+        "across_m": [0.0] * n, "used": used, "suspicious": [1 if i == 5 else 0 for i in range(n)],
+        "ellipse_m": [nan] * n, "flattening_m": [200.0] * n, "sunlight_m": np.where(used, 0.1, nan),
+        "model": ["ellipse", "flattening", "sunlight"], "model_rms_m": [nan, 200.0, 0.1],
+        "satellite": ["A"], "time_zone": ["CET"]}
+
+
 def orbit_sky():
     import numpy as np
     a = np.linspace(0, 1, 30)
@@ -517,7 +533,8 @@ def program_tables() -> dict:
             ("orbit_T_elements.csv", {"name": ["A"]}, None),
             ("orbit_T_track.csv", orbit_track(), ["ground_track", "elements", "forces"]),
             ("orbit_T_passes.csv", orbit_passes(), ["pass_times"]),
-            ("orbit_T_sky.csv", orbit_sky(), ["sky_tracks"])],
+            ("orbit_T_sky.csv", orbit_sky(), ["sky_tracks"]),
+            ("orbit_T_fit.csv", orbit_fit(), ["fit_models", "fit_residuals"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -690,6 +707,12 @@ class AllProgramsTest(unittest.TestCase):
             write_table(path, {**orbit_passes(), "satellite": [], "rise_mjd": [], "set_mjd": [],
                                "top_elevation_deg": []})
             self.assertEqual(list(orbit.figures(path)), [])
+            path = os.path.join(tmp, "orbit_T_fit.csv")
+            write_table(path, orbit_fit())
+            shown = dict(orbit.figures(path))
+            # The ellipse has no bar; the position that was left out does not stretch the axis.
+            self.assertEqual(len(shown["fit_models"].axes[0].patches), 2)
+            self.assertLess(shown["fit_residuals"].axes[0].get_ylim()[1], 1.0)
 
     def test_sky(self):
         """Night, twilight and day of the polar regions; paths of the southern hemisphere."""

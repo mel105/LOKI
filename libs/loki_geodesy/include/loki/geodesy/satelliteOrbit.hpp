@@ -39,13 +39,15 @@ struct OrbitForces {
     bool others{true};          ///< Other terms of the gravity field.
     bool sun{true};
     bool moon{true};
+    /// Pressure of the sunlight: coefficient (1 = black, 2 = mirror) * area / mass [m^2/kg], 0 = none.
+    double sunlight{0.0};
 };
 
 /**
  * @brief Orbit by numerical integration of the equation of motion.
  *
- * Extrapolation of Gragg, Bulirsch and Stoer, error under 1 mm a day. The drag of the air, the
- * pressure of the sunlight and the tides are not included.
+ * Extrapolation of Gragg, Bulirsch and Stoer, error under 1 mm a day. The
+ * pressure of the sunlight acts away from the Sun. The drag of the air and the tides are not included.
  */
 class NumericalOrbit : public SatelliteOrbit {
 public:

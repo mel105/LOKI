@@ -12,6 +12,7 @@
 #include <fstream>
 #include <memory>
 #include <numbers>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -57,6 +58,24 @@ void writeFile(const std::filesystem::path& path, const std::string& text)
 {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << text;
+}
+
+/// Positions of an orbit with random errors of the given size in every axis.
+std::vector<ObservedPosition> observe(const SatelliteOrbit& orbit, const SkyTime& first, double step, int count,
+                                      double sigma, unsigned seed = 1)
+{
+    std::mt19937                  generator(seed);
+    std::normal_distribution<>    error(0.0, 1.0);
+    std::vector<ObservedPosition> out;
+    for (int i = 0; i < count; ++i) {
+        ObservedPosition o;
+        o.time     = first.plusSeconds(i * step);
+        o.position = orbit.at(o.time).position;
+        for (int k = 0; k < 3; ++k) o.position[k] += sigma * error(generator);
+        if (sigma > 0.0) o.covariance = sigma * sigma * Eigen::Matrix3d::Identity();
+        out.push_back(o);
+    }
+    return out;
 }
 
 } // namespace
@@ -160,7 +179,7 @@ TEST_CASE("Orientation of the Earth", "[geodesy][orbit]")
 TEST_CASE("Integration without forces is the ellipse of Kepler", "[geodesy][orbit]")
 {
     const SkyTime     epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::GPS);
-    const OrbitForces none{0, false, false, false, false};
+    const OrbitForces none{0, false, false, false, false, 0.0};
     for (const double e : {0.001, 0.72}) {
         const OrbitState     s = stateFromElements({6.9e6 / (1.0 - e), e, 1.1, 0.5, 4.7, 2.0});
         const KeplerianOrbit exact(epoch, s);
@@ -183,18 +202,18 @@ TEST_CASE("Integration with forces agrees with an independent program", "[geodes
     const SkyTime    epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::GPS);
     const OrbitState low{{6778.0e3, 0.0, 0.0}, {0.0, 4767.126846668, 6007.334069933}};
     const OrbitState lowEnd{{1689294.873838, -4128315.220830, -5095584.385435}, {7423.806228, 987.763889, 1652.601864}};
-    const OrbitState a = integrated(epoch, low, {20, true, true, false, false}, 12.0 * HOUR).at(epoch.plusSeconds(12.0 * HOUR));
+    const OrbitState a = integrated(epoch, low, {20, true, true, false, false, 0.0}, 12.0 * HOUR).at(epoch.plusSeconds(12.0 * HOUR));
     CHECK(apart(a, lowEnd) < 0.2);
     CHECK((a.velocity - lowEnd.velocity).norm() < 2.0e-4);
 
     const OrbitState high{{26560.0e3, 0.0, 0.0}, {0.0, 2221.816426045, 3173.548135598}};
     const OrbitState highEnd{{26542484.33001, 541610.3924695, 800415.9927702}, {-140.946086, 2220.449007, 3171.356666}};
-    const OrbitState b = integrated(epoch, high, {12, true, true, true, true}, DAY).at(epoch.plusSeconds(DAY));
+    const OrbitState b = integrated(epoch, high, {12, true, true, true, true, 0.0}, DAY).at(epoch.plusSeconds(DAY));
     CHECK(apart(b, highEnd) < 0.3);
 
     // There and back again.
     const SkyTime    end  = epoch.plusSeconds(DAY);
-    const OrbitState back = integrated(end, b, {12, true, true, true, true}, -DAY).at(epoch);
+    const OrbitState back = integrated(end, b, {12, true, true, true, true, 0.0}, -DAY).at(epoch);
     CHECK(apart(back, high) < 1.0e-2);
 }
 
@@ -380,6 +399,221 @@ TEST_CASE("Analyzer reads orbits and writes the tables", "[geodesy][orbit]")
     std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Shadow of the Earth and the pressure of the sunlight", "[geodesy][orbit]")
+{
+    const Eigen::Vector3d sun(1.496e11, 0.0, 0.0);
+    CHECK(sunlitFraction({2.0e7, 0.0, 0.0}, sun) == 1.0);
+    CHECK(sunlitFraction({-2.0e7, 0.0, 0.0}, sun) == 0.0);
+    // At the edge of the cylinder one half of the Sun is covered.
+    CHECK_THAT(sunlitFraction({-2.0e7, 6371000.0, 0.0}, sun), WithinAbs(0.5, 0.01));
+    double before = 0.0;
+    for (double y = 6.2e6; y < 6.6e6; y += 1.0e4) {
+        const double now = sunlitFraction({-2.0e7, y, 0.0}, sun);
+        REQUIRE(now >= before);
+        before = now;
+    }
+    CHECK(before == 1.0);
+    // Far behind the Earth there is a ring of the Sun around it.
+    CHECK_THAT(sunlitFraction({-3.0e9, 0.0, 0.0}, sun), WithinAbs(1.0 - std::pow(6371000.0 / 3.0e9 / (6.957e8 / 1.526e11), 2), 1.0e-3));
+
+    // In one hour the satellite moves by a t^2 / 2 away from the Sun.
+    const SkyTime    epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::UTC);
+    const auto       earth = earthFor(epoch, epoch.plusSeconds(HOUR));
+    const Eigen::Vector3d away = -earth->sun(epoch).normalized();
+    const OrbitState s = stateFromElements({4.2164e7, 0.0, 0.1, 0.0, 0.0, 1.0});
+    const auto       end = [&](double light) {
+        return integrated(epoch, s, {0, false, false, false, false, light}, HOUR).at(epoch.plusSeconds(HOUR)).position;
+    };
+    const Eigen::Vector3d moved = end(2.0) - end(0.0);
+    const double          ratio = 1.495978707e11 / earth->sun(epoch).norm();
+    const double          path  = 0.5 * 2.0 * 1361.0 / 299792458.0 * ratio * ratio * HOUR * HOUR;
+    CHECK_THAT(moved.norm() / path, WithinAbs(1.0, 0.01));
+    CHECK_THAT(moved.normalized().dot(away), WithinAbs(1.0, 1.0e-3));
+
+    // Steps over the edge of the shadow do not spoil the integration: there and back again.
+    const OrbitForces light{2, true, false, false, false, 0.02};
+    const OrbitState  gps  = stateFromElements({2.656e7, 0.01, 0.1, 0.0, 0.0, 0.0});
+    const SkyTime     late = epoch.plusSeconds(DAY);
+    const OrbitState  back = integrated(late, integrated(epoch, gps, light, DAY).at(late), light, -DAY).at(epoch);
+    CHECK(apart(back, gps) < 0.1);
+}
+
+TEST_CASE("Velocity from two positions", "[geodesy][orbit]")
+{
+    const SkyTime epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::UTC);
+    for (const double e : {0.0, 0.01, 0.7}) {
+        const OrbitElements  el{8.0e6 / (1.0 - e), e, 1.1, 0.5, 4.7, 0.3};
+        const OrbitState     s = stateFromElements(el);
+        const KeplerianOrbit orbit(epoch, s);
+        for (const double part : {0.001, 0.02, 0.1, 0.3}) {
+            const double dt = part * orbitPeriod(el);
+            CAPTURE(e, part);
+            REQUIRE((velocityBetween(s.position, orbit.at(epoch.plusSeconds(dt)).position, dt) - s.velocity).norm() < 1.0e-4);
+        }
+    }
+    CHECK_THROWS_AS(velocityBetween({7.0e6, 0.0, 0.0}, {7.0e6, 0.0, 0.0}, 60.0), AlgorithmException);
+    CHECK_THROWS_AS(velocityBetween({7.0e6, 0.0, 0.0}, {0.0, 7.0e6, 0.0}, -60.0), AlgorithmException);
+}
+
+TEST_CASE("Orbit from exact positions is the original one", "[geodesy][orbit]")
+{
+    const SkyTime epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::UTC);
+    struct Case {
+        OrbitElements elements;
+        double        step;
+        int           count;
+        double        light;
+    };
+    // Navigation satellite, eccentric orbit with 12 hours, low orbit, geostationary one.
+    const std::vector<Case> cases{{{2.656e7, 0.01, 0.96, 1.0, 0.5, 0.0}, 1800.0, 37, 0.02},
+                                  {{2.6554e7, 0.72, 1.1, 1.0, 4.7, 2.0}, 1200.0, 50, 0.05},
+                                  {{6.9e6, 0.001, 1.7, 1.0, 0.0, 0.0}, 600.0, 37, 0.0},
+                                  {{4.2164e7, 0.0, 0.001, 0.0, 0.0, 0.0}, 3600.0, 25, 0.03}};
+    for (const Case& c : cases) {
+        const OrbitState  s    = stateFromElements(c.elements);
+        const double      time = c.step * (c.count - 1);
+        const auto        earth = earthFor(epoch, epoch.plusSeconds(time));
+        const OrbitForces truth{4, true, true, true, true, c.light};
+        const NumericalOrbit orbit(epoch, s, truth, earth, epoch, epoch.plusSeconds(time));
+        OrbitFitOptions      options;
+        options.forces           = truth;
+        options.forces.sunlight  = 0.0;
+        options.estimateSunlight = c.light > 0.0;
+        const OrbitFit r = fitOrbit(observe(orbit, epoch, c.step, c.count, 0.0), options, earth);
+        CAPTURE(c.elements.semiMajorAxis, r.rms);
+        CHECK(apart(r.state, s) < 0.01);
+        CHECK((r.state.velocity - s.velocity).norm() < 1.0e-5);
+        CHECK_THAT(r.forces.sunlight, WithinAbs(c.light, 1.0e-5));
+        CHECK(r.rms < 0.01);
+    }
+}
+
+TEST_CASE("Accuracy of a determined orbit agrees with a simulation", "[geodesy][orbit]")
+{
+    const SkyTime        epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::UTC);
+    const OrbitState     s     = stateFromElements({7.2e6, 0.01, 1.1, 1.0, 0.5, 0.0});
+    const double         step  = 300.0;
+    const int            count = 25;
+    const SkyTime        last  = epoch.plusSeconds(step * (count - 1));
+    const auto           earth = earthFor(epoch, last);
+    const OrbitForces    forces{0, false, false, false, false, 0.0};
+    const NumericalOrbit orbit(epoch, s, forces, earth, epoch, last);
+    OrbitFitOptions      options;
+    options.forces      = forces;
+    options.aPosteriori = false;
+    constexpr int   RUNS = 25;
+    Eigen::MatrixXd covariance;
+    double          squares = 0.0, sigma0 = 0.0;
+    for (unsigned k = 0; k < RUNS; ++k) {
+        const OrbitFit              r = fitOrbit(observe(orbit, epoch, step, count, 10.0, k + 1), options, earth);
+        Eigen::Matrix<double, 6, 1> d;
+        d << r.state.position - s.position, r.state.velocity - s.velocity;
+        squares += d.dot(r.covariance.ldlt().solve(d)) / 6.0 / RUNS;
+        sigma0 += r.sigma0 / RUNS;
+        covariance = r.covariance;
+    }
+    // Mean of chi-square with 6 * 25 degrees of freedom divided by them: standard deviation 0.115.
+    CHECK_THAT(squares, WithinAbs(1.0, 0.4));
+    CHECK_THAT(sigma0, WithinAbs(1.0, 0.05));
+    // The accuracy of the elements: the semi-major axis from the energy.
+    const double a = elementsAccuracy(s, covariance).semiMajorAxis;
+    Eigen::Matrix<double, 6, 1> g;
+    g << s.position / std::pow(s.position.norm(), 3), s.velocity / EARTH_GM;
+    g *= 2.0 * 7.2e6 * 7.2e6;
+    CHECK_THAT(a, WithinAbs(std::sqrt(g.dot(covariance * g)), 1.0e-3 * a));
+}
+
+TEST_CASE("Gross errors in the positions are found", "[geodesy][orbit]")
+{
+    const SkyTime        epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::UTC);
+    const SkyTime        last  = epoch.plusSeconds(12.0 * HOUR);
+    const auto           earth = earthFor(epoch, last);
+    const OrbitForces    forces{0, false, false, false, false, 0.0};
+    const OrbitState     s = stateFromElements({2.656e7, 0.01, 0.96, 1.0, 0.5, 0.0});
+    const NumericalOrbit orbit(epoch, s, forces, earth, epoch, last);
+    auto                 positions = observe(orbit, epoch, 900.0, 49, 1.0);
+    positions[0].position.x() += 50.0e3;        // also the first approximation has to live with it
+    positions[20].position.z() += 12.0;
+    OrbitFitOptions options;
+    options.forces         = forces;
+    options.removeOutliers = true;
+    for (const bool aPosteriori : {true, false}) {
+        options.aPosteriori = aPosteriori;
+        const OrbitFit r    = fitOrbit(positions, options, earth);
+        for (std::size_t i = 0; i < positions.size(); ++i) {
+            CAPTURE(aPosteriori, i);
+            REQUIRE(r.residuals[i].used == (i != 0 && i != 20));
+            REQUIRE_FALSE(r.residuals[i].suspicious);
+        }
+        CHECK(apart(r.state, s) < 3.0);
+    }
+    options.removeOutliers = false;
+    const OrbitFit r       = fitOrbit(positions, options, earth);
+    CHECK(r.residuals[0].used);
+    CHECK(r.residuals[0].suspicious);
+
+    // Wrong data.
+    CHECK_THROWS_AS(fitOrbit({positions.begin(), positions.begin() + 2}, options, earth), DataException);
+    CHECK_THROWS_AS(fitOrbit(observe(orbit, epoch, 20000.0, 3, 0.0), options, earth), DataException);
+    for (ObservedPosition& p : positions) p.position /= 1000.0;     // kilometres
+    CHECK_THROWS_AS(fitOrbit(positions, options, earth), LOKIException);
+}
+
+TEST_CASE("Analyzer determines an orbit and compares the models", "[geodesy][orbit]")
+{
+    const auto dir = std::filesystem::temp_directory_path() / "loki_test_orbit_fit";
+    std::filesystem::remove_all(dir);
+    const SkyTime        epoch({2024, 3, 15, 0, 0, 0.0}, TimeScale::GPS);
+    const SkyTime        last  = epoch.plusSeconds(12.0 * HOUR);
+    const auto           earth = earthFor(epoch, last);
+    const OrbitState     s     = stateFromElements({2.656e7, 0.01, 0.96, 1.0, 0.5, 0.0});
+    const NumericalOrbit orbit(epoch, s, {2, true, true, true, true, 0.022}, earth, epoch, last);
+    const auto           positions = observe(orbit, epoch, 900.0, 49, 0.5);
+    const auto           table     = [&](const std::string& accuracy, bool fixed) {
+        std::ostringstream text;
+        text.precision(15);
+        text << "OTHER;2024-03-15 00:00:00;7000000;0;0" << accuracy << "\n";
+        for (auto p = positions.rbegin(); p != positions.rend(); ++p) {     // the order in the file is free
+            const Eigen::Vector3d x = fixed ? Eigen::Vector3d(earth->toEarth(p->time) * p->position) : p->position;
+            text << "A;" << p->time.text(TimeScale::GPS, 3) << ";" << x.x() << ";" << x.y() << ";" << x.z() << accuracy << "\n";
+        }
+        writeFile(dir / "INPUT" / "p.csv", text.str());
+    };
+    table(";0.5", true);
+    OrbitAppConfig cfg = appConfig(R"({"task": "fit", "file": "p.csv", "satellite": "A", "epoch_scale": "gps", "frame": "ecef",
+        "time_zone": "UTC", "forces": {"gravity_degree": 2}, "fit": {"variance": "a_priori"}})", dir);
+    const DeterminedOrbit r = OrbitAnalyzer(cfg).runFit(loadPositions(cfg));
+    CHECK(r.input.knownAccuracy);
+    CHECK(apart(r.fit.state, s) < 1.0);
+    CHECK_THAT(r.fit.forces.sunlight, WithinAbs(0.022, 1.0e-3));
+    CHECK_THAT(r.fit.sigma0, WithinAbs(1.0, 0.25));
+    REQUIRE(r.models.size() == 6);
+    CHECK(r.models[0].name == "ellipse");
+    CHECK(r.models[0].rms > 1000.0);
+    CHECK(r.models[1].rms < 0.2 * r.models[0].rms);
+    CHECK(r.models[4].rms < 50.0);
+    CHECK(r.models[5].rms < 1.5);
+    CHECK(std::filesystem::exists(dir / "CSV" / "orbit_p_A_fit.csv"));
+    CHECK(std::filesystem::exists(dir / "PROTOCOLS" / "orbit_p_A_fit_protocol.txt"));
+
+    // The same in the inertial system and without the accuracy.
+    table("", false);
+    cfg.orbit.frame       = "gcrs";
+    const PositionInput g = loadPositions(cfg);
+    CHECK_FALSE(g.knownAccuracy);
+    CHECK((g.positions[7].position - r.input.positions[7].position).norm() < 1.0e-5);
+
+    writeFile(dir / "INPUT" / "p.csv", "A;2024-03-15 00:00:00;7000000;0;0;1\nA;2024-03-15 00:01:00;7000000;1;0\n");
+    CHECK_THROWS_AS(loadPositions(cfg), DataException);
+    writeFile(dir / "INPUT" / "p.csv", "A;2024-03-15 00:00:00;7000000;0;0;-1\n");
+    CHECK_THROWS_AS(loadPositions(cfg), ParseException);
+    writeFile(dir / "INPUT" / "p.csv", "A;2024-03-15 00:00:00;7000000;0\n");
+    CHECK_THROWS_AS(loadPositions(cfg), ParseException);
+    cfg.orbit.satellite = "B";
+    CHECK_THROWS_AS(loadPositions(cfg), LOKIException);
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Config of loki_orbit is checked", "[geodesy][orbit]")
 {
     const auto parse = [](const std::string& text) { return OrbitConfigLoader::parse(nlohmann::json::parse(text)); };
@@ -389,7 +623,10 @@ TEST_CASE("Config of loki_orbit is checked", "[geodesy][orbit]")
                               R"({"file": "a", "interval": {"hours": 0}})",
                               R"({"file": "a", "interval": {"step_minutes": -1}})",
                               R"({"file": "a", "time_zone": "Mars"})", R"({"file": "a", "site": {"lat": 91}})",
-                              R"({"file": "a", "min_elevation_deg": 90})"}) {
+                              R"({"file": "a", "min_elevation_deg": 90})",
+                              R"({"file": "a", "forces": {"sunlight_m2_kg": -1}})",
+                              R"({"file": "a", "fit": {"variance": "x"}})", R"({"file": "a", "fit": {"outliers": "x"}})",
+                              R"({"file": "a", "fit": {"significance": 0}})"}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parse(wrong), ConfigException);
     }

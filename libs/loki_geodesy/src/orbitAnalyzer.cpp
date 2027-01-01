@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <numbers>
 
@@ -20,7 +21,7 @@ namespace {
 constexpr double HOUR = 3600.0, MINUTE = 60.0, DAY = 86400.0;
 constexpr double TO_RAD = std::numbers::pi / 180.0;
 
-OrbitForces forcesOf(const OrbitForcesConfig& c) { return {c.gravityDegree, true, true, c.sun, c.moon}; }
+OrbitForces forcesOf(const OrbitForcesConfig& c) { return {c.gravityDegree, true, true, c.sun, c.moon, c.sunlight}; }
 
 /// Orbit of the input in an interval and the orientation of the Earth for it.
 struct PreparedOrbit {
@@ -49,15 +50,6 @@ PreparedOrbit prepared(const OrbitInput& in, const OrbitForces& forces, const Sk
     return p;
 }
 
-/// Difference in the directions up, along the flight and across it.
-Eigen::Vector3d departureOf(const OrbitState& orbit, const OrbitState& ellipse)
-{
-    const Eigen::Vector3d up     = ellipse.position.normalized();
-    const Eigen::Vector3d across = ellipse.position.cross(ellipse.velocity).normalized();
-    const Eigen::Vector3d d      = orbit.position - ellipse.position;
-    return {d.dot(up), d.dot(across.cross(up)), d.dot(across)};
-}
-
 /// Slope of the node in time by least squares, over whole turns of the angle [rad/s].
 double nodeRateOf(const std::vector<OrbitPoint>& points)
 {
@@ -81,6 +73,10 @@ OrbitAnalyzer::OrbitAnalyzer(const OrbitAppConfig& cfg) : m_cfg(cfg), m_zone(cfg
 
 void OrbitAnalyzer::run() const
 {
+    if (m_cfg.orbit.task == "fit") {
+        runFit(loadPositions(m_cfg));
+        return;
+    }
     const std::vector<OrbitInput> orbits = loadOrbits(m_cfg);
     if (m_cfg.orbit.task == "elements") runElements(orbits);
     else if (m_cfg.orbit.task == "passes") runPasses(orbits);
@@ -121,7 +117,7 @@ OrbitTrack OrbitAnalyzer::track(const OrbitInput& in) const
         x.height          = g.h;
         x.sunlit          = isSunlit(x.inertial.position, p.earth->sun(x.time));
         x.elements        = elementsFromState(x.inertial);
-        x.departure       = departureOf(x.inertial, ellipse.at(x.time));
+        x.departure       = orbitDifference(x.inertial.position, ellipse.at(x.time));
         r.points.push_back(x);
     }
     r.nodeRate = nodeRateOf(r.points);
@@ -134,10 +130,11 @@ OrbitTrack OrbitAnalyzer::track(const OrbitInput& in) const
         }
         r.influences.push_back(std::move(out));
     };
-    if (forces.degree >= 2) influence("flattening", {2, true, false, false, false});
-    if (forces.degree >= 2) influence("gravity", {forces.degree, false, true, false, false});
-    if (forces.sun) influence("sun", {0, false, false, true, false});
-    if (forces.moon) influence("moon", {0, false, false, false, true});
+    if (forces.degree >= 2) influence("flattening", {2, true, false, false, false, 0.0});
+    if (forces.degree >= 2) influence("gravity", {forces.degree, false, true, false, false, 0.0});
+    if (forces.sun) influence("sun", {0, false, false, true, false, 0.0});
+    if (forces.moon) influence("moon", {0, false, false, false, true, 0.0});
+    if (forces.sunlight > 0.0) influence("sunlight", {0, false, false, false, false, forces.sunlight});
     return r;
 }
 
@@ -148,6 +145,80 @@ SatellitePasses OrbitAnalyzer::passes(const OrbitInput& in) const
     const PreparedOrbit p     = prepared(in, forcesOf(c.forces), first, last);
     const SatelliteView view(*p.orbit, *p.earth, siteOf(c.site));
     return {in, view.passes(first, last, c.minElevationDeg * TO_RAD)};
+}
+
+DeterminedOrbit OrbitAnalyzer::determine(const PositionInput& in) const
+{
+    const OrbitFitConfig& c = m_cfg.orbit.fit;
+    OrbitFitOptions       options;
+    options.forces           = forcesOf(m_cfg.orbit.forces);
+    options.estimateSunlight = c.estimateSunlight;
+    options.aPosteriori      = c.variance == "a_posteriori" || !in.knownAccuracy;
+    options.removeOutliers   = c.outliers == "remove";
+    options.significance     = c.significance;
+    if (!in.knownAccuracy && c.variance == "a_priori") {
+        LOKI_WARNING("OrbitAnalyzer: the positions have no accuracy, it is estimated from the residuals.");
+    }
+    DeterminedOrbit r{in, fitOrbit(in.positions, options, in.earth), {}};
+
+    std::vector<ObservedPosition> used;
+    for (std::size_t i = 0; i < in.positions.size(); ++i) {
+        if (r.fit.residuals[i].used) used.push_back(in.positions[i]);
+    }
+    const auto add = [&](const std::string& name, const std::vector<OrbitResidual>& residuals, double rms) {
+        ModelFit    m{name, rms, {}};
+        std::size_t k = 0;
+        for (const OrbitResidual& x : r.fit.residuals) {
+            const bool known = x.used && !residuals.empty();
+            m.distance.push_back(known ? residuals[k].difference.norm() : std::numeric_limits<double>::quiet_NaN());
+            if (x.used) ++k;
+        }
+        r.models.push_back(std::move(m));
+    };
+    const auto attempt = [&](const std::string& name, const OrbitForces& forces) {
+        try {
+            const OrbitFit f = fitOrbit(used, {forces, false, true, false, options.significance}, in.earth);
+            add(name, f.residuals, f.rms);
+        } catch (const LOKIException&) {        // a simple model can be too far from the truth
+            LOKI_WARNING("OrbitAnalyzer: the model '" + name + "' does not fit the positions at all.");
+            add(name, {}, std::numeric_limits<double>::quiet_NaN());
+        }
+    };
+    const OrbitForces& full = options.forces;
+    OrbitForces        now{0, true, false, false, false, 0.0};
+    attempt("ellipse", now);
+    if (full.degree >= 2) {
+        now.degree = 2;
+        attempt("flattening", now);
+        now.degree = full.degree;
+        now.others = true;
+        attempt("gravity", now);
+    }
+    if (full.moon) {
+        now.moon = true;
+        attempt("moon", now);
+    }
+    if (full.sun) {
+        now.sun = true;
+        attempt("sun", now);
+    }
+    if (r.fit.forces.sunlight != 0.0) {
+        std::vector<OrbitResidual> mine;
+        for (const OrbitResidual& x : r.fit.residuals) {
+            if (x.used) mine.push_back(x);
+        }
+        add("sunlight", mine, r.fit.rms);
+    }
+    return r;
+}
+
+DeterminedOrbit OrbitAnalyzer::runFit(const PositionInput& positions) const
+{
+    DeterminedOrbit r = determine(positions);
+    LOKI_INFO("OrbitAnalyzer: " + positions.name + ", " + std::to_string(positions.positions.size())
+              + " positions fit to " + std::to_string(r.fit.rms) + " m");
+    _writeFit(r);
+    return r;
 }
 
 void OrbitAnalyzer::runElements(const std::vector<OrbitInput>& orbits) const { _writeElements(orbits); }

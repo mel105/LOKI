@@ -55,6 +55,7 @@ add_library(loki_geodesy STATIC
     src/satelliteOrbit.cpp
     src/satellitePass.cpp
     src/orbitConfigLoader.cpp
+    src/orbitFit.cpp
     src/orbitLoader.cpp
     src/orbitAnalyzer.cpp
     src/orbitReport.cpp

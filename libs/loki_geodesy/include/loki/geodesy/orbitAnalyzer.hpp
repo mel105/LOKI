@@ -44,6 +44,20 @@ struct SatellitePasses {
     std::vector<SatellitePass> passes;
 };
 
+/// @brief Orbit with some of the forces, fitted to the same positions.
+struct ModelFit {
+    std::string         name;           ///< "ellipse", "flattening", "gravity", "moon", "sun", "sunlight" = the last force added.
+    double              rms{0.0};       ///< Distance from the used positions [m], NaN = the model does not fit at all.
+    std::vector<double> distance;       ///< From every position [m].
+};
+
+/// @brief Result of the task "fit".
+struct DeterminedOrbit {
+    PositionInput         input;
+    OrbitFit              fit;
+    std::vector<ModelFit> models;       ///< From the ellipse to the complete model.
+};
+
 /**
  * @brief Program loki_orbit: orbits of satellites, their tracks on the Earth and passes over a place.
  *
@@ -67,6 +81,12 @@ public:
     /// @brief Task "passes" for all the satellites.
     std::vector<SatellitePasses> runPasses(const std::vector<OrbitInput>& orbits) const;
 
+    /// @brief Task "fit": orbit from positions.
+    DeterminedOrbit runFit(const PositionInput& positions) const;
+
+    /// @brief Orbit from positions and the comparison of models without writing files.
+    [[nodiscard]] DeterminedOrbit determine(const PositionInput& positions) const;
+
     /// @brief Positions in the interval of the config without writing files.
     [[nodiscard]] OrbitTrack track(const OrbitInput& orbit) const;
 
@@ -82,6 +102,7 @@ private:
 
     void _writeElements(const std::vector<OrbitInput>& orbits) const;
     void _writeOrbit   (const OrbitTrack& r) const;
+    void _writeFit     (const DeterminedOrbit& r) const;
     void _writePasses  (const std::vector<SatellitePasses>& r) const;
 };
 
