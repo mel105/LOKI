@@ -124,14 +124,17 @@ struct Measurements {
     std::vector<Eigen::Vector3d> sigmas;
 };
 
-Measurements measurementsOf(const SpatialData& data)
+Measurements measurementsOf(const SpatialData& data, const SpatialEstimate& e)
 {
     Measurements                     out;
     const std::array<std::string, 3> axis = data.frame.vectorNames();
-    for (const SpatialObservation& o : data.observations) {
+    for (std::size_t i = 0; i < data.observations.size(); ++i) {
+        const SpatialObservation& o = data.observations[i];
+        const SpatialResidual&    r = e.observations[i];
         out.texts.push_back({typeName(o.type), data.points[o.station].id, data.points[o.target].id,
                              o.type == SpatialObservationType::ANGLE ? data.points[o.secondTarget].id : "",
-                             isLength(o.type), {axis[0], axis[1], axis[2]}});
+                             isLength(o.type), {axis[0], axis[1], axis[2]},
+                             r.influence > 0.0 ? data.points[r.influencePoint].id : "-"});
         out.values.push_back(o.value);
         out.sigmas.push_back(o.covariance.diagonal().cwiseSqrt());
     }
@@ -168,6 +171,7 @@ void SpatialAnalyzer::_writeProtocol(const SpatialData& data, const SpatialEstim
     const NetworkConfig&             c     = m_cfg.network;
     const SpatialNetworkConfig&      s     = c.spatial;
     const bool                       free  = s.datum == "free";
+    const bool                       isPlan = c.isPlan();
     const std::array<std::string, 3> axis  = data.frame.names();
     const AngleUnit                  unit  = angleUnit(s.angleUnit);
     const LocalResults               local = localResults(e, s.confidenceLevel);
@@ -185,11 +189,12 @@ void SpatialAnalyzer::_writeProtocol(const SpatialData& data, const SpatialEstim
     const auto left = std::count_if(e.observations.begin(), e.observations.end(),
                                     [](const SpatialResidual& r) { return !r.used; });
 
-    f << std::left << rule << "\n  LOKI NETWORK PROTOCOL: NETWORK IN SPACE\n" << rule << "\n"
+    f << std::left << rule << "\n  LOKI NETWORK PROTOCOL: "
+      << (isPlan ? "PLAN OF A NETWORK IN SPACE" : "NETWORK IN SPACE") << "\n" << rule << "\n"
       << "  Points           : " << c.points.file << "\n"
       << "  Coordinates      : " << data.frame.description() << "\n"
       << "  Measurements     : " << c.observations.file << ", " << data.observations.size()
-      << ", left out " << left << "\n                     "
+      << (isPlan ? "" : ", left out " + std::to_string(left)) << "\n                     "
       << ofType(SpatialObservationType::DISTANCE) << " slope distances, "
       << ofType(SpatialObservationType::ZENITH) << " zenith angles, "
       << ofType(SpatialObservationType::DIRECTION) << " directions, "
@@ -209,14 +214,15 @@ void SpatialAnalyzer::_writeProtocol(const SpatialData& data, const SpatialEstim
     }
     writeSummary(f, e, c, s.estimateScale, "slope distance");
     f << "  Refraction       : coefficient " << fixed(e.refraction, 4);
-    if (s.estimateRefraction) f << " from the measurements, sigma " << fixed(e.sigmaRefraction, 4);
+    if (s.estimateRefraction) f << (isPlan ? " expected, sigma " : " from the measurements, sigma ")
+                                << fixed(e.sigmaRefraction, 4);
     f << "\n";
     if (!data.unused.empty()) {
         f << "  Not used         : " << data.unused.size() << " point(s) without measurements\n";
     }
 
     const int decimals = data.frame.isAngular() ? DEGREE_DECIMALS : M_DECIMALS;
-    f << "\nADJUSTED COORDINATES\n"
+    f << (isPlan ? "\nEXPECTED ACCURACY OF THE COORDINATES\n" : "\nADJUSTED COORDINATES\n")
       << "  Standard deviations to the east, north and up in the horizon of the point.\n\n  ";
     cell(14, "point");
     for (std::size_t k = 0; k < 3; ++k) {
@@ -234,7 +240,9 @@ void SpatialAnalyzer::_writeProtocol(const SpatialData& data, const SpatialEstim
         cell(17, fixed(x.z(), M_DECIMALS));
         for (Eigen::Index k = 0; k < 3; ++k) cell(10, local.hasAccuracy(p) ? mm(local.sigma(p, k)) : "-");
         const auto triple = [](const Eigen::Vector3d& v) { return mm(v.x()) + ", " + mm(v.y()) + ", " + mm(v.z()); };
-        if (free) {
+        if (isPlan) {
+            f << roleName(point.role, free);
+        } else if (free) {
             if (point.position) f << "shift " << triple(shiftOf(e, local, p)) << " mm";
         } else if (e.known[p]) {
             f << "corr. " << triple(e.known[p]->correction) << " mm, " << verdictWithGroup(*e.known[p]);
@@ -268,9 +276,13 @@ void SpatialAnalyzer::_writeProtocol(const SpatialData& data, const SpatialEstim
         f << fixed(h.azimuthRad * unit.perRadian, 1) << "\n";
     }
 
-    const Measurements m = measurementsOf(data);
-    writeMeasurementTable<3>(f, m.texts, m.values, e.observations, unit, c.significance, s.power);
-    writeOrientations(f, data.sets, e, unit);
+    const Measurements m = measurementsOf(data, e);
+    if (isPlan) {
+        writePlanTable<3>(f, m.texts, m.values, m.sigmas, e.observations, unit, c.significance, s.power);
+    } else {
+        writeMeasurementTable<3>(f, m.texts, m.values, e.observations, unit, c.significance, s.power);
+        writeOrientations(f, data.sets, e, unit);
+    }
     writeCovariance(f, unknownOf(data, local), local.covariance, "network_" + dataset + "_covariance.csv");
     f << "\n" << rule << "\n";
     LOKI_INFO("SpatialAnalyzer: protocol written to " + path.string());
@@ -300,7 +312,7 @@ void SpatialAnalyzer::_writeCsv(const SpatialData& data, const SpatialEstimate& 
     for (std::size_t p = 0; p < data.points.size(); ++p) {
         id.push_back(data.points[p].id);
         role.emplace_back(roleName(data.points[p].role, free));
-        test.emplace_back(e.known[p] ? verdict(*e.known[p]) : "-");
+        test.emplace_back(e.known[p] && !c.isPlan() ? verdict(*e.known[p]) : "-");
         coordinates.push_back(data.frame.fromEcef(e.positions[p]));
         // The map has the north of the ellipses; that of a projection is turned.
         plan.push_back(isLocal ? coordinates.back() : Eigen::Vector3d(view * (e.positions[p] - centre)));
@@ -359,17 +371,19 @@ void SpatialAnalyzer::_writeCsv(const SpatialData& data, const SpatialEstimate& 
     t.addText("axes", {isLocal ? c.planeAxes : "en"});
     t.addText("origin", {isLocal ? "given" : "middle"});
     t.add("confidence", s.confidenceLevel);
+    t.addText("task", {c.task});
     t.addText("datum", {s.datum});
-    t.add("sigma0", e.sigma0);
+    t.add("sigma0", c.isPlan() ? NOT_A_NUMBER : e.sigma0);
     t.add("redundancy", static_cast<double>(e.dof));
-    t.addText("variance", {c.variance});
+    t.addText("variance", {c.isPlan() ? "a_priori" : c.variance});
     t.add("refraction", e.refraction);
     t.add("sigma_refraction", e.sigmaRefraction);
     t.write(m_cfg.csvDir / (base + "positions.csv"));
 
-    const Measurements m = measurementsOf(data);
+    const Measurements m = measurementsOf(data, e);
     writeMeasurementCsv<3>(m_cfg.csvDir / (base + "measurements.csv"), m.texts, m.values, m.sigmas,
-                           e.observations, angleUnit(s.angleUnit), c.significance, s.power);
+                           e.observations, angleUnit(s.angleUnit), c.significance, s.power,
+                           c.isPlan());
     writeCovarianceCsv(m_cfg.csvDir / (base + "covariance.csv"), unknownOf(data, local), local.covariance);
 }
 

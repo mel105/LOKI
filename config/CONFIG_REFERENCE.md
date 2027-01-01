@@ -8668,6 +8668,7 @@ point and tests every measurement for a gross error. The key `type` chooses the 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `type` | string | `"levelling"` | `"levelling"` = heights, `"horizontal"` = plane coordinates, `"spatial"` = coordinates in space. |
+| `task` | string | `"adjust"` | `"adjust"` = computes the coordinates from measurements, `"plan"` = expected accuracy before measuring (section 27.12), not for levelling. |
 | `points.file` | string | required | Points of the network, relative to `INPUT/`. |
 | `points.delimiter` | string | `";"` | Column separator. |
 | `observations.file` | string | required | Measurements, relative to `INPUT/`. |
@@ -8919,6 +8920,29 @@ vector;G1;P5;-850.1603;629.1420;908.0830;4;4;4;0;0;0
   rotation around the vertical (4) are taken from the given coordinates; with GNSS vectors only the
   shifts (3). Lengths must be measured and the vertical too.
 - Tests, groups and reliability are the same as in section 27.8. The influence is a length in space.
+
+---
+
+## 27.12 Plan of a network
+
+With `"task": "plan"` the program computes, before anything is measured, how accurate the points
+will be and which errors the network will find. It works for `type` `"horizontal"` and `"spatial"`.
+A complete example is `samples/config/network_plan.json`.
+
+- The **files** are the same as for the adjustment. The measured values are ignored, so they can be
+  empty: `distance;A;S1;;1.5` or only `direction;A;S1`. The accuracy comes from the file or from the
+  configuration, set it by the instrument you will use.
+- **Every point needs approximate coordinates**, from a map for example. An error of several metres
+  does not matter.
+- **Results**: error ellipses (ellipsoids), and for every measurement its expected value, redundancy,
+  smallest detectable error and how far such an error would move a point. The first direction of every
+  set is zero. `variance` and `outliers` are not used.
+- `no error can be found` marks measurements that nothing checks. Add another measurement to the
+  point, best from another station.
+- The names of the output files have `_plan` after the name of the measurements, so a plan does not
+  overwrite the adjustment of the same file.
+- The expected accuracy is right only if the instruments are as accurate as you say and there are no
+  systematic errors (centring of the tripod, temperature, refraction).
 
 # 28. loki_deformation
 

@@ -96,7 +96,8 @@ MODULES: List[Module] = [
            "and a search for gross errors.", input_key="helmert.source.file"),
     Module("network", "Network adjustment", "geodesy", "loki_network", "loki_network",
            "network.json", "Levelling, horizontal and 3D networks by least squares: heights or "
-           "coordinates, closures, error ellipses and a search for gross errors.",
+           "coordinates, closures, error ellipses and a search for gross errors. Plan of a network "
+           "before measuring.",
            input_key="network.observations.file"),
     Module("deformation", "Deformations", "geodesy", "loki_deformation", "loki_deformation",
            "deformation.json", "Movements of points between two epochs with a test of what really "

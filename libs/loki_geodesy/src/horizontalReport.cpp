@@ -64,13 +64,17 @@ struct Measurements {
     std::vector<Eigen::Vector2d> sigmas;
 };
 
-Measurements measurementsOf(const HorizontalData& data, const std::array<std::string, 2>& axis)
+Measurements measurementsOf(const HorizontalData& data, const HorizontalEstimate& e,
+                            const std::array<std::string, 2>& axis)
 {
     Measurements out;
-    for (const PlanObservation& o : data.observations) {
+    for (std::size_t i = 0; i < data.observations.size(); ++i) {
+        const PlanObservation& o = data.observations[i];
+        const PlanResidual&    r = e.observations[i];
         out.texts.push_back({typeName(o.type), data.points[o.station].id, data.points[o.target].id,
                              o.type == PlanObservationType::ANGLE ? data.points[o.secondTarget].id : "",
-                             isLength(o.type), {axis[0], axis[1]}});
+                             isLength(o.type), {axis[0], axis[1]},
+                             r.influence > 0.0 ? data.points[r.influencePoint].id : "-"});
         out.values.push_back(o.value);
         out.sigmas.push_back(o.covariance.diagonal().cwiseSqrt());
     }
@@ -108,6 +112,7 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
     const NetworkConfig&           c     = m_cfg.network;
     const HorizontalNetworkConfig& h     = c.horizontal;
     const bool                     free  = h.datum == "free";
+    const bool                     isPlan = c.isPlan();
     const bool                     south = c.planeAxes == "yx";
     const std::array<std::string, 2> axis = axisNames(c);
     const AngleUnit                unit  = angleUnit(h.angleUnit);
@@ -125,10 +130,11 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
     const auto left = std::count_if(e.observations.begin(), e.observations.end(),
                                     [](const PlanResidual& r) { return !r.used; });
 
-    f << std::left << rule << "\n  LOKI NETWORK PROTOCOL: HORIZONTAL NETWORK\n" << rule << "\n"
+    f << std::left << rule << "\n  LOKI NETWORK PROTOCOL: "
+      << (isPlan ? "PLAN OF A HORIZONTAL NETWORK" : "HORIZONTAL NETWORK") << "\n" << rule << "\n"
       << "  Points           : " << c.points.file << "\n"
       << "  Measurements     : " << c.observations.file << ", " << data.observations.size()
-      << ", left out " << left << "\n                     "
+      << (isPlan ? "" : ", left out " + std::to_string(left)) << "\n                     "
       << ofType(PlanObservationType::DISTANCE) << " distances, "
       << ofType(PlanObservationType::DIRECTION) << " directions, "
       << ofType(PlanObservationType::ANGLE) << " angles, "
@@ -149,7 +155,7 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
         f << "  Not used         : " << data.unused.size() << " point(s) without measurements\n";
     }
 
-    f << "\nADJUSTED COORDINATES\n"
+    f << (isPlan ? "\nEXPECTED ACCURACY OF THE COORDINATES\n" : "\nADJUSTED COORDINATES\n")
       << "  Ellipse: contains the point with a probability of " << fixed(100.0 * h.confidenceLevel, 1)
       << " %, azimuth of its longer axis from the " << (south ? "X" : "N") << " axis.\n\n  ";
     cell(14, "point"); cell(17, axis[0] + " [m]"); cell(17, axis[1] + " [m]");
@@ -170,7 +176,9 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
         } else {
             for (const int width : {10, 10, 10, 10, 12}) cell(width, "-");
         }
-        if (free) {
+        if (isPlan) {
+            f << roleName(point.role, free);
+        } else if (free) {
             const Eigen::Vector2d d = e.positions[p] - e.approximate[p];
             if (point.position) f << "shift " << mm(d.x()) << ", " << mm(d.y()) << " mm";
         } else if (e.known[p]) {
@@ -183,9 +191,13 @@ void HorizontalAnalyzer::_writeProtocol(const HorizontalData& data, const Horizo
         f << "\n";
     }
 
-    const Measurements m = measurementsOf(data, axis);
-    writeMeasurementTable<2>(f, m.texts, m.values, e.observations, unit, c.significance, h.power);
-    writeOrientations(f, data.sets, e, unit);
+    const Measurements m = measurementsOf(data, e, axis);
+    if (isPlan) {
+        writePlanTable<2>(f, m.texts, m.values, m.sigmas, e.observations, unit, c.significance, h.power);
+    } else {
+        writeMeasurementTable<2>(f, m.texts, m.values, e.observations, unit, c.significance, h.power);
+        writeOrientations(f, data.sets, e, unit);
+    }
     writeCovariance(f, unknownOf(data, e, axis), e.covariance, "network_" + dataset + "_covariance.csv");
     f << "\n" << rule << "\n";
     LOKI_INFO("HorizontalAnalyzer: protocol written to " + path.string());
@@ -207,7 +219,7 @@ void HorizontalAnalyzer::_writeCsv(const HorizontalData& data, const HorizontalE
         for (std::size_t p = 0; p < data.points.size(); ++p) {
             id.push_back(data.points[p].id);
             role.emplace_back(roleName(data.points[p].role, free));
-            test.emplace_back(e.known[p] ? verdict(*e.known[p]) : "-");
+            test.emplace_back(e.known[p] && !c.isPlan() ? verdict(*e.known[p]) : "-");
         }
         loki::io::CsvTable t;
         t.addText("point", id);
@@ -238,16 +250,18 @@ void HorizontalAnalyzer::_writeCsv(const HorizontalData& data, const HorizontalE
         t.addText("test", test);
         t.add("confidence", h.confidenceLevel);
         t.addText("axes", {c.planeAxes});
+        t.addText("task", {c.task});
         t.addText("datum", {h.datum});
-        t.add("sigma0", e.sigma0);
+        t.add("sigma0", c.isPlan() ? NOT_A_NUMBER : e.sigma0);
         t.add("redundancy", static_cast<double>(e.dof));
-        t.addText("variance", {c.variance});
+        t.addText("variance", {c.isPlan() ? "a_priori" : c.variance});
         t.write(m_cfg.csvDir / (base + "positions.csv"));
     }
     const std::array<std::string, 2> axis = axisNames(c);
-    const Measurements               m    = measurementsOf(data, axis);
+    const Measurements               m    = measurementsOf(data, e, axis);
     writeMeasurementCsv<2>(m_cfg.csvDir / (base + "measurements.csv"), m.texts, m.values, m.sigmas,
-                           e.observations, angleUnit(h.angleUnit), c.significance, h.power);
+                           e.observations, angleUnit(h.angleUnit), c.significance, h.power,
+                           c.isPlan());
     writeCovarianceCsv(m_cfg.csvDir / (base + "covariance.csv"), unknownOf(data, e, axis), e.covariance);
 }
 

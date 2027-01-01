@@ -14,6 +14,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -77,6 +78,16 @@ public:
         throw ConvergenceException("The adjustment of the network did not converge. Give better "
                                    "approximate coordinates or check the measurements for a very "
                                    "large error.");
+    }
+
+    /// Values of the measurements that fit the starting coordinates: computed minus given value.
+    [[nodiscard]] std::vector<Vector> expectedChanges() const
+    {
+        std::vector<Vector> out(m_estimate.observations.size(), Vector::Zero());
+        for (const Row& r : m_rows) {
+            if (!r.isKnown) out[r.source].head(r.dimension) = -linearise(r).misclosure;
+        }
+        return out;
     }
 
 protected:
@@ -487,6 +498,30 @@ private:
         });
     }
 };
+
+/**
+ * @brief Replaces the values of planned measurements by those that fit the coordinates.
+ *
+ * Angles are in [0, 2 pi), the first reading of every set of directions is zero.
+ *
+ * @param changes    Of NetworkCore::expectedChanges().
+ * @param isTurn     isTurn(o) is true for a direction, angle or azimuth.
+ * @param isReading  isReading(o) is true for a direction.
+ */
+template <typename Observation, typename Vector, typename IsTurn, typename IsReading>
+void setExpectedValues(std::vector<Observation>& observations, const std::vector<Vector>& changes,
+                       IsTurn isTurn, IsReading isReading)
+{
+    constexpr double                        ROUNDING = 1.0e-12;     // zero must not become 2 pi
+    std::unordered_map<std::size_t, double> zero;
+    for (std::size_t i = 0; i < observations.size(); ++i) {
+        Observation& o = observations[i];
+        o.value += changes[i];
+        if (!isTurn(o)) continue;
+        if (isReading(o)) o.value.x() -= zero.emplace(o.set, o.value.x()).first->second;
+        o.value.x() -= FULL_CIRCLE * std::floor((o.value.x() + ROUNDING) / FULL_CIRCLE);
+    }
+}
 
 /**
  * @brief Repeats the adjustment without the worst suspicious value until none is left.

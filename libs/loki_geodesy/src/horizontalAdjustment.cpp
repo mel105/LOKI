@@ -390,6 +390,22 @@ std::vector<Eigen::Vector2d> approximatePositions(const std::vector<PlanPoint>& 
     return out;
 }
 
+std::vector<PlanObservation> expectedHorizontal(const std::vector<PlanPoint>& points,
+                                                std::vector<PlanObservation>  observations,
+                                                const HorizontalSettings&     settings)
+{
+    const std::vector<Eigen::Vector2d> start = approximatePositions(points, observations);
+    const Adjustment network(points, observations, settings,
+                             std::vector<bool>(observations.size(), true),
+                             std::vector<bool>(points.size(), true), start);
+    setExpectedValues(observations, network.expectedChanges(),
+        [](const PlanObservation& o) {
+            return o.type != PlanObservationType::DISTANCE && o.type != PlanObservationType::VECTOR;
+        },
+        [](const PlanObservation& o) { return o.type == PlanObservationType::DIRECTION; });
+    return observations;
+}
+
 HorizontalEstimate adjustHorizontal(const std::vector<PlanPoint>&       points,
                                     const std::vector<PlanObservation>& observations,
                                     const HorizontalSettings&           settings)

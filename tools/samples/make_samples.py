@@ -403,6 +403,38 @@ def spatial_network() -> None:
                                   ("G3", "weighted", ";4.0;4.0;8.0"))])
 
 
+def plan_of_network() -> None:
+    """Plan of a survey of a dam: nothing is measured yet, so there are no values and no noise."""
+    points = (("A", "fixed", 1000, 5000, 320), ("B", "weighted", 1390, 5030, 342),
+              ("S1", "new", 1060, 5260, 331), ("S2", "new", 1330, 5290, 338),
+              ("D1", "new", 1090, 5410, 352), ("D2", "new", 1150, 5430, 352),
+              ("D3", "new", 1210, 5436, 352), ("D4", "new", 1270, 5430, 352),
+              ("D5", "new", 1330, 5410, 352))
+    stations = {"A": ("B", "S1", "S2"), "B": ("A", "S1", "S2"),
+                "S1": ("A", "B", "S2", "D1", "D2", "D3", "D4"),
+                "S2": ("A", "B", "S1", "D2", "D3", "D4", "D5")}
+    rows = []
+    for a, targets in stations.items():
+        for b in targets:
+            # Pillars have forced centring, prisms on the dam are at the points.
+            target = "0.000" if b.startswith("D") else "0.250"
+            rows += [f"direction;{a};{b}", f"zenith;{a};{b};;;0.250;{target}",
+                     f"distance;{a};{b};;;0.250;{target}"]
+    rows += ["height;A;S1;;0.8", "height;S1;S2;;0.8"]
+    write("dam_measurements.csv", [
+        "# LOKI sample data -- plan of a survey of a synthetic dam, the values are empty",
+        "# direction;station;target                         (accuracy from the config)",
+        "# zenith;station;target;;sigma[mgon];instrument[m];target[m]",
+        "# distance;station;target;;sigma[mm];instrument[m];target[m]",
+        "# height;from;to;;sigma[mm]",
+    ], rows)
+    write("dam_points.csv", [
+        "# LOKI sample data -- approximate coordinates of a synthetic dam",
+        "# point;role;E[m];N[m];height[m];s_E[mm];s_N[mm];s_U[mm]",
+    ], [f"{p};{role};{e};{n};{h}" + (";2.0;2.0;3.0" if role == "weighted" else "")
+        for p, role, e, n, h in points])
+
+
 def deformation(rng: random.Random) -> None:
     """Two epochs of a synthetic network; a slope with 4 points moved, epoch 2 is turned a little."""
     plan = {"1": (0.0, 0.0), "2": (420.0, -60.0), "3": (850.0, 40.0), "4": (-90.0, 390.0),
@@ -561,6 +593,7 @@ def main() -> None:
     sky()
     orbits()
     spatial_network()
+    plan_of_network()
 
 
 if __name__ == "__main__":

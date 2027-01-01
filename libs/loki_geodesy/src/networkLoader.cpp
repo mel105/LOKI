@@ -156,6 +156,25 @@ public:
 
     [[nodiscard]] std::vector<Point>& points() { return m_points; }
 
+    /// Distance of two points from their coordinates, 1 m if one of them has none.
+    [[nodiscard]] double distance(std::size_t a, std::size_t b) const
+    {
+        const auto& p = m_points[a].position;
+        const auto& q = m_points[b].position;
+        return p && q && *p != *q ? (*q - *p).norm() : 1.0;
+    }
+
+    /// Nothing is measured yet, so the coordinates of a plan cannot be computed.
+    void requirePositions() const
+    {
+        for (const Point& p : m_points) {
+            if (!p.position) {
+                throw DataException("Point '" + p.id + "' has no coordinates. A plan needs approximate "
+                                    "coordinates of all points, from a map for example.");
+            }
+        }
+    }
+
     /// Leaves out the points without measurements and renumbers the measurements.
     template <typename Data>
     void moveTo(Data& out)
@@ -239,15 +258,17 @@ HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
                                                {"vector", Type::VECTOR}});
         o.station = points.use(cells, 1);
         o.target  = points.use(cells, 2);
+        // The values of a plan are computed later from the coordinates.
         const auto angular = [&](std::size_t first, std::size_t columns) {
             allowColumns(cells, columns);
-            o.value.x()        = angle.value * cells.number(first, "the measured value");
+            o.value.x() = c.isPlan() ? 0.0 : angle.value * cells.number(first, "the measured value");
             o.covariance(0, 0) = std::pow(sigmaIn(cells, first + 1, h.directionSigma) * angle.sigma, 2);
         };
         switch (o.type) {
             case Type::DISTANCE:
                 allowColumns(cells, 5);
-                o.value.x()        = cells.number(3, "the distance");
+                o.value.x()        = c.isPlan() ? points.distance(o.station, o.target)
+                                                : cells.number(3, "the distance");
                 o.covariance(0, 0) = std::pow(
                     MM * sigmaIn(cells, 4, std::hypot(h.distanceSigmaMm,
                                                       h.distanceSigmaPpm * o.value.x() * MM)), 2);
@@ -264,13 +285,16 @@ HorizontalData loadHorizontalNetwork(const NetworkAppConfig& cfg)
                 angular(3, 5);
                 break;
             case Type::VECTOR:
-                o.value      = {cells.number(3, "the first difference"),
-                                cells.number(4, "the second difference")};
+                if (!c.isPlan()) {
+                    o.value = {cells.number(3, "the first difference"),
+                               cells.number(4, "the second difference")};
+                }
                 o.covariance = planCovariance(cells, 5);
                 break;
         }
         out.observations.push_back(o);
     });
+    if (c.isPlan()) points.requirePositions();
     points.moveTo(out);
     return out;
 }
@@ -337,6 +361,7 @@ SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg)
         }
     }
 
+    // The values of a plan are computed later from the coordinates.
     SpatialData out{{}, {}, {}, {}, resolve(cfg, c.observations.file), std::move(frame)};
     SetList     sets(out.sets);
     using Type = SpatialObservationType;
@@ -352,7 +377,7 @@ SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg)
         const auto single = [&](std::size_t first, double unit, double sigma, double sigmaUnit,
                                 std::size_t columns) {
             allowColumns(cells, columns);
-            o.value.x()        = unit * cells.number(first, "the measured value");
+            if (!c.isPlan()) o.value.x() = unit * cells.number(first, "the measured value");
             o.covariance(0, 0) = std::pow(sigmaIn(cells, first + 1, sigma) * sigmaUnit, 2);
         };
         const auto sightHeights = [&] {
@@ -361,12 +386,14 @@ SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg)
         };
         switch (o.type) {
             case Type::DISTANCE: {
-                const double km = MM * cells.number(3, "the distance");
+                if (c.isPlan()) o.value.x() = points.distance(o.station, o.target);
+                const double km = MM * (c.isPlan() ? o.value.x() : cells.number(3, "the distance"));
                 single(3, 1.0, std::hypot(s.distanceSigmaMm, s.distanceSigmaPpm * km), MM, 7);
                 sightHeights();
                 break;
             }
             case Type::ZENITH:
+                if (c.isPlan()) o.value.x() = std::numbers::pi / 2.0;
                 single(3, angle.value, s.zenithSigma, angle.sigma, 7);
                 sightHeights();
                 break;
@@ -385,15 +412,18 @@ SpatialData loadSpatialNetwork(const NetworkAppConfig& cfg)
                 single(3, 1.0, s.heightSigmaMm, MM, 5);
                 break;
             case Type::VECTOR:
-                o.value      = {cells.number(3, "the first difference"),
-                                cells.number(4, "the second difference"),
-                                cells.number(5, "the third difference")};
+                if (!c.isPlan()) {
+                    o.value = {cells.number(3, "the first difference"),
+                               cells.number(4, "the second difference"),
+                               cells.number(5, "the third difference")};
+                }
                 o.covariance = spatialCovariance(cells, 6, true);
                 o.axes       = out.frame.vectorAxes();
                 break;
         }
         out.observations.push_back(o);
     });
+    if (c.isPlan()) points.requirePositions();
     points.moveTo(out);
     return out;
 }

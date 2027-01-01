@@ -89,6 +89,14 @@ approximateSpatial(const std::vector<SpatialPoint>&       points,
                    const SpatialSettings&                 settings);
 
 /**
+ * @brief Values that planned measurements should have, see expectedHorizontal().
+ * @throws DataException if the input is wrong.
+ */
+[[nodiscard]] std::vector<SpatialObservation>
+expectedSpatial(const std::vector<SpatialPoint>& points, std::vector<SpatialObservation> observations,
+                const SpatialSettings& settings);
+
+/**
  * @brief Adjusts the network by unknown coordinates (Gauss-Newton iterations).
  *
  * In a free network all points are unknown; from all solutions with the same shape the one

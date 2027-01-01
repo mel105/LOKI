@@ -502,6 +502,22 @@ std::vector<Eigen::Vector3d> approximateSpatial(const std::vector<SpatialPoint>&
     return SpatialResolver(points, observations, settings).run();
 }
 
+std::vector<SpatialObservation> expectedSpatial(const std::vector<SpatialPoint>& points,
+                                                std::vector<SpatialObservation>  observations,
+                                                const SpatialSettings&           settings)
+{
+    const std::vector<Eigen::Vector3d> start = approximateSpatial(points, observations, settings);
+    const Adjustment network(points, observations, settings,
+                             std::vector<bool>(observations.size(), true),
+                             std::vector<bool>(points.size(), true), start);
+    setExpectedValues(observations, network.expectedChanges(),
+        [](const SpatialObservation& o) {
+            return o.type == Type::DIRECTION || o.type == Type::ANGLE || o.type == Type::AZIMUTH;
+        },
+        [](const SpatialObservation& o) { return o.type == Type::DIRECTION; });
+    return observations;
+}
+
 SpatialEstimate adjustSpatial(const std::vector<SpatialPoint>&       points,
                               const std::vector<SpatialObservation>& observations,
                               const SpatialSettings&                 settings)

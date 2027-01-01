@@ -803,6 +803,23 @@ class AllProgramsTest(unittest.TestCase):
             self.assertIn("\u221220.0", [t.get_text() for t in figures["residuals"].axes[0].texts])
             self.assertEqual(len(figures["reliability"].axes), 2)
 
+    def test_plan_of_a_network(self):
+        """Nothing is measured: no corrections, lines without a check are marked."""
+        from studio.plots import network
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "network_T_plan_positions.csv")
+            lines = os.path.join(tmp, "network_T_plan_measurements.csv")
+            write_table(path, {**spatial_points(), "task": ["plan"]})
+            write_table(lines, {k: v for k, v in {
+                **plan_measurements(), "redundancy": [0, 0.2, 0.6, 0.7],
+                "test": ["cannot be tested", "planned", "planned", "planned"]}.items()
+                if not k.startswith("correction")})
+            figures = dict(network.figures(path))
+            legend = [t.get_text() for t in figures["plan"].legends[0].get_texts()]
+            self.assertIn("nothing checks a measurement", legend)
+            self.assertNotIn("measured line", legend)
+            self.assertEqual([name for name, _ in network.figures(lines)], ["reliability"])
+
     def test_network_in_space(self):
         """Three components of a vector, and no bars for a fixed point."""
         from studio.plots import network

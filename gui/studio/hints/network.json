@@ -7,6 +7,13 @@
         ],
         "help": "levelling = heights from measured height differences; horizontal = plane coordinates from distances, directions, angles, bearings and GNSS vectors, settings in the section horizontal; spatial = coordinates in space (3D) from slope distances, zenith angles, directions, levelling and GNSS vectors, settings in the section spatial."
     },
+    "network.task": {
+        "options": [
+            "adjust",
+            "plan"
+        ],
+        "help": "adjust = coordinates from real measurements; plan = before you measure: the expected accuracy of the points and the smallest error that the network will find. A plan uses the same files, but the measured values can be empty and every point needs approximate coordinates. Horizontal and spatial networks only."
+    },
     "network.observations.file": {
         "help": "Measurements, relative to INPUT, one in a line. Levelling: from, to, height difference [m] (height of the second point minus the first one), and the column described by weights. Horizontal: the first column is distance, direction, angle, bearing or vector; then points, value and accuracy. Spatial: also zenith, height and azimuth, slope distances with the heights of the instrument and target, vectors with three components. Examples: samples/INPUT/horizontal_measurements.csv, spatial_measurements.csv."
     },

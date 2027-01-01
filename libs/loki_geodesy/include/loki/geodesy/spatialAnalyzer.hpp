@@ -19,16 +19,24 @@ public:
 
     /**
      * @brief Adjusts the network and writes the protocol and the CSV tables.
+     *
+     * With the task "plan" the values of the measurements are ignored and the tables have the
+     * expected accuracy; the names of the files then have "_plan" after the dataset.
+     *
      * @throws DataException, ConvergenceException, see adjustSpatial().
      */
-    SpatialEstimate run(const SpatialData& data) const;
+    SpatialEstimate run(const SpatialData& input) const;
 
-    /// @brief Same as run() without writing files.
+    /// @brief Input with the values that planned measurements should have.
+    [[nodiscard]] SpatialData planned(SpatialData data) const;
+
+    /// @brief Same as run() without writing files; the input of a plan comes from planned().
     [[nodiscard]] SpatialEstimate estimate(const SpatialData& data) const;
 
 private:
     NetworkAppConfig m_cfg;
 
+    [[nodiscard]] SpatialSettings _settings(const SpatialData& data) const;
     void _writeProtocol(const SpatialData& data, const SpatialEstimate& e,
                         const std::string& dataset) const;
     void _writeCsv     (const SpatialData& data, const SpatialEstimate& e,

@@ -7,6 +7,7 @@
 
     "network": {
         "type": "horizontal",
+        "task": "adjust",
         "observations": {
             "file": "horizontal_measurements.csv",
             "delimiter": ";"

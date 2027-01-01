@@ -69,6 +69,22 @@ approximatePositions(const std::vector<PlanPoint>&       points,
                      const std::vector<PlanObservation>& observations);
 
 /**
+ * @brief Values that planned measurements should have at the approximate coordinates.
+ *
+ * Adjusted with a priori accuracy they give the accuracy and reliability expected from the
+ * network: these depend on the geometry and the accuracy of the instruments only.
+ *
+ * @param points       All of them need coordinates.
+ * @param observations Their values are replaced: any valid value will do. The first reading of
+ *                     every set of directions is zero.
+ * @param settings     Of the adjustment that will follow.
+ * @throws DataException if the input is wrong.
+ */
+[[nodiscard]] std::vector<PlanObservation>
+expectedHorizontal(const std::vector<PlanPoint>& points, std::vector<PlanObservation> observations,
+                   const HorizontalSettings& settings);
+
+/**
  * @brief Adjusts the network by unknown coordinates (Gauss-Newton iterations).
  *
  * In a free network all points are unknown; from all solutions with the same shape the one
