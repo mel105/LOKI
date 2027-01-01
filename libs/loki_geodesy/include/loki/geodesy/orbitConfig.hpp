@@ -22,11 +22,16 @@ struct OrbitFitConfig {
     double      significance{ 0.001 };          ///< Chance that good data have any suspicious position.
 };
 
+/// @brief Planetary equations of Lagrange (JSON section "orbit.lagrange").
+struct OrbitLagrangeConfig {
+    bool compare{ true };               ///< Compute the numerical orbit with the same forces and its mean elements.
+};
+
 /// @brief Times of the output (JSON section "orbit.interval").
 struct OrbitIntervalConfig {
     std::string start{};                ///< Local date and time, empty = the epoch of the orbit.
     double      hours{ 24.0 };
-    double      stepMinutes{ 2.0 };     ///< Task "orbit".
+    double      stepMinutes{ 2.0 };     ///< Tasks "orbit" and "lagrange".
 };
 
 /**
@@ -34,7 +39,8 @@ struct OrbitIntervalConfig {
  */
 struct OrbitConfig {
     /// "orbit" = positions, track on the Earth, influence of forces | "passes" = passes over a place |
-    /// "elements" = conversion between elements and position with velocity | "fit" = orbit from positions
+    /// "elements" = conversion between elements and position with velocity | "fit" = orbit from positions |
+    /// "lagrange" = slow changes of the mean elements by the equations of Lagrange
     std::string         task{ "orbit" };
     /// Content of the file: "tle" = two-line elements | "elements" | "state" = position and velocity
     std::string         source{ "tle" };
@@ -47,6 +53,7 @@ struct OrbitConfig {
     std::string         timeZone{ "CET" };      ///< As sky.time_zone.
     OrbitForcesConfig   forces{};
     OrbitFitConfig      fit{};
+    OrbitLagrangeConfig lagrange{};
     OrbitIntervalConfig interval{};
     SkySiteConfig       site{};
     double              minElevationDeg{ 10.0 };    ///< Of a pass (JSON "orbit.min_elevation_deg").

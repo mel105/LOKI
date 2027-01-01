@@ -9501,17 +9501,20 @@ Save the text to `INPUT/`. Use new elements: after one or two weeks they are wro
 
 Orbit from Keplerian elements: `"task": "orbit"`, `"source": "elements"` and `"file": "orbits.csv"`.
 
+Slow changes of an orbit for weeks or months: `"task": "lagrange"` with the same file, `interval.hours` 240
+and `interval.step_minutes` 60.
+
 ---
 
 ## 30.2 Keys of the section orbit
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `task` | string | `"orbit"` | `"orbit"` = positions and track of one satellite, `"passes"` = passes of all the satellites over the site, `"elements"` = elements and state of all the orbits, `"fit"` = orbit of one satellite from its positions. |
+| `task` | string | `"orbit"` | `"orbit"` = positions and track of one satellite, `"passes"` = passes of all the satellites over the site, `"elements"` = elements and state of all the orbits, `"fit"` = orbit of one satellite from its positions, `"lagrange"` = slow changes of the mean elements by the equations of Lagrange. |
 | `source` | string | `"tle"` | Content of the file: `"tle"` = two-line elements, `"elements"` = Keplerian elements, `"state"` = position and velocity. Not used in the task fit. |
 | `file` | string | required | Orbits, relative to `INPUT/`. |
 | `delimiter` | string | `";"` | Column separator, not for `"tle"`. |
-| `satellite` | string | `""` | Name or catalogue number. Empty = the first one in the tasks orbit and fit, all in the others. |
+| `satellite` | string | `""` | Name or catalogue number. Empty = the first one in the tasks orbit, fit and lagrange, all in the others. |
 | `epoch_scale` | string | `"utc"` | Time scale of the epochs: `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"gps"` or `"local"`. TLE have always UTC. |
 | `frame` | string | `"gcrs"` | System of the source state and of the task fit: `"gcrs"` = inertial, axes of the year 2000, `"ecef"` = fixed to the Earth (WGS84, ITRF). |
 | `anomaly` | string | `"mean"` | Last column of the source elements: `"mean"`, `"true"` or `"eccentric"`. |
@@ -9524,16 +9527,17 @@ Orbit from Keplerian elements: `"task": "orbit"`, `"source": "elements"` and `"f
 | `fit.variance` | string | `"a_posteriori"` | `"a_posteriori"` = accuracy of the orbit from the residuals, `"a_priori"` = from the accuracy in the file. |
 | `fit.outliers` | string | `"report"` | `"report"` = suspicious positions are marked, `"remove"` = left out one after another, at most a quarter of them. |
 | `fit.significance` | double | `0.001` | Chance that good data have any suspicious position, in (0, 1). |
+| `lagrange.compare` | bool | `true` | Task lagrange: compute the numerical orbit with the same forces and compare the elements. `false` is much faster for months of a low satellite. |
 | `interval.start` | string | `""` | Local date and time. Empty = the epoch of the orbit. |
 | `interval.hours` | double | `24.0` | Length [h], at most 366 days. |
-| `interval.step_minutes` | double | `2.0` | Step of the positions in the task orbit [min]. |
+| `interval.step_minutes` | double | `2.0` | Step of the output in the tasks orbit and lagrange [min]. |
 | `min_elevation_deg` | double | `10.0` | A pass begins and ends at this elevation [deg], in [0, 89]. |
 | `site.name` | string | `"site"` | Name of the place. |
 | `site.lat` | double | `0.0` | Latitude [deg]. |
 | `site.lon` | double | `0.0` | Longitude [deg], east is positive. |
 | `site.h` | double | `0.0` | Height [m], from -500 to 9000. |
 
-The forces belong to the sources elements and state and to the task fit. SGP4 has its own ones; with TLE the section only
+The forces belong to the sources elements and state and to the tasks fit and lagrange. SGP4 has its own ones; with TLE the section only
 chooses the lines in the comparison of forces.
 
 ---
@@ -9585,6 +9589,8 @@ NAVIGATION;2027-06-21 00:00:18;-20625969.292;8627794.160;13946154.175;0.1
 | `orbit_[file]_sky.csv` | `CSV/` | Azimuth and elevation along each pass, for the plot. |
 | `orbit_[file]_fit_protocol.txt` | `PROTOCOLS/` | Task fit: elements and state with the accuracy, comparison of models, residuals. |
 | `orbit_[file]_fit.csv` | `CSV/` | Residuals up, along the flight and across it, determined positions, distance of every model, parameters. |
+| `orbit_[file]_lagrange_protocol.txt` | `PROTOCOLS/` | Task lagrange: mean elements, rates from each force, special orbits, comparison with the numerical orbit. |
+| `orbit_[file]_lagrange.csv` | `CSV/` | Mean elements in time, elements of the numerical orbit with (`osculating_`) and without (`numerical_`) the periodic changes, differences [m], rates of each force for a day. |
 | `orbit_[file]_elements_protocol.txt` | `PROTOCOLS/` | Task elements. |
 | `orbit_[file]_elements.csv` | `CSV/` | Elements, period, heights, state in GCRS and ECEF. |
 
@@ -9609,6 +9615,20 @@ NAVIGATION;2027-06-21 00:00:18;-20625969.292;8627794.160;13946154.175;0.1
   with random errors only; a missing force makes it too optimistic.
 - **Flattening** turns the plane of the orbit. The protocol gives the rate from the formula with J2
   and the rate in the computed orbit.
+- **Equations of Lagrange** (task lagrange) give the rates of the elements from the derivatives of the
+  disturbing potential. It is averaged over one revolution, so only the slow changes are left. They are
+  solved in elements that are regular for circular orbits and orbits in the equator (Broucke and Cefola
+  1972). The effect of the second order (J2 squared) is included. Inclination at most 179 degrees.
+- **Zonal terms** of the gravity field do not depend on the longitude and always act. The other terms average
+  out, except in a **resonance**, e.g. GPS makes 2 revolutions in one turn of the Earth: then the
+  semi-major axis changes by metres a day, of a geostationary satellite by about a hundred metres.
+- **Comparison with the numerical orbit**: the differences were up to 20 m in 10 days at the height 700 km, 12 m
+  in 90 days for GPS, 170 m in 60 days for a geostationary satellite, and 430 m near the perigee of a long ellipse.
+  The place of the satellite on the ellipse is not compared, a small error of the semi-major axis adds up there.
+- **Sun-synchronous orbit**: its node turns once in a tropical year, so the satellite crosses the equator at
+  the same solar time. **Critical inclination** 63.43 or 116.57 degrees: the flattening does not turn the perigee.
+  **Repeating track**: the cycle up to 30 turns of the Earth with the smallest shift of the track. The drag of
+  the air is not included, it changes the shift of low satellites.
 - **Influence of the forces**: each force acts alone on the ellipse of the first position.
 - **Rotation of the Earth**: IAU 2006/2000A from ERFA, UT1 and the pole from the table of the IERS.
   After its end the last values are kept, this is an error of up to tens of metres on the ground.

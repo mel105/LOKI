@@ -120,3 +120,9 @@ loki_add_test_exe(
     SOURCES test_orbit.cpp
     LIBS    loki_geodesy loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_lagrange
+    SOURCES test_lagrange.cpp
+    LIBS    loki_geodesy loki_core
+)

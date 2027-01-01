@@ -1,10 +1,12 @@
 #pragma once
 
+#include <loki/geodesy/lagrangeOrbit.hpp>
 #include <loki/geodesy/orbitConfig.hpp>
 #include <loki/geodesy/orbitLoader.hpp>
 #include <loki/geodesy/satellitePass.hpp>
 #include <loki/geodesy/timeZone.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -58,6 +60,29 @@ struct DeterminedOrbit {
     std::vector<ModelFit> models;       ///< From the ellipse to the complete model.
 };
 
+/// @brief Elements at one time in the task "lagrange".
+struct MeanElementsPoint {
+    SkyTime       time;
+    OrbitElements mean;                 ///< By the equations of Lagrange.
+    OrbitElements osculating;           ///< Of the numerical orbit.
+    OrbitElements numericalMean;        ///< Of the numerical orbit without the periodic changes.
+    double        axis{0.0};            ///< Difference of the semi-major axes, Lagrange minus numerical [m].
+    double        shape{0.0};           ///< Distance of the centres of the ellipses in their plane [m].
+    double        plane{0.0};           ///< Largest distance of the planes on the orbit [m].
+};
+
+/// @brief Result of the task "lagrange".
+struct MeanElementsTrack {
+    OrbitInput                     input;
+    bool                           compared{false};     ///< The numerical orbit was computed.
+    std::vector<MeanElementsPoint> points;
+    std::vector<ForceRates>        forces;              ///< Mean rates in the interval.
+    ElementRates                   total;
+    std::optional<OrbitResonance>  resonance;
+    std::optional<double>          sunSynchronous;      ///< Inclination for the same size and shape [rad].
+    TrackRepetition                track;
+};
+
 /**
  * @brief Program loki_orbit: orbits of satellites, their tracks on the Earth and passes over a place.
  *
@@ -84,6 +109,12 @@ public:
     /// @brief Task "fit": orbit from positions.
     DeterminedOrbit runFit(const PositionInput& positions) const;
 
+    /// @brief Task "lagrange": slow changes of the elements.
+    MeanElementsTrack runLagrange(const OrbitInput& orbit) const;
+
+    /// @brief Mean elements in the interval of the config without writing files.
+    [[nodiscard]] MeanElementsTrack meanElements(const OrbitInput& orbit) const;
+
     /// @brief Orbit from positions and the comparison of models without writing files.
     [[nodiscard]] DeterminedOrbit determine(const PositionInput& positions) const;
 
@@ -103,6 +134,7 @@ private:
     void _writeElements(const std::vector<OrbitInput>& orbits) const;
     void _writeOrbit   (const OrbitTrack& r) const;
     void _writeFit     (const DeterminedOrbit& r) const;
+    void _writeLagrange(const MeanElementsTrack& r) const;
     void _writePasses  (const std::vector<SatellitePasses>& r) const;
 };
 

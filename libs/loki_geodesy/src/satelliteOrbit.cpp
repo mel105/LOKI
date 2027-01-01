@@ -1,5 +1,7 @@
 #include <loki/geodesy/satelliteOrbit.hpp>
 
+#include "farForces.hpp"
+
 #include <loki/core/exceptions.hpp>
 
 #include <SGP4.h>
@@ -18,31 +20,12 @@ namespace loki::geodesy {
 
 namespace {
 
-constexpr double GM_SUN       = 1.32712440041e20;       // m^3/s^2, DE440
-constexpr double GM_MOON      = 4.902800118e12;
 constexpr double STEP_ANGLE   = 0.045;                  // rad of the orbit between two nodes
 constexpr double MAX_STEP     = 900.0;                  // s
 constexpr double MAX_RADIUS   = 2.0e8;                  // m, farther the Moon is not a small force
 constexpr double EARTH_LOWEST = 6.3567e6;               // m, radius at the poles
 constexpr double TOLERANCE    = 1.0e-3;                 // s
 constexpr double LIGHT_STEP   = 10.0;                   // s, at the edge of the shadow
-constexpr double SUN_PRESSURE = 1361.0 / 299792458.0;   // N/m^2 on a black surface at 1 au
-constexpr double SUN_DISTANCE = 1.495978707e11;         // m, 1 au
-
-/// Attraction of a far body: of the satellite minus that of the Earth.
-Eigen::Vector3d tide(const Eigen::Vector3d& body, double gm, const Eigen::Vector3d& position)
-{
-    const Eigen::Vector3d d = body - position;
-    return gm * (d / std::pow(d.norm(), 3) - body / std::pow(body.norm(), 3));
-}
-
-/// Acceleration by the pressure of the sunlight.
-Eigen::Vector3d sunPressure(const Eigen::Vector3d& sun, double areaToMass, const Eigen::Vector3d& position)
-{
-    const Eigen::Vector3d d     = position - sun;
-    const double          ratio = SUN_DISTANCE / d.norm();
-    return sunlitFraction(position, sun) * SUN_PRESSURE * areaToMass * ratio * ratio * d.normalized();
-}
 
 } // namespace
 

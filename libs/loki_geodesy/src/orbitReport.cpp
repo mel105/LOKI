@@ -14,6 +14,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <numbers>
 
 using namespace loki;
 using namespace loki::geodesyreport;
@@ -43,12 +44,13 @@ double perigeeHeight(const OrbitElements& e) { return e.semiMajorAxis * (1.0 - e
 double apogeeHeight(const OrbitElements& e) { return e.semiMajorAxis * (1.0 + e.eccentricity) - RADIUS; }
 
 /// Adds the columns of the elements; get gives the elements of the row.
-void addElements(loki::io::CsvTable& t, std::size_t count, const std::function<OrbitElements(std::size_t)>& get)
+void addElements(loki::io::CsvTable& t, std::size_t count, const std::function<OrbitElements(std::size_t)>& get,
+                 const std::string& prefix = "")
 {
     const auto add = [&](const std::string& name, const std::function<double(const OrbitElements&)>& value) {
         std::vector<double> column;
         for (std::size_t i = 0; i < count; ++i) column.push_back(value(get(i)));
-        t.add(name, column);
+        t.add(prefix + name, column);
     };
     add("a_km", [](const OrbitElements& e) { return e.semiMajorAxis / KM; });
     add("e", [](const OrbitElements& e) { return e.eccentricity; });
@@ -270,6 +272,157 @@ void OrbitAnalyzer::_writeOrbit(const OrbitTrack& r) const
     t.addText("model", {r.input.tle ? "SGP4" : "numerical integration"});
     t.addText("time_zone", {m_zone.name()});
     t.write(m_cfg.csvDir / ("orbit_" + dataset + "_track.csv"));
+}
+
+// ---- task lagrange ---------------------------------------------------------------------
+
+void OrbitAnalyzer::_writeLagrange(const MeanElementsTrack& r) const
+{
+    const OrbitConfig&       c       = m_cfg.orbit;
+    const std::string        dataset = _dataset();
+    const std::size_t        n       = r.points.size();
+    const MeanElementsPoint &first = r.points.front(), &last = r.points.back();
+    const double             days   = last.time.secondsSince(first.time) / DAY;
+    const auto               nameOf = [](const std::string& name) -> std::string {
+        if (name == "flattening") return "Flattening (J2)";
+        if (name == "zonal") return "Other zonal terms";
+        if (name == "resonance") return "Resonance with the Earth";
+        if (name == "sunlight") return "Sunlight";
+        return name == "sun" ? "Sun" : "Moon";
+    };
+    const auto rounded = [](double value, int decimals) {
+        const double unit = std::pow(10.0, decimals);
+        return fixed(std::round(value * unit) / unit + 0.0, decimals);      // + 0.0: no minus zero
+    };
+    const auto signedDegrees = [&](double angle, int decimals) { return rounded(angle * TO_DEG, decimals); };
+    {
+        Protocol p(m_cfg.protocolsDir, "orbit", dataset + "_lagrange", "MEAN ELEMENTS BY THE EQUATIONS OF LAGRANGE");
+        p.fact("Satellite", r.input.name + (r.input.tle ? ", catalogue number " + r.input.tle->number : ""));
+        p.fact("Input", c.file + ", " + c.source);
+        p.fact("From, to", m_zone.text(first.time) + ", " + m_zone.text(last.time) + " (" + m_zone.name() + ")");
+        std::string forces;
+        for (const ForceRates& f : r.forces) forces += (forces.empty() ? "" : ", ") + nameOf(f.name);
+        p.fact("Forces", forces.empty() ? "none" : forces);
+        if (c.forces.gravityDegree >= 2) p.fact("Gravity field", "EGM2008 to the degree " + std::to_string(c.forces.gravityDegree));
+        p.line("\n  The elements of the ellipse that touches the orbit swing during every revolution. Mean elements are without");
+        p.line("  these swings. The equations of Lagrange give their slow changes directly from the potential of the forces.");
+
+        p.line("\nMEAN ELEMENTS, INERTIAL SYSTEM GCRS\n");
+        p.head({{"element", 24}, {"beginning", 18}, {"end", 18}, {"change", 16}});
+        const OrbitElements &a = first.mean, &b = last.mean;
+        p.row({"Semi-major axis [km]", km(a.semiMajorAxis, 4), km(b.semiMajorAxis, 4), km(b.semiMajorAxis - a.semiMajorAxis, 4)});
+        p.row({"Eccentricity", fixed(a.eccentricity, 8), fixed(b.eccentricity, 8), fixed(b.eccentricity - a.eccentricity, 8)});
+        const auto angle = [&](const std::string& name, double from, double to, double change) {
+            p.row({name, degrees(from, 5), degrees(to, 5), signedDegrees(change, 5)});
+        };
+        angle("Inclination [deg]", a.inclination, b.inclination, b.inclination - a.inclination);
+        // The rate says how many whole turns are in the change.
+        const auto turned = [&](double from, double to, double rate) {
+            constexpr double TURN = 2.0 * std::numbers::pi;
+            return to - from + TURN * std::round((rate * days * DAY - (to - from)) / TURN);
+        };
+        angle("Node [deg]", a.node, b.node, turned(a.node, b.node, r.total.node));
+        angle("Arg. of perigee [deg]", a.perigee, b.perigee, turned(a.perigee, b.perigee, r.total.perigee));
+
+        p.line("\nWHAT THE FORCES CAUSE, MEAN RATES FOR A DAY\n");
+        p.head({{"force", 26}, {"a [m]", 11}, {"e [1e-6]", 11}, {"inclin. [deg]", 15}, {"node [deg]", 13}, {"perigee [deg]", 15}});
+        const auto rates = [&](const std::string& name, const ElementRates& v) {
+            p.row({name, rounded(v.semiMajorAxis * DAY, 2), rounded(v.eccentricity * DAY * 1.0e6, 3), signedDegrees(v.inclination * DAY, 6),
+                   signedDegrees(v.node * DAY, 6), signedDegrees(v.perigee * DAY, 6)});
+        };
+        for (const ForceRates& f : r.forces) rates(nameOf(f.name), f.rates);
+        rates("Together", r.total);
+        if (r.resonance) {
+            p.line("\n  Resonance: " + std::to_string(r.resonance->revolutions) + " revolutions take the same time as "
+                   + std::to_string(r.resonance->days) + (r.resonance->days == 1 ? " turn" : " turns")
+                   + " of the Earth. The same bumps of the gravity field");
+            p.line("  push the satellite at the same places again and again and slowly change the semi-major axis.");
+        }
+
+        p.line("\nSPECIAL ORBITS\n");
+        p.fact("Sun-synchronous", "the node must turn by " + degrees(SUN_SYNCHRONOUS_RATE * DAY, 4) + " deg/day, here it turns by "
+                                      + signedDegrees(r.total.node * DAY, 4));
+        p.fact("  inclination for it", r.sunSynchronous ? degrees(*r.sunSynchronous, 3) + " deg for this size and shape"
+                                                        : std::string("none, the orbit is too high"));
+        p.fact("Critical inclination", degrees(criticalInclination(), 3) + " and " + degrees(std::numbers::pi - criticalInclination(), 3)
+                                           + " deg, there the flattening does not turn the perigee");
+        const TrackRepetition& t = r.track;
+        p.fact("Repeating track", std::to_string(t.cycle.revolutions) + " revolutions in " + fixed(t.period / DAY, 4) + " days ("
+                                      + std::to_string(t.cycle.days) + (t.cycle.days == 1 ? " turn" : " turns") + " of the Earth under the orbit)");
+        p.fact("  shift of the track", fixed(std::abs(t.shift) / KM, 2) + " km to the " + (t.shift < 0.0 ? "west" : "east")
+                                           + " on the equator after this time");
+        p.fact("  exact repetition", "with the semi-major axis changed by " + fixed(t.correction, 1) + " m");
+        p.fact("Node to node", fixed(t.revolution / MINUTE, 4) + " min, Kepler " + fixed(orbitPeriod(a) / MINUTE, 4) + " min");
+
+        if (r.compared) {
+            p.line("\nCOMPARISON WITH THE NUMERICAL ORBIT WITH THE SAME FORCES\n");
+            p.head({{"", 30}, {"RMS [m]", 12}, {"largest [m]", 13}, {"end [m]", 12}});
+            const auto compare = [&](const std::string& name, const std::function<double(const MeanElementsPoint&)>& value) {
+                double sum = 0.0, largest = 0.0;
+                for (const MeanElementsPoint& x : r.points) {
+                    sum += value(x) * value(x);
+                    largest = std::max(largest, std::abs(value(x)));
+                }
+                p.row({name, fixed(std::sqrt(sum / static_cast<double>(n)), 1), fixed(largest, 1), fixed(value(last), 1)});
+            };
+            compare("Semi-major axis", [](const MeanElementsPoint& x) { return x.axis; });
+            compare("Shape (e, perigee)", [](const MeanElementsPoint& x) { return x.shape; });
+            compare("Plane (inclination, node)", [](const MeanElementsPoint& x) { return x.plane; });
+            p.line("\n  Shape = shift of the centre of the ellipse, plane = largest distance of the two planes on the orbit. The periodic");
+            p.line("  changes of the first order are removed from the numerical orbit, those of the second order stay in the difference.");
+        }
+        p.line("\nMEAN ELEMENTS IN TIME\n");
+        p.head({{"local time", 20}, {"a [km]", 13}, {"e", 11}, {"inclin. [deg]", 14}, {"node [deg]", 12}, {"perigee [deg]", 14}});
+        for (std::size_t i = 0; i < std::min(n, MAX_ROWS); ++i) {
+            const OrbitElements& e = r.points[i].mean;
+            p.row({m_zone.text(r.points[i].time), km(e.semiMajorAxis, 4), fixed(e.eccentricity, 8), degrees(e.inclination, 5),
+                   degrees(e.node, 4), degrees(e.perigee, 4)});
+        }
+        if (n > MAX_ROWS) p.line("\n  The other times are in the CSV file.");
+    }
+
+    loki::io::CsvTable       t;
+    std::vector<std::string> utc, local, names;
+    for (const MeanElementsPoint& x : r.points) {
+        utc.push_back(x.time.text(TimeScale::UTC, 3));
+        local.push_back(m_zone.text(x.time, 3));
+    }
+    t.addText("utc", utc);
+    t.addText("local", local);
+    const auto numbers = [&](const std::string& name, const std::function<double(const MeanElementsPoint&)>& value) {
+        std::vector<double> column;
+        for (const MeanElementsPoint& x : r.points) column.push_back(value(x));
+        t.add(name, column);
+    };
+    numbers("mjd_local", [&](const MeanElementsPoint& x) { return mjdUtc(x.time) + m_zone.offset(x.time) / DAY; });
+    numbers("days", [&](const MeanElementsPoint& x) { return x.time.secondsSince(first.time) / DAY; });
+    addElements(t, n, [&](std::size_t i) { return r.points[i].mean; });
+    if (r.compared) {
+        addElements(t, n, [&](std::size_t i) { return r.points[i].osculating; }, "osculating_");
+        addElements(t, n, [&](std::size_t i) { return r.points[i].numericalMean; }, "numerical_");
+        numbers("axis_difference_m", [](const MeanElementsPoint& x) { return x.axis; });
+        numbers("shape_difference_m", [](const MeanElementsPoint& x) { return x.shape; });
+        numbers("plane_difference_m", [](const MeanElementsPoint& x) { return x.plane; });
+    }
+    const auto byForce = [&](const std::string& name, const std::function<double(const ElementRates&)>& value) {
+        std::vector<double> column;
+        for (const ForceRates& f : r.forces) column.push_back(value(f.rates) * DAY);
+        t.add(name, column);
+    };
+    for (const ForceRates& f : r.forces) names.push_back(f.name);
+    t.addText("force", names);
+    byForce("force_a_m_day", [](const ElementRates& v) { return v.semiMajorAxis; });
+    byForce("force_e_day", [](const ElementRates& v) { return v.eccentricity; });
+    byForce("force_inclination_deg_day", [](const ElementRates& v) { return v.inclination * TO_DEG; });
+    byForce("force_node_deg_day", [](const ElementRates& v) { return v.node * TO_DEG; });
+    byForce("force_perigee_deg_day", [](const ElementRates& v) { return v.perigee * TO_DEG; });
+    t.add("sun_synchronous_deg", std::vector<double>{r.sunSynchronous ? *r.sunSynchronous * TO_DEG : NONE});
+    t.add("track_revolutions", std::vector<double>{static_cast<double>(r.track.cycle.revolutions)});
+    t.add("track_days", std::vector<double>{static_cast<double>(r.track.cycle.days)});
+    t.add("track_shift_km", std::vector<double>{r.track.shift / KM});
+    t.addText("satellite", {r.input.name});
+    t.addText("time_zone", {m_zone.name()});
+    t.write(m_cfg.csvDir / ("orbit_" + dataset + "_lagrange.csv"));
 }
 
 // ---- task fit --------------------------------------------------------------------------

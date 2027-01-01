@@ -228,6 +228,25 @@ def orbit_fit():
         "satellite": ["A"], "time_zone": ["CET"]}
 
 
+def orbit_lagrange(compared=True):
+    """The node goes over 360 degrees; without the numerical orbit some columns are missing."""
+    import numpy as np
+    n = 30
+    days = np.arange(n) / 3.0
+    swing = 0.1 * np.sin(20 * days)
+    mean = {"a_km": [7087.0] * n, "e": 0.002 - 1e-5 * days, "inclination_deg": 98.2 - 0.002 * days,
+            "node_deg": (355 + days) % 360, "perigee_deg": (2 - days) % 360}
+    table = {"mjd_local": 61577 + days, "days": days, **mean}
+    if compared:
+        for name, values in mean.items():
+            table["osculating_" + name] = (values + swing) % 360 if name.endswith("_deg") else values
+            table["numerical_" + name] = values
+        table.update({"axis_difference_m": swing, "shape_difference_m": np.abs(swing), "plane_difference_m": np.abs(swing)})
+    return {**table, "force": ["flattening", "moon"], "force_a_m_day": [0.0, 0.0], "force_e_day": [0.0, 1e-7],
+            "force_inclination_deg_day": [0.0, 1e-3], "force_node_deg_day": [1.0, -1e-3],
+            "force_perigee_deg_day": [-3.0, 1e-3], "satellite": ["A"], "time_zone": ["CET"]}
+
+
 def orbit_sky():
     import numpy as np
     a = np.linspace(0, 1, 30)
@@ -546,7 +565,8 @@ def program_tables() -> dict:
             ("orbit_T_track.csv", orbit_track(), ["ground_track", "elements", "forces"]),
             ("orbit_T_passes.csv", orbit_passes(), ["pass_times"]),
             ("orbit_T_sky.csv", orbit_sky(), ["sky_tracks"]),
-            ("orbit_T_fit.csv", orbit_fit(), ["fit_models", "fit_residuals"])],
+            ("orbit_T_fit.csv", orbit_fit(), ["fit_models", "fit_residuals"]),
+            ("orbit_T_lagrange.csv", orbit_lagrange(), ["mean_elements", "force_rates"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -757,6 +777,15 @@ class AllProgramsTest(unittest.TestCase):
             # The ellipse has no bar; the position that was left out does not stretch the axis.
             self.assertEqual(len(shown["fit_models"].axes[0].patches), 2)
             self.assertLess(shown["fit_residuals"].axes[0].get_ylim()[1], 1.0)
+            path = os.path.join(tmp, "orbit_T_lagrange.csv")
+            write_table(path, orbit_lagrange())
+            shown = dict(orbit.figures(path))
+            # The node goes on over 360 degrees in all the lines.
+            for line in shown["mean_elements"].axes[3].get_lines():
+                self.assertLess(np.nanmax(np.abs(np.diff(line.get_ydata()))), 1.5)
+            self.assertEqual(len(shown["force_rates"].axes[0].get_yticklabels()), 2)
+            write_table(path, orbit_lagrange(compared=False))
+            self.assertEqual(len(dict(orbit.figures(path))["mean_elements"].axes[0].get_lines()), 1)
 
     def test_sky(self):
         """Night, twilight and day of the polar regions; paths of the southern hemisphere."""

@@ -80,6 +80,7 @@ void OrbitAnalyzer::run() const
     const std::vector<OrbitInput> orbits = loadOrbits(m_cfg);
     if (m_cfg.orbit.task == "elements") runElements(orbits);
     else if (m_cfg.orbit.task == "passes") runPasses(orbits);
+    else if (m_cfg.orbit.task == "lagrange") runLagrange(orbits.front());
     else runOrbit(orbits.front());
 }
 
@@ -135,6 +136,57 @@ OrbitTrack OrbitAnalyzer::track(const OrbitInput& in) const
     if (forces.sun) influence("sun", {0, false, false, true, false, 0.0});
     if (forces.moon) influence("moon", {0, false, false, false, true, 0.0});
     if (forces.sunlight > 0.0) influence("sunlight", {0, false, false, false, false, forces.sunlight});
+    return r;
+}
+
+MeanElementsTrack OrbitAnalyzer::meanElements(const OrbitInput& in) const
+{
+    constexpr double   MAX_POINTS = 100000.0;
+    const OrbitConfig& c          = m_cfg.orbit;
+    const double       length = c.interval.hours * HOUR, step = c.interval.stepMinutes * MINUTE;
+    const double       count = std::floor(length / step + 1.0e-9);
+    if (count > MAX_POINTS) throw DataException("More than 100000 times, use a longer step_minutes.");
+    const SkyTime     first = _start(in), last = first.plusSeconds(length);
+    const OrbitForces forces = forcesOf(c.forces);
+    const OrbitState  start  = prepared(in, forces, first, first).orbit->at(first);
+    const auto        earth  = std::make_shared<const EarthOrientation>(first, last);
+
+    const LagrangeOrbit lagrange(first, start, forces, earth, last);
+    MeanElementsTrack   r;
+    r.input          = in;
+    r.compared       = c.lagrange.compare;
+    r.forces         = lagrange.forces();
+    r.total          = lagrange.total();
+    r.resonance      = lagrange.resonance();
+    std::unique_ptr<const NumericalOrbit> numerical;
+    if (r.compared) numerical = std::make_unique<NumericalOrbit>(first, start, forces, earth, first, last);
+
+    // Vector to the perigee with the length e, from a direction that no node influences.
+    const auto shape = [](const OrbitElements& e) {
+        const double turn = e.perigee + e.node;
+        return Eigen::Vector2d(e.eccentricity * std::cos(turn), e.eccentricity * std::sin(turn));
+    };
+    const auto normal = [](const OrbitElements& e) {
+        const double s = std::sin(e.inclination);
+        return Eigen::Vector3d(s * std::sin(e.node), -s * std::cos(e.node), std::cos(e.inclination));
+    };
+    for (int i = 0; i <= static_cast<int>(count); ++i) {
+        MeanElementsPoint x;
+        x.time = first.plusSeconds(i * step);
+        x.mean = lagrange.mean(x.time);
+        if (numerical) {
+            const OrbitState state = numerical->at(x.time);
+            x.osculating           = elementsFromState(state);
+            x.numericalMean        = lagrange.meanOf(x.time, state);
+            x.axis                 = x.mean.semiMajorAxis - x.numericalMean.semiMajorAxis;
+            x.shape                = x.mean.semiMajorAxis * (shape(x.mean) - shape(x.numericalMean)).norm();
+            x.plane                = x.mean.semiMajorAxis * (normal(x.mean) - normal(x.numericalMean)).norm();
+        }
+        r.points.push_back(x);
+    }
+    const OrbitElements& mean = r.points.front().mean;
+    r.sunSynchronous          = sunSynchronousInclination(mean, forces.degree);
+    r.track                   = trackRepetition(mean, r.total);
     return r;
 }
 
@@ -250,6 +302,14 @@ std::vector<SatellitePasses> OrbitAnalyzer::runPasses(const std::vector<OrbitInp
     }
     _writePasses(out);
     return out;
+}
+
+MeanElementsTrack OrbitAnalyzer::runLagrange(const OrbitInput& orbit) const
+{
+    MeanElementsTrack r = meanElements(orbit);
+    LOKI_INFO("OrbitAnalyzer: mean elements of " + r.input.name + " at " + std::to_string(r.points.size()) + " times.");
+    _writeLagrange(r);
+    return r;
 }
 
 std::string OrbitAnalyzer::_dataset() const

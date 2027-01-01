@@ -25,6 +25,9 @@
             "outliers": "remove",
             "significance": 0.001
         },
+        "lagrange": {
+            "compare": true
+        },
         "interval": {
             "start": "",
             "hours": 48.0,
