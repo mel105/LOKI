@@ -8242,8 +8242,8 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 
 | Product | Sources |
 |---|---|
-| OBS | EPN CB `ftp://epncb.oma.be/pub/obs/`, BKG `igs.bkg.bund.de/root_ftp/EUREF/obs/`, BKG `.../IGS/obs/`, CDDIS |
-| NAV | BKG `igs.bkg.bund.de/root_ftp/IGS/BRDC/`, CDDIS |
+| OBS | EPN CB `ftp://epncb.oma.be/pub/obs/`, BKG `igs.bkg.bund.de/root_ftp/EUREF/obs/`, BKG `.../IGS/obs/`, SOPAC `https://garner.ucsd.edu/pub/rinex/YYYY/DDD/`, CDDIS |
+| NAV | BKG `igs.bkg.bund.de/root_ftp/IGS/BRDC/`, SOPAC `https://garner.ucsd.edu/pub/rinex/YYYY/DDD/`, CDDIS |
 | SP3, CLK (COD0MGXFIN) | CODE `https://www.aiub.unibe.ch/download/CODE_MGEX/CODE/YYYY/`, CDDIS `products/WWWW/` and `products/mgex/WWWW/` |
 | SP3, CLK (COD0OPSFIN) | SOPAC `https://garner.ucsd.edu/pub/products/WWWW/`, CDDIS `products/WWWW/` |
 | SP3, CLK (IGS0OPSFIN) | BKG `igs.bkg.bund.de/root_ftp/IGS/products/WWWW/`, CDDIS `products/WWWW/` |

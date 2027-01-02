@@ -718,6 +718,7 @@ several stations (IDW, TPS, kriging; done), 3. IONEX in the SPP of loki_gnss (do
   check, CDDIS via `~/.netrc` / `%USERPROFILE%\_netrc`, Windows uses the native CA store.
 - Verified without login: BKG `igs.bkg.bund.de/root_ftp` (IGS/obs, EUREF/obs, IGS/BRDC,
   IGS/products/WWWW with IGS0OPSFIN = GPS only) and files.igs.org (igs20.atx).
+  SOPAC `garner.ucsd.edu/pub/rinex/YYYY/DDD` has the same OBS and BRDC data as BKG, used when BKG does not answer.
   SOPAC `garner.ucsd.edu/pub/products/WWWW` has COD0OPSFIN SP3/CLK with Galileo
   and COD0OPSRAP OSB (fallback when COD0MGXFIN is not reachable).
   COD0MGXFIN for 2024 is NOT on BKG -- only CODE FTP or CDDIS. GOPE is in BKG IGS/obs.
