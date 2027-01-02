@@ -33,6 +33,9 @@ public:
     /// @brief Number in this row; NaN for an empty cell or a column of -1. @throws ParseException
     [[nodiscard]] double number(std::ptrdiff_t column) const;
 
+    /// @brief Text in this row, empty for a column of -1.
+    [[nodiscard]] std::string text(std::ptrdiff_t column) const;
+
     /// @brief UTC time YYYY-MM-DD hh:mm[:ss], also with T and Z. @throws ParseException
     [[nodiscard]] GpsTime time(std::ptrdiff_t column) const;
 

@@ -59,6 +59,9 @@
     "gnss.corrections.pco_pcv": {
         "help": "Centres of antennas from the ANTEX file."
     },
+    "tropo.task": {
+        "help": "\"station\" = one station from its observations, \"combine\" = an area from a network and ERA5, see 32.6."
+    },
     "tropo.interval_min": {
         "help": "Length of one mean value [min]. Intervals start at midnight of GPS time."
     },
@@ -85,5 +88,44 @@
     },
     "tropo.reference_file": {
         "help": "Official solution in the format SINEX_TRO, or a list of files. Empty = EUREF and CODE are looked up in download.data_dir."
+    },
+    "tropo.combine.north_deg": {
+        "help": "Northern border of the area [deg]."
+    },
+    "tropo.combine.west_deg": {
+        "help": "Western border [deg], -180 to 180."
+    },
+    "tropo.combine.south_deg": {
+        "help": "Southern border [deg]."
+    },
+    "tropo.combine.east_deg": {
+        "help": "Eastern border [deg]. The area has 1 to 60 degrees in both directions."
+    },
+    "tropo.combine.variant": {
+        "help": "How the wet delays are joined, see below."
+    },
+    "tropo.combine.map_step_deg": {
+        "help": "Distance of points of the map [deg], 0.02 to 1."
+    },
+    "tropo.combine.map_interval_h": {
+        "help": "Time between two maps [h]."
+    },
+    "tropo.combine.map_height_m": {
+        "help": "Height of the map over the sea level [m]. Without it the map follows the terrain of ERA5."
+    },
+    "tropo.combine.network_file": {
+        "help": "Troposphere of a network in the format SINEX_TRO 2.00 with the block SITE/ID. Empty = the file of EUREF is looked up in download.data_dir."
+    },
+    "tropo.combine.era5_file": {
+        "help": "ERA5 with geopotential, temperature and specific humidity on pressure levels, GRIB edition 1. Empty = looked up."
+    },
+    "tropo.combine.terrain_file": {
+        "help": "Geopotential of the ground, GRIB edition 1 with the same grid. Empty = looked up."
+    },
+    "tropo.combine.points_file": {
+        "help": "CSV with the columns name, lat_deg, lon_deg and height_m (over the sea level, not over the ellipsoid)."
+    },
+    "tropo.combine.exclude": {
+        "help": "Beginnings of names of stations that are not used, e.g. [\"PENC\"]."
     }
 }

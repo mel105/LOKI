@@ -1,12 +1,14 @@
 #include <loki/gnss/troposphereFile.hpp>
 
 #include <loki/core/exceptions.hpp>
+#include <loki/core/logger.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/gzipReader.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <sstream>
 
 using namespace loki;
@@ -39,6 +41,32 @@ GpsTime epochOf(const std::string& text, const std::string& where)
     return {date.gpsWeek, 86400.0 * date.gpsDow + seconds};
 }
 
+/// Names of the columns from " TROPO PARAMETER NAMES  TROTOT STDDEV ..."; some centres write PARAMETERS.
+bool takeNames(const std::string& line, std::vector<std::string>& names)
+{
+    std::istringstream words(line);
+    std::string        a, b, c;
+    if (!(words >> a >> b >> c) || a != "TROPO" || b.rfind("PARAMETER", 0) != 0 || c.rfind("NAMES", 0) != 0) return false;
+    for (std::string name; words >> name;) names.push_back(name);
+    return true;
+}
+
+TropoReferenceEpoch readEpoch(std::istringstream& words, const std::vector<std::string>& names, const GpsTime& time)
+{
+    TropoReferenceEpoch e;
+    e.time = time;
+    double value = 0.0;
+    for (std::size_t i = 0; i < names.size() && words >> value; ++i) {
+        constexpr double MM = 1.0e-3;
+        if (names[i] == "TROTOT") e.ztdM = MM * value;
+        else if (names[i] == "TGNTOT") e.gradientNorthM = MM * value;
+        else if (names[i] == "TGETOT") e.gradientEastM = MM * value;
+        else if (names[i] == "IWV") e.iwvKgM2 = value;
+        else if (names[i] == "WMTEMP") e.meanTempK = value;
+    }
+    return e;
+}
+
 } // namespace
 
 TropoReference readTropoReference(const std::filesystem::path& file, const std::vector<std::string>& stations)
@@ -66,10 +94,7 @@ TropoReference readTropoReference(const std::filesystem::path& file, const std::
         if (line.empty() || line.front() == '-' || line.front() == '+') continue;
         std::istringstream words(line);
         if (!solution) {
-            // " TROPO PARAMETER NAMES  TROTOT STDDEV ..."; some centres write PARAMETERS.
-            std::string a, b, c;
-            if (words >> a >> b >> c && a == "TROPO" && b.rfind("PARAMETER", 0) == 0 && c.rfind("NAMES", 0) == 0)
-                for (std::string name; words >> name;) names.push_back(name);
+            takeNames(line, names);
             continue;
         }
         if (line.front() == '*') continue;
@@ -80,23 +105,64 @@ TropoReference readTropoReference(const std::filesystem::path& file, const std::
         if (!out.station.empty() && station != out.station) continue;
         if (names.empty()) throw ParseException("No TROPO PARAMETER NAMES in " + file.string());
         out.station = station;
-        TropoReferenceEpoch e;
-        e.time = epochOf(time, file.string());
-        double value = 0.0;
-        for (std::size_t i = 0; i < names.size() && words >> value; ++i) {
-            constexpr double MM = 1.0e-3;
-            if (names[i] == "TROTOT") e.ztdM = MM * value;
-            else if (names[i] == "TGNTOT") e.gradientNorthM = MM * value;
-            else if (names[i] == "TGETOT") e.gradientEastM = MM * value;
-            else if (names[i] == "IWV") e.iwvKgM2 = value;
-            else if (names[i] == "WMTEMP") e.meanTempK = value;
-        }
+        const TropoReferenceEpoch e = readEpoch(words, names, epochOf(time, file.string()));
         if (std::isfinite(e.ztdM)) out.epochs.push_back(e);
     }
     if (!any) throw ParseException("No block TROP/SOLUTION in " + file.string());
     std::sort(out.epochs.begin(), out.epochs.end(), [](const auto& x, const auto& y) {
         return x.time.totalSeconds() < y.time.totalSeconds();
     });
+    return out;
+}
+
+std::vector<TropoStation> readTropoNetwork(const std::filesystem::path& file)
+{
+    std::istringstream                 in(readGzipText(file.string()));
+    std::string                        line;
+    std::vector<std::string>           names;
+    std::vector<TropoStation>          out;
+    std::map<std::string, std::size_t> index;
+    enum class Block { NONE, SITES, SOLUTION } block = Block::NONE;
+    if (!std::getline(in, line) || line.rfind("%=TRO", 0) != 0)
+        throw ParseException("Not a troposphere file SINEX_TRO: " + file.string());
+    while (std::getline(in, line)) {
+        if (line.rfind("+SITE/ID", 0) == 0) { block = Block::SITES; continue; }
+        if (line.rfind("+TROP/SOLUTION", 0) == 0) { block = Block::SOLUTION; continue; }
+        if (line.empty() || line.front() == '*' || line.front() == '+') continue;
+        if (line.front() == '-') { block = Block::NONE; continue; }
+        std::istringstream words(line);
+        std::string        name;
+        if (block == Block::NONE) {
+            takeNames(line, names);
+        } else if (block == Block::SITES) {
+            // Name, point, DOMES, technique and a description with spaces; then longitude, latitude and heights.
+            constexpr std::size_t NUMBERS = 48;
+            TropoStation          s;
+            if (!(words >> s.name) || line.size() <= NUMBERS) continue;
+            std::istringstream place(line.substr(NUMBERS));
+            if (!(place >> s.lonDeg >> s.latDeg >> s.heightM)) {
+                LOKI_WARNING("The station " + s.name + " has a wrong position in " + file.string() + " and is not used.");
+                continue;
+            }
+            if (s.lonDeg > 180.0) s.lonDeg -= 360.0;
+            // EUREF calls the last column GEOID_HGT, but it is the height over the sea level as in the files of CODE.
+            if (double sea = 0.0; place >> sea) s.seaLevelM = sea;
+            index.emplace(s.name, out.size());
+            out.push_back(std::move(s));
+        } else {
+            std::string time;
+            words >> name >> time;
+            const auto found = index.find(name);
+            if (found == index.end()) continue;     // files of EUREF have a few stations without a position
+            const TropoReferenceEpoch e = readEpoch(words, names, epochOf(time, file.string()));
+            if (std::isfinite(e.ztdM)) out[found->second].epochs.push_back(e);
+        }
+    }
+    if (out.empty() || names.empty()) throw ParseException("No positions of stations or no names of parameters in " + file.string()
+                                                            + ". The file must have the version 2.00.");
+    for (auto& s : out)
+        std::sort(s.epochs.begin(), s.epochs.end(),
+                  [](const auto& x, const auto& y) { return x.time.totalSeconds() < y.time.totalSeconds(); });
     return out;
 }
 

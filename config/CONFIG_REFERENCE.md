@@ -9860,6 +9860,7 @@ semicolons or commas.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `tropo.task` | string | `"station"` | `"station"` = one station from its observations, `"combine"` = an area from a network and ERA5, see 32.6. |
 | `tropo.interval_min` | double | `60.0` | Length of one mean value [min]. Intervals start at midnight of GPS time. |
 | `tropo.gradients` | bool | `true` | Estimate the horizontal gradients. |
 | `tropo.zenith_noise_mm` | double | `5.0` | How fast the zenith delay can change [mm per square root of an hour]. Larger follows fast changes of weather, but with more noise. |
@@ -9910,3 +9911,86 @@ Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RI
 Accuracy on one day (GOPE and WTZR, 15 March 2024, orbits of CODE): ZTD minus EUREF has the mean -0.7 and +0.4 mm and the standard
 deviation 4.3 and 4.4 mm. IWV with the pressure from the weather model ERA5 has the mean 0.3 and 0.1 and the standard deviation
 0.7 kg/m2. The formal accuracy in the protocol (about 1 mm) is too optimistic.
+
+---
+
+## 32.6 Area from GNSS and ERA5 (task combine)
+
+The method of Dousa, Elias et al. (2018): the hydrostatic delay from the weather model, the wet delay from a network of stations.
+It gives maps of ZTD, ZWD and IWV for one day and the delay at any point and height. No observations are needed, only the day:
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "gnss": { "year": 2024, "doy": 75 },
+    "tropo": {
+        "task": "combine",
+        "combine": {
+            "north_deg": 52.0, "west_deg": 11.0, "south_deg": 47.0, "east_deg": 23.0,
+            "points_file": "INPUT/points.csv"
+        }
+    }
+}
+```
+
+`--download` gets the weekly troposphere of EUREF (1 MB, about 400 stations), ERA5 on 13 pressure levels every 3 hours and, once for an area,
+the heights of its terrain. The area above has 1.3 MB for a day. ERA5 needs the account from 32.1 and the accepted licences of the data sets
+"ERA5 hourly data on pressure levels" and "ERA5 hourly data on single levels".
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `tropo.combine.north_deg` | double | `52.0` | Northern border of the area [deg]. |
+| `tropo.combine.west_deg` | double | `11.0` | Western border [deg], -180 to 180. |
+| `tropo.combine.south_deg` | double | `47.0` | Southern border [deg]. |
+| `tropo.combine.east_deg` | double | `23.0` | Eastern border [deg]. The area has 1 to 60 degrees in both directions. |
+| `tropo.combine.variant` | string | `"C"` | How the wet delays are joined, see below. |
+| `tropo.combine.map_step_deg` | double | `0.25` | Distance of points of the map [deg], 0.02 to 1. |
+| `tropo.combine.map_interval_h` | double | `3.0` | Time between two maps [h]. |
+| `tropo.combine.map_height_m` | double | terrain | Height of the map over the sea level [m]. Without it the map follows the terrain of ERA5. |
+| `tropo.combine.network_file` | string | `""` | Troposphere of a network in the format SINEX_TRO 2.00 with the block SITE/ID. Empty = the file of EUREF is looked up in `download.data_dir`. |
+| `tropo.combine.era5_file` | string | `""` | ERA5 with geopotential, temperature and specific humidity on pressure levels, GRIB edition 1. Empty = looked up. |
+| `tropo.combine.terrain_file` | string | `""` | Geopotential of the ground, GRIB edition 1 with the same grid. Empty = looked up. |
+| `tropo.combine.points_file` | string | `""` | CSV with the columns `name`, `lat_deg`, `lon_deg` and `height_m` (over the sea level, not over the ellipsoid). |
+| `tropo.combine.exclude` | array | `[]` | Beginnings of names of stations that are not used, e.g. `["PENC"]`. |
+
+**Variants.** The weight of a source is 1 / sigma^2.
+
+| Variant | Wet delay |
+|---------|-----------|
+| `A` | Only from GNSS, interpolated by kriging. |
+| `B` | GNSS with sigma 5 mm, ERA5 with 10 mm. |
+| `C` | GNSS with the sigma of kriging, which grows with the distance from stations, ERA5 with 10 mm. |
+| `D` | GNSS and ERA5 both with 10 mm. |
+| `E` | Only ERA5. |
+| `F` | ERA5 plus the interpolated differences of GNSS from it. It is not in the article. |
+
+**How it is computed**
+
+- At every station ZWD = ZTD - ZHD, ZHD from the pressure of ERA5 at the height of the station.
+- ZWD is moved to the sea level by the parameter gamma of ERA5 (Dousa and Elias 2014) and interpolated by simple kriging. Its mean is the mean of the
+  stations and its exponential variogram is common for the whole day. Then it is moved to the height of the map or of the point.
+- Exponents: the article prints the step back from the sea level with an inverted exponent, the program uses the correct one.
+- ERA5 is linear in time between its epochs and bilinear between the 4 nearest points of the grid.
+- **Heights of stations**: some in the files of EUREF are wrong by tens of metres. When the geoid of a station differs from GPT3 by more than 10 m, its
+  height over the sea level is computed from GPT3.
+- **Wrong stations** are left out when their mean difference from the surroundings is over 10 mm and over 4 sigma of the others.
+
+**Accuracy** is measured at stations that did not take part: every place alone, a third and a half of the places. Stations closer than 10 km are one place,
+otherwise a neighbour on the same roof would hide the errors. RMS of ZTD in the area above with one place left out:
+
+| Day | A | B | C | D | E (ERA5) | F |
+|-----|---|---|---|---|----------|---|
+| 15 March 2024, dry | 9.3 | 8.1 | 6.1 | 6.7 | 6.3 | 5.7 mm |
+| 10 July 2024, storms | 16.2 | 14.7 | 14.6 | 14.0 | 17.1 | 15.8 mm |
+
+EUREF has only about 25 places there, 100 km and more from each other, so ERA5 helps and variant A is not the best as it was in the article with a dense network.
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `tropo_combine_[date]_protocol.txt` | `PROTOCOLS/` | Inputs, accuracy of all variants, errors of every station, delays at the points. |
+| `tropo_combine_[date]_map.csv` | `CSV/` | ZTD, ZHD, ZWD with its sigma from kriging, ZWD of ERA5 and IWV at the points of the map. |
+| `tropo_combine_[date]_stations.csv` | `CSV/` | Stations and their errors when their place is left out. |
+| `tropo_combine_[date]_times.csv` | `CSV/` | The same errors at every time over all stations. |
+| `tropo_combine_[date]_check.csv` | `CSV/` | Accuracy of all variants. |
+| `tropo_combine_[date]_points.csv` | `CSV/` | ZTD, ZHD, ZWD and IWV at the points of `points_file`. |

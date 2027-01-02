@@ -1,0 +1,29 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "",
+        "year": 2024,
+        "doy": 61
+    },
+    "tropo": {
+        "task": "combine",
+        "combine": {
+            "north_deg": 50.0,
+            "west_deg": 13.0,
+            "south_deg": 47.0,
+            "east_deg": 17.0,
+            "variant": "C",
+            "map_step_deg": 0.25,
+            "map_interval_h": 3.0,
+            "map_height_m": null,
+            "network_file": "INPUT/gnss_combine.tro",
+            "era5_file": "INPUT/gnss_combine_era5.grib",
+            "terrain_file": "INPUT/gnss_combine_terrain.grib",
+            "points_file": "INPUT/gnss_combine_points.csv",
+            "exclude": []
+        }
+    }
+}

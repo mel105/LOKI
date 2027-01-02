@@ -39,4 +39,19 @@ struct TropoReference {
  */
 TropoReference readTropoReference(const std::filesystem::path& file, const std::vector<std::string>& stations);
 
+/// @brief Station of a network with its zenith delays.
+struct TropoStation {
+    std::string                      name;
+    double                           latDeg   {0.0}, lonDeg{0.0};
+    double                           heightM  {0.0};                                        ///< Over the ellipsoid.
+    double                           seaLevelM{std::numeric_limits<double>::quiet_NaN()};   ///< Over the sea level; NaN = not in the file.
+    std::vector<TropoReferenceEpoch> epochs;                                                ///< In the order of time.
+};
+
+/**
+ * @brief Reads all stations of a troposphere file with their positions (SINEX_TRO 2.00, also .gz).
+ * @throws IoException, ParseException
+ */
+std::vector<TropoStation> readTropoNetwork(const std::filesystem::path& file);
+
 } // namespace loki::gnss

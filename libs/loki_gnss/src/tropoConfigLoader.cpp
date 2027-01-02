@@ -28,7 +28,9 @@ TropoAppConfig TropoConfigLoader::load(const std::filesystem::path& jsonPath)
     cfg.gnss.mode        = "static";
     cfg.gnss.spp.enabled = false;
     cfg.gnss.ppp.enabled = true;
-    if (cfg.gnss.download.products.empty())
+    if (cfg.tropo.task == "combine")
+        cfg.gnss.download.products = {"tro"};
+    else if (cfg.gnss.download.products.empty())
         cfg.gnss.download.products = {"obs", "sp3", "clk", "osb", "antex", "tro"};
     return cfg;
 }
@@ -36,6 +38,9 @@ TropoAppConfig TropoConfigLoader::load(const std::filesystem::path& jsonPath)
 TropoConfig TropoConfigLoader::parse(const nlohmann::json& j, const std::filesystem::path& workspace)
 {
     TropoConfig cfg;
+    cfg.task = j.value("task", cfg.task);
+    if (cfg.task != "station" && cfg.task != "combine")
+        throw ConfigException("ConfigLoader: tropo.task must be 'station' or 'combine', got '" + cfg.task + "'.");
     cfg.intervalMin     = j.value("interval_min", cfg.intervalMin);
     cfg.gradients       = j.value("gradients", cfg.gradients);
     cfg.zenithNoiseMm   = j.value("zenith_noise_mm", cfg.zenithNoiseMm);
@@ -57,6 +62,31 @@ TropoConfig TropoConfigLoader::parse(const nlohmann::json& j, const std::filesys
     cfg.era5.enabled = era5.value("enabled", cfg.era5.enabled);
     cfg.era5.file    = path(era5.value("file", std::string{}));
     if (era5.contains("geoid_m") && !era5["geoid_m"].is_null()) cfg.era5.geoidM = era5["geoid_m"].get<double>();
+
+    const nlohmann::json combine = j.value("combine", nlohmann::json::object());
+    TropoCombineConfig&  c       = cfg.combine;
+    c.northDeg     = combine.value("north_deg", c.northDeg);
+    c.westDeg      = combine.value("west_deg", c.westDeg);
+    c.southDeg     = combine.value("south_deg", c.southDeg);
+    c.eastDeg      = combine.value("east_deg", c.eastDeg);
+    c.variant      = combine.value("variant", c.variant);
+    c.mapStepDeg   = combine.value("map_step_deg", c.mapStepDeg);
+    c.mapIntervalH = combine.value("map_interval_h", c.mapIntervalH);
+    c.networkFile  = path(combine.value("network_file", std::string{}));
+    c.era5File     = path(combine.value("era5_file", std::string{}));
+    c.terrainFile  = path(combine.value("terrain_file", std::string{}));
+    c.pointsFile   = path(combine.value("points_file", std::string{}));
+    c.exclude      = combine.value("exclude", c.exclude);
+    if (combine.contains("map_height_m") && !combine["map_height_m"].is_null())
+        c.mapHeightM = combine["map_height_m"].get<double>();
+    constexpr double SMALLEST_DEG = 1.0, LARGEST_DEG = 60.0, FINEST_DEG = 0.02;
+    const double     height = c.northDeg - c.southDeg, width = c.eastDeg - c.westDeg;
+    if (c.northDeg > 85.0 || c.southDeg < -85.0 || c.westDeg < -180.0 || c.eastDeg > 180.0 || height < SMALLEST_DEG
+        || width < SMALLEST_DEG || height > LARGEST_DEG || width > LARGEST_DEG)
+        throw ConfigException("ConfigLoader: the area in tropo.combine must have 1 to 60 degrees in both directions, "
+                              "north over south (at most 85 and -85) and east after west (-180 to 180).");
+    if (c.mapStepDeg < FINEST_DEG || c.mapStepDeg > SMALLEST_DEG || c.mapIntervalH <= 0.0)
+        throw ConfigException("ConfigLoader: tropo.combine.map_step_deg must be in [0.02, 1] and map_interval_h > 0.");
 
     const nlohmann::json reference = j.value("reference_file", nlohmann::json(""));
     if (reference.is_array()) {
