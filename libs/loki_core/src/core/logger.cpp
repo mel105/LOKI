@@ -108,7 +108,8 @@ void Logger::log(LogLevel         level,
     if (level >= LogLevel::WARNING) {
         std::cerr << formatted << '\n';
     } else {
-        std::cout << formatted << '\n';
+        // Through a pipe (LOKI Studio) the lines would wait in a buffer until the end.
+        std::cout << formatted << '\n' << std::flush;
     }
 }
 
