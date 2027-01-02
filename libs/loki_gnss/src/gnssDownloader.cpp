@@ -402,12 +402,17 @@ bool GnssDownloader::_fetchText(const std::string& url, std::string& text,
                                 std::string& error) const
 {
     globalInitCurl();
-    CurlHandle h = makeHandle(url, m_stallTimeoutS, m_netrcFile);
-    curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, &writeToString);
-    curl_easy_setopt(h.get(), CURLOPT_WRITEDATA, &text);
-    const CURLcode rc = curl_easy_perform(h.get());
-    if (rc != CURLE_OK) { error = transferError(h.get(), rc); return false; }
-    return true;
+    for (std::size_t attempt = 0; ; ++attempt) {
+        text.clear();
+        CurlHandle h = makeHandle(url, m_stallTimeoutS, m_netrcFile);
+        curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, &writeToString);
+        curl_easy_setopt(h.get(), CURLOPT_WRITEDATA, &text);
+        const CURLcode rc = curl_easy_perform(h.get());
+        if (rc == CURLE_OK) return true;
+        error = transferError(h.get(), rc);
+        if (attempt == RETRY_PAUSES_S.size() || !connectionDropped(h.get(), rc)) return false;
+        std::this_thread::sleep_for(std::chrono::seconds(RETRY_PAUSES_S[attempt]));
+    }
 }
 
 #else

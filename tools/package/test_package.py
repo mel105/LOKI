@@ -96,9 +96,11 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
                 ok = check(m["id"], studio.run(m["id"], config)) and ok
     if gnss:
         config = studio.call("/api/module?id=gnss")["config"]
-        # These products are on a server without a login.
+        # Only the observations and messages are at BKG, whose server often drops connections; the 9-letter name saves
+        # reading its lists. The products of CODE need no login.
+        config["gnss"]["download"]["station_id"] = "GOPE00CZE"
         config["gnss"]["constellations"] = ["GPS"]
-        config["gnss"]["download"]["orbit_products"] = ["IGS0OPSFIN"]
+        config["gnss"]["download"]["orbit_products"] = ["COD0MGXFIN"]
         store = Path(state["settings"]["workspace"]) / "INPUT" / "GNSS" / "gnss_data"
         if gnss_data and gnss_data.is_dir():
             shutil.copytree(gnss_data, store, dirs_exist_ok=True)
@@ -117,10 +119,12 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
         # Empty paths: the files of the station and day, not the sample.
         iono["gnss"].update({key: config["gnss"][key] for key in ("station", "year", "doy")}, obs_file="", nav_file="")
         iono["gnss"]["ppp"]["osb_file"] = ""
+        iono["gnss"]["download"]["station_id"] = config["gnss"]["download"]["station_id"]
         iono["iono"]["ionex_files"] = []
         ok = check("iono download", studio.run("iono", iono, True), plots=False) and ok
         ok = check("iono", studio.run("iono", iono)) and ok
-        if ppp and gnss_data:
+        # Also after a failure: the next test asks only for what is still missing.
+        if gnss_data and store.is_dir():
             shutil.copytree(store, gnss_data, dirs_exist_ok=True)
         ok = ppp and ok
     return ok
