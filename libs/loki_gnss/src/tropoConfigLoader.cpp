@@ -53,6 +53,11 @@ TropoConfig TropoConfigLoader::parse(const nlohmann::json& j, const std::filesys
     cfg.meteo.file          = path(meteo.value("file", std::string{}));
     cfg.meteo.antennaAboveM = meteo.value("antenna_above_m", cfg.meteo.antennaAboveM);
 
+    const nlohmann::json era5 = j.value("era5", nlohmann::json::object());
+    cfg.era5.enabled = era5.value("enabled", cfg.era5.enabled);
+    cfg.era5.file    = path(era5.value("file", std::string{}));
+    if (era5.contains("geoid_m") && !era5["geoid_m"].is_null()) cfg.era5.geoidM = era5["geoid_m"].get<double>();
+
     const nlohmann::json reference = j.value("reference_file", nlohmann::json(""));
     if (reference.is_array()) {
         for (const auto& f : reference) cfg.referenceFiles.push_back(path(f.get<std::string>()));

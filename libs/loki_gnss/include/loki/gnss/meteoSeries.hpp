@@ -32,6 +32,9 @@ public:
     /// @throws IoException, ParseException, DataException
     explicit MeteoSeries(const std::filesystem::path& csv);
 
+    /// @brief Values computed from a weather model. @throws DataException when empty
+    explicit MeteoSeries(std::vector<MeteoEpoch> epochs);
+
     /// @brief Linear interpolation; NaN outside of the data and in gaps over MAX_GAP_S.
     [[nodiscard]] MeteoEpoch at(const GpsTime& time) const;
 
@@ -39,6 +42,8 @@ public:
     [[nodiscard]] const std::vector<MeteoEpoch>& epochs() const { return m_epochs; }
 
 private:
+    void _sort();
+
     std::vector<MeteoEpoch> m_epochs;
 };
 

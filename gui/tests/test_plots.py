@@ -609,7 +609,13 @@ def program_tables() -> dict:
                 "mjd_gps": MJD, "ztd_mm": [2250 + v for v in a], "pressure_hpa": [950 + v for v in b],
                 "zwd_mm": [100 + v for v in a], "iwv_kg_m2": [15 + v for v in a], "interval_min": [60],
                 "EUR_mjd_gps": MJD[:5], "EUR_difference_ztd_mm": a[:5], "EUR_difference_iwv_kg_m2": b[:5]},
-             ["water", "comparison"])],
+             ["water", "comparison"]),
+            ("tropo_T_weather.csv", {
+                "mjd_gps": MJD[:5], "ztd_mm": [2250 + v for v in a[:5]], "gnss_ztd_mm": [2251, "nan", 2249, 2250, 2252],
+                "zwd_mm": [100 + v for v in a[:5]], "zwd_dousa_elias_mm": [98 + v for v in a[:5]],
+                "iwv_kg_m2": [15 + v for v in a[:5]], "gnss_iwv_kg_m2": [15, "nan", 15, 16, 15],
+                "lambda": [3 + v for v in a[:5]], "gamma": [3.3 + v for v in a[:5]]},
+             ["weather_model", "decay"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),

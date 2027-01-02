@@ -120,17 +120,26 @@ TropoComparison compareTroposphere(const std::vector<TropoInterval>& intervals, 
 
 TropoAnalyzer::TropoAnalyzer(const TropoAppConfig& cfg) : m_cfg(cfg) {}
 
-void TropoAnalyzer::_addWater(TropoFindings& f, const MeteoSeries& meteo) const
+std::vector<WeatherColumn> TropoAnalyzer::_columns(const WeatherProfile& era5, double latRad, double heightM,
+                                                   const TropoFindings& f) const
 {
-    const bool  hasMean = std::any_of(meteo.epochs().begin(), meteo.epochs().end(),
-                                      [](const auto& e) { return std::isfinite(e.meanTempK); });
-    const bool  hasTemperature = std::any_of(meteo.epochs().begin(), meteo.epochs().end(),
-                                            [](const auto& e) { return std::isfinite(e.temperatureK); });
-    const double rise = m_cfg.tropo.meteo.antennaAboveM;
-    if (!hasMean && !hasTemperature && !f.usual)
+    std::vector<WeatherColumn> out;
+    for (const auto& e : era5.epochs()) out.push_back(weatherColumn(e, latRad, heightM, f.geoidM));
+    return out;
+}
+
+void TropoAnalyzer::_addWater(TropoFindings& f, const MeteoSeries& meteo, double riseM, const MeteoSeries* era5) const
+{
+    const auto any = [&meteo](auto member) {
+        return std::any_of(meteo.epochs().begin(), meteo.epochs().end(),
+                           [member](const auto& e) { return std::isfinite(e.*member); });
+    };
+    const bool hasMean = any(&MeteoEpoch::meanTempK), hasTemperature = any(&MeteoEpoch::temperatureK);
+    if (!hasMean && era5 == nullptr && !hasTemperature && !f.usual)
         throw DataException("The file with pressure has no temperature and the grid of the model GPT3 is missing. "
                             "Add the column temperature_c, or run cmake again with an internet connection.");
-    f.meanTemperatureSource = hasMean ? "column mean_temperature_k"
+    f.meanTemperatureSource = era5 != nullptr && (era5 == &meteo || !hasMean) ? "weather model ERA5"
+                            : hasMean ? "column mean_temperature_k"
                             : hasTemperature ? "from the temperature, Bevis 1992" : "model GPT3";
 
     std::size_t missing = 0;
@@ -144,9 +153,11 @@ void TropoAnalyzer::_addWater(TropoFindings& f, const MeteoSeries& meteo) const
                        : f.usual ? f.usual->temperatureK : std::numeric_limits<double>::quiet_NaN();
         constexpr double STANDARD_TEMPERATURE_K = 288.15;       // enough to move the pressure by a few metres
         i.pressureHpa = pressureAtHeight(m.pressureHpa,
-                                         std::isfinite(i.temperatureK) ? i.temperatureK : STANDARD_TEMPERATURE_K, rise);
-        i.meanTempK = hasMean ? m.meanTempK
-                    : hasTemperature ? IwvConverter::surfaceTempToMeanTemp(m.temperatureK) : f.usual->meanTempK;
+                                         std::isfinite(i.temperatureK) ? i.temperatureK : STANDARD_TEMPERATURE_K, riseM);
+        if (hasMean) i.meanTempK = m.meanTempK;
+        else if (era5 != nullptr) i.meanTempK = era5->at(i.time).meanTempK;
+        else if (hasTemperature) i.meanTempK = IwvConverter::surfaceTempToMeanTemp(m.temperatureK);
+        else i.meanTempK = f.usual->meanTempK;
         i.zhdM = SaastamoinenModel::zhdFromPressure(i.pressureHpa, f.latitudeRad, f.heightM);
         i.zwdM = i.ztdM - i.zhdM;
         if (std::isfinite(i.meanTempK)) i.iwvKgM2 = IwvConverter::zwdToIwv(i.zwdM, i.meanTempK);
@@ -154,6 +165,47 @@ void TropoAnalyzer::_addWater(TropoFindings& f, const MeteoSeries& meteo) const
     if (missing > 0)
         LOKI_WARNING("No pressure for " + std::to_string(missing) + " of " + std::to_string(f.intervals.size())
                      + " intervals: the file does not cover them or has a gap over 6 hours. Its times must be UTC.");
+}
+
+void TropoAnalyzer::_compareWeather(TropoFindings& f, const std::vector<WeatherColumn>& columns,
+                                    const MeteoSeries& meteo, double riseM) const
+{
+    constexpr double MINUTE_S = 60.0, LEAST_PART = 0.25, STANDARD_TEMPERATURE_K = 288.15;
+    const double     halfS = 0.5 * MINUTE_S * m_cfg.tropo.intervalMin;
+    const double     first = f.epochs.front().time.totalSeconds(), last = f.epochs.back().time.totalSeconds();
+    const double     stepS = f.epochs.size() > 1 ? (last - first) / static_cast<double>(f.epochs.size() - 1) : 1.0;
+    std::vector<TropoReferenceEpoch> differences, wet;
+    for (const auto& c : columns) {
+        const double t = c.time.totalSeconds();
+        if (t < first - halfS || t > last + halfS) continue;
+        TropoWeather w;
+        w.model = c;
+        double      sum = 0.0;
+        std::size_t n   = 0;
+        for (const auto& e : f.epochs) {
+            if (!e.valid || std::abs(e.time.totalSeconds() - t) > halfS) continue;
+            sum += e.ztdTotalM;
+            ++n;
+        }
+        if (static_cast<double>(n) * stepS >= LEAST_PART * 2.0 * halfS) {
+            w.ztdM             = sum / static_cast<double>(n);
+            const MeteoEpoch m = meteo.at(c.time);
+            const double     p = pressureAtHeight(m.pressureHpa, std::isfinite(m.temperatureK) ? m.temperatureK
+                                                  : STANDARD_TEMPERATURE_K, riseM);
+            w.iwvKgM2 = IwvConverter::zwdToIwv(w.ztdM - SaastamoinenModel::zhdFromPressure(p, f.latitudeRad, f.heightM),
+                                               c.meanTempK);
+        }
+        TropoReferenceEpoch d, model;
+        d.ztdM     = w.ztdM - w.modelZtdM();
+        d.iwvKgM2  = w.iwvKgM2 - c.iwvKgM2;
+        model.ztdM = c.zwdModelM - c.zwdM;
+        differences.push_back(d);
+        wet.push_back(model);
+        f.weather.push_back(w);
+    }
+    f.weatherZtdM    = agreement(differences, [](const auto& d) { return d.ztdM; });
+    f.weatherIwvKgM2 = agreement(differences, [](const auto& d) { return d.iwvKgM2; });
+    f.wetModelM      = agreement(wet, [](const auto& d) { return d.ztdM; });
 }
 
 TropoFindings TropoAnalyzer::run(TropoInputs in) const
@@ -185,16 +237,37 @@ TropoFindings TropoAnalyzer::run(TropoInputs in) const
         model   = Gpt3::fromGrids();
         f.usual = model->at(start.lat * RAD, start.lon * RAD, start.h, dayOfYear(middle));
         f.priorPressureHpa = f.usual->pressureHpa;
+        f.pressureSource   = "GPT3";
     } catch (const FileNotFoundException& ex) {
         LOKI_WARNING(std::string("Without the model GPT3, standard atmosphere is used. ") + ex.what());
     }
-    if (in.meteo) {
-        const MeteoEpoch m = in.meteo->at(middle);
+    std::optional<MeteoSeries> fromEra5;
+    std::vector<WeatherColumn> columns;
+    const auto                 useEra5 = [&](double latRad, double heightM) {
+        columns = _columns(*in.era5, latRad, heightM, f);
+        std::vector<MeteoEpoch> values;
+        for (const auto& c : columns) values.push_back({c.time, c.pressureHpa, c.temperatureK, c.meanTempK});
+        fromEra5.emplace(std::move(values));
+    };
+    if (in.era5) {
+        if (!m_cfg.tropo.era5.geoidM && !f.usual)
+            throw DataException("The heights of ERA5 need the geoid: set tropo.era5.geoid_m, or run cmake again with "
+                                "an internet connection to get the grid of GPT3.");
+        f.geoidM = m_cfg.tropo.era5.geoidM ? *m_cfg.tropo.era5.geoidM : f.usual->undulationM;
+        useEra5(start.lat * RAD, start.h);
+    }
+    // A measured pressure goes first, the weather model is used without it.
+    const double rise  = in.meteo ? m_cfg.tropo.meteo.antennaAboveM : 0.0;
+    const auto   meteo = [&]() -> const MeteoSeries* {
+        return in.meteo ? &*in.meteo : fromEra5 ? &*fromEra5 : nullptr;
+    };
+    if (meteo() != nullptr) {
+        const MeteoEpoch m = meteo()->at(middle);
         if (std::isfinite(m.pressureHpa)) {
             constexpr double STANDARD_TEMPERATURE_K = 288.15;
             f.priorPressureHpa = pressureAtHeight(m.pressureHpa, std::isfinite(m.temperatureK) ? m.temperatureK
-                                                  : STANDARD_TEMPERATURE_K, m_cfg.tropo.meteo.antennaAboveM);
-            f.priorMeasured = true;
+                                                  : STANDARD_TEMPERATURE_K, rise);
+            f.pressureSource = in.meteo ? "file with pressure" : "ERA5";
         }
     }
     cfg.pressureHpa = f.priorPressureHpa;
@@ -220,8 +293,10 @@ TropoFindings TropoAnalyzer::run(TropoInputs in) const
     f.intervals = meanTroposphere(f.epochs, epochStep(obs), m_cfg.tropo.intervalMin);
     if (f.intervals.empty())
         throw DataException("The observations are shorter than half of tropo.interval_min.");
-    if (in.meteo) _addWater(f, *in.meteo);
-    else LOKI_INFO("No file with pressure (tropo.meteo.file), water vapour is not computed.");
+    if (in.era5) useEra5(f.latitudeRad, f.heightM);
+    if (meteo() != nullptr) _addWater(f, *meteo(), rise, fromEra5 ? &*fromEra5 : nullptr);
+    else LOKI_INFO("No pressure (tropo.meteo.file or tropo.era5), water vapour is not computed.");
+    if (in.era5) _compareWeather(f, columns, *meteo(), rise);
     for (auto& r : in.references) {
         TropoComparison c = compareTroposphere(f.intervals, r);
         if (c.differences.empty())

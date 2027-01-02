@@ -76,6 +76,7 @@ Gpt3Values Gpt3::at(double latRad, double lonRad, double hM, double doy) const
         out.temperatureK = t0 + value(n.lapseKkm) / 1000.0 * above;
         out.vapourHpa    = q * p0 / (0.622 + 0.378 * q) * std::pow(decrease, value(n.vapourDecrease) + 1.0);
         out.meanTempK    = value(n.meanTempK);
+        out.undulationM  = n.undulationM;
         return out;
     };
 
@@ -94,6 +95,7 @@ Gpt3Values Gpt3::at(double latRad, double lonRad, double hM, double doy) const
             out.temperatureK += w * n.temperatureK;
             out.vapourHpa += w * n.vapourHpa;
             out.meanTempK += w * n.meanTempK;
+            out.undulationM += w * n.undulationM;
         }
     }
     return out;

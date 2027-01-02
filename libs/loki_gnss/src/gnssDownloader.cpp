@@ -1,19 +1,14 @@
 #include <loki/gnss/gnssDownloader.hpp>
 
+#include "curlHandle.hpp"
+
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
-#include <loki/core/version.hpp>
-
-#ifdef LOKI_GNSS_HAVE_CURL
-#include <curl/curl.h>
-#endif
 
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
-#include <memory>
-#include <mutex>
 #include <regex>
 #include <system_error>
 
@@ -21,12 +16,10 @@ using namespace loki;
 
 namespace loki::gnss {
 
+using namespace curltools;
+
 namespace {
 
-constexpr long CONNECT_TIMEOUT_S = 30;
-constexpr long MAX_REDIRECTS     = 10;
-constexpr long STALL_SPEED_BPS   = 1;       // below this speed for stallTimeout -> abort
-constexpr std::size_t MAX_LISTING_BYTES = 8U * 1024U * 1024U;
 constexpr std::size_t SNIFF_BYTES = 512;
 constexpr unsigned char GZIP_MAGIC_0 = 0x1f;
 constexpr unsigned char GZIP_MAGIC_1 = 0x8b;
@@ -41,12 +34,6 @@ bool endsWith(const std::string& s, const std::string& suffix)
 {
     return s.size() >= suffix.size()
         && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
-
-std::string envOr(const char* name)
-{
-    const char* v = std::getenv(name);
-    return v ? std::string(v) : std::string{};
 }
 
 /// Locates the netrc file libcurl should read (NASA Earthdata credentials).
@@ -66,83 +53,6 @@ std::string findNetrc()
         if (std::filesystem::is_regular_file(c, ec)) return c.string();
     return {};
 }
-
-#ifdef LOKI_GNSS_HAVE_CURL
-
-void globalInitCurl()
-{
-    static std::once_flag once;
-    std::call_once(once, [] {
-        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
-            throw IoException("GnssDownloader: curl_global_init failed.");
-    });
-}
-
-using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
-
-std::size_t writeToStream(char* ptr, std::size_t size, std::size_t nmemb, void* userdata)
-{
-    auto* out = static_cast<std::ofstream*>(userdata);
-    out->write(ptr, static_cast<std::streamsize>(size * nmemb));
-    return out->good() ? size * nmemb : 0;
-}
-
-std::size_t writeToString(char* ptr, std::size_t size, std::size_t nmemb, void* userdata)
-{
-    auto* out = static_cast<std::string*>(userdata);
-    const std::size_t n = size * nmemb;
-    if (out->size() + n > MAX_LISTING_BYTES) return 0;
-    out->append(ptr, n);
-    return n;
-}
-
-CurlHandle makeHandle(const std::string& url, long stallTimeoutS, const std::string& netrc)
-{
-    CurlHandle h(curl_easy_init(), &curl_easy_cleanup);
-    if (!h) throw IoException("GnssDownloader: curl_easy_init failed.");
-    static const std::string userAgent = std::string("loki_gnss/") + VERSION_STRING;
-
-    curl_easy_setopt(h.get(), CURLOPT_URL, url.c_str());
-    curl_easy_setopt(h.get(), CURLOPT_USERAGENT, userAgent.c_str());
-    curl_easy_setopt(h.get(), CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(h.get(), CURLOPT_MAXREDIRS, MAX_REDIRECTS);
-    curl_easy_setopt(h.get(), CURLOPT_FAILONERROR, 1L);
-    curl_easy_setopt(h.get(), CURLOPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_S);
-    curl_easy_setopt(h.get(), CURLOPT_LOW_SPEED_LIMIT, STALL_SPEED_BPS);
-    curl_easy_setopt(h.get(), CURLOPT_LOW_SPEED_TIME, stallTimeoutS);
-    // In-memory cookie engine: NASA Earthdata login sets a session cookie
-    // during the redirect chain cddis -> urs.earthdata -> cddis.
-    curl_easy_setopt(h.get(), CURLOPT_COOKIEFILE, "");
-    curl_easy_setopt(h.get(), CURLOPT_NETRC, static_cast<long>(CURL_NETRC_OPTIONAL));
-    if (!netrc.empty())
-        curl_easy_setopt(h.get(), CURLOPT_NETRC_FILE, netrc.c_str());
-    curl_easy_setopt(h.get(), CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_BASIC));
-
-    const std::string caBundle = envOr("CURL_CA_BUNDLE");
-    if (!caBundle.empty())
-        curl_easy_setopt(h.get(), CURLOPT_CAINFO, caBundle.c_str());
-#ifdef _WIN32
-    // Use the Windows certificate store; MSYS2 libcurl has no fixed CA path.
-    curl_easy_setopt(h.get(), CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
-#endif
-    return h;
-}
-
-// Error text with the HTTP status and the host that answered. The host may differ
-// from the requested one after redirects (cddis -> urs.earthdata.nasa.gov).
-std::string transferError(CURL* h, CURLcode rc)
-{
-    long status = 0;
-    curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
-    const char* effective = nullptr;
-    curl_easy_getinfo(h, CURLINFO_EFFECTIVE_URL, &effective);
-    const std::string host = urlHost(effective != nullptr ? effective : "");
-    if (rc == CURLE_HTTP_RETURNED_ERROR)
-        return httpErrorText(status, host);
-    return std::string(curl_easy_strerror(rc)) + (host.empty() ? "" : " [" + host + "]");
-}
-
-#endif // LOKI_GNSS_HAVE_CURL
 
 const char* statusText(DownloadOutcome::Status s)
 {

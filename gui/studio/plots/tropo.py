@@ -7,6 +7,9 @@ epochs:
 intervals:
     water           pressure, wet delay and water vapour (only with the pressure)
     comparison      differences from the official solutions (only with them)
+weather:
+    weather_model   delay and water vapour of the weather model ERA5 and from GNSS
+    decay           decay of the water vapour and of the wet delay with height (lambda, gamma)
 """
 
 from __future__ import annotations
@@ -32,6 +35,9 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
         yield "zenith", zenith(name, t)
         if "gradient_n_mm" in t:
             yield "gradients", gradients(name, t)
+    elif table_kind("tropo", csv_path) == "_weather":
+        yield "weather_model", weather_model(name, t)
+        yield "decay", decay(name, t)
     else:
         if np.isfinite(t["iwv_kg_m2"]).any():
             yield "water", water(name, t)
@@ -133,4 +139,41 @@ def comparison(name: str, t: Table) -> Figure:
     half = np.timedelta64(int(t.scalar("interval_min") * 30), "s")
     span = style.mjd_to_date(t["mjd_gps"])
     series.finish_time(axes, np.array([span[0] - half, span[-1] + half]))
+    return fig
+
+
+def weather_model(name: str, t: Table) -> Figure:
+    ztd, ours = t["ztd_mm"], t["gnss_ztd_mm"]
+    date = style.mjd_to_date(t["mjd_gps"])
+    d = (ours - ztd)[np.isfinite(ours - ztd)]
+    spread = f", std {np.std(d, ddof=1):.1f} mm" if d.size > 1 else ""
+    summary = (f"GNSS minus ERA5: mean {style.signed(float(np.mean(d)), 1)} mm{spread}, {d.size} times" if d.size
+               else "no time with both")
+    fig, axes = series.stack(f"Weather model ERA5 and GNSS: {name}", summary, 2, 6.0)
+    for ax, model, gnss, what in ((axes[0], ztd, ours, "ZTD [mm]"),
+                                  (axes[1], t["iwv_kg_m2"], t["gnss_iwv_kg_m2"], "IWV [kg/m\N{SUPERSCRIPT TWO}]")):
+        ax.plot(date, model, "o-", color=style.ORANGE, lw=1.0, ms=5, clip_on=False, label="ERA5", zorder=3)
+        ax.plot(date, gnss, "o-", color=style.BLUE, lw=1.4, ms=5, clip_on=False, label="LOKI, GNSS")
+        ax.set_ylabel(what)
+    style.legend_above(axes[0], 2)
+    series.finish_time(axes, date)
+    return fig
+
+
+def decay(name: str, t: Table) -> Figure:
+    date = style.mjd_to_date(t["mjd_gps"])
+    wrong = t["zwd_dousa_elias_mm"] - t["zwd_mm"]
+    fig, axes = series.stack(
+        f"Decay of water vapour with height: {name}",
+        f"wet delay by the model of Dousa and Elias minus ERA5: from {style.signed(float(np.nanmin(wrong)), 1)} "
+        f"to {style.signed(float(np.nanmax(wrong)), 1)} mm", 2, 6.0)
+    axes[0].plot(date, t["lambda"], "o-", color=style.BLUE, lw=1.4, ms=5, clip_on=False, label="\N{GREEK SMALL LETTER LAMDA}, water vapour")
+    axes[0].plot(date, t["gamma"], "o-", color=style.ORANGE, lw=1.4, ms=5, clip_on=False, label="\N{GREEK SMALL LETTER GAMMA}, wet delay")
+    axes[0].set_ylabel("Exponent of pressure")
+    style.legend_above(axes[0], 2)
+    axes[1].plot(date, t["zwd_mm"], "o-", color=style.BLUE, lw=1.4, ms=5, clip_on=False, label="integrated")
+    axes[1].plot(date, t["zwd_dousa_elias_mm"], "o--", color=style.ORANGE, lw=1.4, ms=5, clip_on=False, label="Dousa and Elias 2014")
+    axes[1].set_ylabel("Wet delay ZWD [mm]")
+    style.legend_above(axes[1], 2)
+    series.finish_time(axes, date)
     return fig

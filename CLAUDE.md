@@ -664,7 +664,7 @@ Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/gns
 
 ### loki_tropo -- troposphere from GNSS
 Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/tropo.py`. Parts: 1. GNSS (done), 2. ERA5
-for a point from Copernicus CDS, 3. model Dousa-Elias 2014 and the combination of NWM with GNSS (Dousa et al. 2018).
+for a point from Copernicus CDS with the model Dousa-Elias 2014 (done), 3. combination of NWM with GNSS (Dousa et al. 2018).
 - `TropoAnalyzer` (report in `tropoReport.cpp`) runs `PppSolver` with `smoothed` (position of the whole session held, forward
   and backward run combined) and `filter.gradients` (two states after the ZWD). Both are off in `loki_gnss`, its results are unchanged.
 - IWV = (ZTD - ZHD) * factor(Tm) only with the actual pressure from a CSV (`MeteoSeries`). `Gpt3` is climatology: only the start of PPP
@@ -672,6 +672,14 @@ for a point from Copernicus CDS, 3. model Dousa-Elias 2014 and the combination o
 - `readTropoReference()` reads SINEX_TRO; product `tro` = EUREF weekly (BKG, with IWV) and CODE daily (with gradients).
 - Against EUREF (GOPE, WTZR, DOY 075/2024, hourly means): ZTD -0.7 / +0.4 mm, std 4.3 / 4.4 mm (before: std 8.2 mm for GOPE);
   IWV with the pressure of ERA5: std 0.7 kg/m2. The mask of 5 deg matters: with 10 deg the std is about 1 mm larger.
+
+- ERA5: `WeatherProfile` reads the CSV of CDS (`valid_time,pressureLevel,z,q,t`, 13 levels, 6 h), `weatherColumn()` gives pressure, ZHD, ZWD, IWV, Tm
+  over the station and the decay lambda, gamma with `askneNordiusZwd()`. Heights are geopotential over the geoid: `tropo.era5.geoid_m` or the coarse grid
+  of GPT3 (3 m wrong at GOPE). A measured pressure goes before ERA5. Checked on 2520 points of the world: pressure 0.2 hPa, IWV 0.14 kg/m2
+  against surface fields of ERA5; 13 instead of 37 levels change ZWD by 7 mm rms.
+- `CdsClient`: queue of CDS (POST, poll, results, ZIP by `readZip()`), key from `~/.cdsapirc` or `CDSAPI_RC`. The key goes only to the address in that
+  file, never to a log, a redirection or the file server. Tested against `tests/unit/gnss/cds_server.py`, no network in tests.
+  Downloaded files: `<data_dir>/era5/YYYY/ERA5_N5000E01475_<first>_<last>.csv`. libcurl settings are in `src/curlHandle.hpp`.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -899,7 +907,8 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 0 | loki_gnss GLONASS+BeiDou orbits and SPP | COMPLETE |
 | Faza 0 | loki_gnss_qc: OBS, SP3, CLK, NAV | COMPLETE |
 | Faza 1 | loki_tropo: ZTD, gradients, IWV from GNSS | COMPLETE |
-| Faza 1 | loki_tropo: ERA5 from CDS, combination with NWM | PLANNED |
+| Faza 1 | loki_tropo: ERA5 from CDS, model Dousa-Elias 2014 | COMPLETE |
+| Faza 1 | loki_tropo: combination of NWM with GNSS | PLANNED |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

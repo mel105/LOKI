@@ -40,6 +40,10 @@
             "file": "",
             "antenna_above_m": 0.0
         },
+        "era5": {
+            "enabled": true,
+            "file": ""
+        },
         "reference_file": ""
     }
 }

@@ -64,3 +64,17 @@ loki_add_test_exe(
 )
 target_compile_definitions(test_troposphere PRIVATE
     LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")
+
+loki_add_test_exe(
+    NAME    test_weatherModel
+    SOURCES test_weatherModel.cpp
+    LIBS    loki_gnss loki_core
+)
+
+# The download from the Climate Data Store against a server on this computer.
+find_package(CURL QUIET)
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND CURL_FOUND)
+    add_test(NAME "Climate Data Store: download"
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cds_server.py $<TARGET_FILE:test_weatherModel>)
+endif()

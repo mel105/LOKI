@@ -14,6 +14,7 @@ struct Gpt3Values {
     double temperatureK {0.0};
     double vapourHpa    {0.0};      ///< Pressure of water vapour.
     double meanTempK    {0.0};      ///< Mean temperature weighted by water vapour.
+    double undulationM  {0.0};      ///< Height of the geoid over the ellipsoid, from the coarse grid [m].
 };
 
 /**
