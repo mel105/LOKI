@@ -125,8 +125,9 @@ MODULES: List[Module] = [
            input_start="GNSS/campaign", rinex_input=True),
     Module("iono", "Ionosphere", "gnss", "loki_iono", "loki_iono", "iono.json",
            "Electrons in the ionosphere (TEC) over a GNSS station from two frequencies, the bias of the "
-           "receiver, disturbances (ROTI), comparison with the global maps of CODE.", input_key="gnss.obs_file",
-           input_base="", input_start="GNSS/campaign", rinex_input=True),
+           "receiver, disturbances (ROTI), maps of TEC from several stations, comparison with the global "
+           "maps of CODE.", input_key="gnss.obs_file", input_base="",
+           input_start="GNSS/campaign", rinex_input=True),
 ]
 
 BY_ID: Dict[str, Module] = {m.id: m for m in MODULES}

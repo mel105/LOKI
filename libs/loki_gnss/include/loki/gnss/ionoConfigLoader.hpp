@@ -21,6 +21,9 @@ public:
 
     /// @brief Parses the section "iono"; relative paths start in the workspace.
     static IonoConfig parse(const nlohmann::json& j, const std::filesystem::path& workspace);
+
+    /// @brief Parses the section "iono.map".
+    static IonoMapConfig parseMap(const nlohmann::json& j, const std::filesystem::path& workspace);
 };
 
 } // namespace loki

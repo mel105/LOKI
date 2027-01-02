@@ -61,6 +61,8 @@ add_library(loki_gnss STATIC
     # Ionosphere (loki_iono)
     src/ionexFile.cpp
     src/stationTec.cpp
+    src/tecMapper.cpp
+    src/tecMapAnalyzer.cpp
     src/ionoConfigLoader.cpp
     src/ionoAnalyzer.cpp
     src/ionoReport.cpp

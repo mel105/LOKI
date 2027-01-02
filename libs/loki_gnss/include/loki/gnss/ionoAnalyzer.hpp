@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,12 @@ struct IonoFindings {
     TecAgreement        zenith, samples;
     std::size_t         nRoti{0}, nDisturbed{0};        ///< Values of ROTI, and those over the limit.
 };
+
+/// @brief Bias of a receiver in the header of the maps [ns]; NaN when it is not there or maps is nullptr.
+double receiverBiasInMaps(const IonexFile* maps, GnssSystem system, const std::string& station);
+
+/// @brief Biases that StationTec should take from the maps; empty for receiver_bias = "estimate".
+std::map<GnssSystem, double> knownReceiverBiases(const IonoConfig& cfg, const IonexFile* maps, const std::string& station);
 
 /**
  * @brief Computes TEC over a station, compares it with global maps and writes the protocol and CSV files.

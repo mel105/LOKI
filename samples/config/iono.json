@@ -25,6 +25,7 @@
         "elevation_mask_deg": 15.0
     },
     "iono": {
+        "task": "station",
         "shell_height_km": 450.0,
         "mapping": "mslm",
         "receiver_bias": "estimate",

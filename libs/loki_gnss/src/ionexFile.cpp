@@ -5,7 +5,10 @@
 #include <loki/gnss/gzipReader.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <fstream>
+#include <iomanip>
 #include <limits>
 #include <sstream>
 
@@ -204,6 +207,92 @@ double ionexVtec(const IonexFile& file, const GpsTime& t, double latDeg, double 
     const TecMap& a = *(after - 1);
     const double  f = (s - a.time.totalSeconds()) / (after->time.totalSeconds() - a.time.totalSeconds());
     return f >= 1.0 ? turned(*after) : (1.0 - f) * turned(a) + f * turned(*after);
+}
+
+void writeIonex(const IonexFile& file, const std::string& path, const std::vector<std::string>& comment)
+{
+    const auto& maps = file.tecMaps;
+    if (maps.empty()) throw DataException("There is no map for the IONEX file.");
+    const auto& lats = maps.front().lats;
+    const auto& lons = maps.front().lons;
+    if (lats.size() < 2 || lons.size() < 2) throw DataException("A map for the IONEX file needs at least 2 x 2 points.");
+    for (const auto* list : {&file.tecMaps, &file.rmsMaps})
+        for (const auto& m : *list)
+            if (m.lats != lats || m.lons != lons || m.tec.size() != lats.size())
+                throw DataException("All maps of an IONEX file must have the same grid.");
+
+    std::ostringstream out;
+    const auto         line = [&out](const std::string& text, const std::string& label) {
+        out << std::left << std::setw(static_cast<int>(LABEL_COLUMN)) << text.substr(0, LABEL_COLUMN) << label << "\n";
+    };
+    const auto whole = [](long long v, int width) {
+        std::ostringstream o;
+        o << std::setw(width) << v;
+        return o.str();
+    };
+    const auto decimal = [](double v, int width) {
+        std::ostringstream o;
+        o << std::fixed << std::setprecision(1) << std::setw(width) << v;
+        return o.str();
+    };
+    const auto epoch = [&whole](const GpsTime& t) {
+        using namespace std::chrono;
+        const auto           s    = static_cast<long long>(std::llround(t.totalSeconds()));
+        const long long      rest = s % 86400;
+        const year_month_day date{sys_days{year{1980} / January / 6} + days{s / 86400}};
+        return whole(static_cast<int>(date.year()), 6) + whole(static_cast<unsigned>(date.month()), 6)
+             + whole(static_cast<unsigned>(date.day()), 6) + whole(rest / 3600, 6) + whole(rest / 60 % 60, 6)
+             + whole(rest % 60, 6);
+    };
+    constexpr int EXPONENT = -1;
+    line(decimal(1.0, 8) + std::string(12, ' ') + "IONOSPHERE MAPS     GNSS", "IONEX VERSION / TYPE");
+    for (const auto& c : comment) line(c, "COMMENT");
+    line(epoch(maps.front().time), "EPOCH OF FIRST MAP");
+    line(epoch(maps.back().time), "EPOCH OF LAST MAP");
+    const double span = maps.back().time.totalSeconds() - maps.front().time.totalSeconds();
+    const double step = maps.size() > 1 ? span / static_cast<double>(maps.size() - 1) : 0.0;
+    // 0 = the maps have different distances in time.
+    bool even = true;
+    for (std::size_t i = 1; i < maps.size(); ++i)
+        even = even && std::abs(maps[i].time.totalSeconds() - maps[i - 1].time.totalSeconds() - step) < SAME_TIME_S;
+    line(whole(even ? std::llround(step) : 0, 6), "INTERVAL");
+    line(whole(static_cast<long long>(maps.size()), 6), "# OF MAPS IN FILE");
+    line("  " + file.mappingFunction, "MAPPING FUNCTION");
+    line(decimal(file.baseRadius, 8), "BASE RADIUS");
+    line(whole(2, 6), "MAP DIMENSION");
+    const auto three = [&decimal](double a, double b, double c) { return "  " + decimal(a, 6) + decimal(b, 6) + decimal(c, 6); };
+    line(three(file.mapHeight, file.mapHeight, 0.0), "HGT1 / HGT2 / DHGT");
+    line(three(lats.front(), lats.back(), lats[1] - lats[0]), "LAT1 / LAT2 / DLAT");
+    line(three(lons.front(), lons.back(), lons[1] - lons[0]), "LON1 / LON2 / DLON");
+    line(whole(EXPONENT, 6), "EXPONENT");
+    line("", "END OF HEADER");
+    const auto write = [&](const std::vector<TecMap>& list, const std::string& kind) {
+        for (std::size_t n = 0; n < list.size(); ++n) {
+            const TecMap&     m      = list[n];
+            const std::string number = whole(static_cast<long long>(n + 1), 6);
+            line(number, "START OF " + kind + " MAP");
+            line(epoch(m.time), "EPOCH OF CURRENT MAP");
+            for (std::size_t i = 0; i < lats.size(); ++i) {
+                line("  " + decimal(lats[i], 6) + decimal(lons.front(), 6) + decimal(lons.back(), 6)
+                         + decimal(lons[1] - lons[0], 6) + decimal(file.mapHeight, 6), "LAT/LON1/LON2/DLON/H");
+                for (std::size_t j = 0; j < lons.size(); ++j) {
+                    const double v = m.tec[i][j];
+                    out << whole(std::isfinite(v) ? std::llround(v * std::pow(10.0, -EXPONENT)) : NO_VALUE,
+                                 static_cast<int>(VALUE_WIDTH));
+                    if ((j + 1) % VALUES_PER_LINE == 0 || j + 1 == lons.size()) out << "\n";
+                }
+            }
+            line(number, "END OF " + kind + " MAP");
+        }
+    };
+    write(file.tecMaps, "TEC");
+    write(file.rmsMaps, "RMS");
+    line("", "END OF FILE");
+
+    std::ofstream target(path, std::ios::binary);
+    target << out.str();
+    target.close();
+    if (!target) throw IoException("Cannot write " + path);
 }
 
 } // namespace loki::gnss

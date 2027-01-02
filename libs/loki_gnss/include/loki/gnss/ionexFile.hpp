@@ -3,6 +3,7 @@
 #include <loki/gnss/gnssTypes.hpp>
 
 #include <string>
+#include <vector>
 
 namespace loki::gnss {
 
@@ -36,5 +37,15 @@ void appendIonex(IonexFile& file, const IonexFile& next);
  * @return        NaN outside the time of the maps or where a value is missing.
  */
 double ionexVtec(const IonexFile& file, const GpsTime& t, double latDeg, double lonDeg);
+
+/**
+ * @brief Writes maps in the IONEX 1.0 format, TEC with one decimal.
+ * @param file     Maps of one grid in time order, latitudes from the north; NaN is written as not available.
+ * @param path     File to write.
+ * @param comment  Lines of the description in the header, each at most 60 characters.
+ * @throws IoException when the file cannot be written.
+ * @throws DataException without maps or for maps that are not regular.
+ */
+void writeIonex(const IonexFile& file, const std::string& path, const std::vector<std::string>& comment);
 
 } // namespace loki::gnss

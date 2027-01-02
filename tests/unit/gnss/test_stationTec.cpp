@@ -188,6 +188,16 @@ TEST_CASE("Configuration of loki_iono and the file of maps", "[gnss][iono]")
     CHECK_THROWS_AS(IonoConfigLoader::parse({{"mapping", "cos"}}, "/w"), ConfigException);
     CHECK_THROWS_AS(IonoConfigLoader::parse({{"receiver_bias", "none"}}, "/w"), ConfigException);
     CHECK_THROWS_AS(IonoConfigLoader::parse({{"node_min", 1}}, "/w"), ConfigException);
+    CHECK(c.task == "station");
+    const auto map = [](const nlohmann::json& j) { return IonoConfigLoader::parse({{"task", "map"}, {"map", j}}, "/w"); };
+    CHECK(map({{"stations", {"GOPE00CZE"}}, {"method", "tps"}}).map.method == "tps");
+    CHECK_THROWS_AS(IonoConfigLoader::parse({{"task", "maps"}}, "/w"), ConfigException);
+    CHECK_THROWS_AS(map({{"method", "nearest"}}), ConfigException);
+    CHECK_THROWS_AS(map({{"filter", "all"}}), ConfigException);
+    CHECK_THROWS_AS(map({{"south_deg", 50}, {"north_deg", 40}}), ConfigException);
+    CHECK_THROWS_AS(map({{"lat_step_deg", 0}}), ConfigException);
+    CHECK_THROWS_AS(map({{"idw_points", 0}}), ConfigException);
+    CHECK_THROWS_AS(map({{"step_min", 0}}), ConfigException);
 
     const GnssProductCatalog catalog("/d", "GOPE", "GOPE00CZE", ProductDate::fromYearDoy(2024, 75), {"COD0MGXFIN"});
     const auto               r = catalog.requests(productFromName("ion"));
