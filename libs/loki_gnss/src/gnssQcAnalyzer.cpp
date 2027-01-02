@@ -1,7 +1,9 @@
 #include <loki/gnss/gnssQcAnalyzer.hpp>
 
 #include "qcFormat.hpp"
+#include "qcRating.hpp"
 
+#include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/gnss/signalBands.hpp>
 
@@ -13,6 +15,10 @@ using namespace loki;
 namespace loki::gnss {
 
 using qcreport::fixed;
+using qcrating::atLeast;
+using qcrating::atMost;
+using qcrating::join;
+using qcrating::limitText;
 
 namespace {
 
@@ -21,30 +27,6 @@ bool isSemiCodeless(const SignalQuality& s)
 {
     return s.system == GnssSystem::GPS && s.name.size() == 2
         && (s.name[1] == 'W' || s.name[1] == 'N' || s.name[1] == 'D');
-}
-
-QcVerdict atLeast(double value, const GnssQcLimit& limit)
-{
-    return value < limit.bad ? QcVerdict::BAD : value < limit.warning ? QcVerdict::WARNING : QcVerdict::GOOD;
-}
-
-QcVerdict atMost(double value, const GnssQcLimit& limit)
-{
-    return value > limit.bad ? QcVerdict::BAD : value > limit.warning ? QcVerdict::WARNING : QcVerdict::GOOD;
-}
-
-/// ", limit 95 %" when the verdict is not good.
-std::string limitText(QcVerdict verdict, const GnssQcLimit& limit, int decimals, const std::string& unit)
-{
-    if (verdict == QcVerdict::GOOD) return {};
-    return ", limit " + fixed(verdict == QcVerdict::BAD ? limit.bad : limit.warning, decimals) + unit;
-}
-
-std::string join(const std::vector<std::string>& parts)
-{
-    std::string out;
-    for (const auto& p : parts) out += (out.empty() ? "" : ", ") + p;
-    return out;
 }
 
 } // namespace
@@ -178,21 +160,77 @@ std::vector<QcCheck> rateObservations(const ObsFile& obs, const ObsQualityResult
 
 GnssQcAnalyzer::GnssQcAnalyzer(const GnssQcAppConfig& cfg) : m_cfg(cfg) {}
 
-QcVerdict GnssQcAnalyzer::run(const ObsFile& obs, const NavFile* nav) const
+std::filesystem::path GnssQcAnalyzer::_table(const std::string& name) const
 {
-    const ObsQuality       quality(m_cfg.gnssQc, m_cfg.gnss.constellations, m_cfg.gnss.elevationMaskDeg);
-    const ObsQualityResult result = quality.analyze(obs, nav);
-    const auto             checks = rateObservations(obs, result, m_cfg.gnssQc.limits);
-    for (const auto& c : checks) {
-        const std::string text = c.name + ": " + verdictName(c.verdict) + ", " + c.reason;
-        if (c.verdict == QcVerdict::GOOD) LOKI_INFO(text);
-        else                              LOKI_WARNING(text);
+    return m_cfg.csvDir / ("gnss_qc_" + m_cfg.gnss.station + "_" + name + ".csv");
+}
+
+QcFindings GnssQcAnalyzer::run(const QcInputs& in) const
+{
+    if (in.obs == nullptr && in.sp3 == nullptr && in.clk == nullptr)
+        throw DataException("Nothing to check: there is no OBS, SP3 or CLK file.");
+    const GnssQcLimits& limits  = m_cfg.gnssQc.limits;
+    const auto&         systems = m_cfg.gnss.constellations;
+    QcFindings          f;
+    // Products must cover the observations.
+    const auto covers = [&in](const GpsTime& first, const GpsTime& last) -> QcCheck {
+        const double from = in.obs->epochs.front().time.totalSeconds(), to = in.obs->epochs.back().time.totalSeconds();
+        const double missing = std::max(0.0, first.totalSeconds() - from) + std::max(0.0, to - last.totalSeconds());
+        constexpr double SHORT_S = 300.0;      // the clock of the midnight is in the next file
+        if (missing <= SHORT_S) return {"Time of observations", QcVerdict::GOOD, "covered"};
+        return {"Time of observations", QcVerdict::BAD,
+                "not covered: " + fixed(std::min(missing, to - from) / 60.0, 0) + " of " + fixed((to - from) / 60.0, 0) + " min"};
+    };
+
+    if (in.obs != nullptr) {
+        const ObsQuality quality(m_cfg.gnssQc, systems, m_cfg.gnss.elevationMaskDeg);
+        f.observations = quality.analyze(*in.obs, in.nav);
+        f.files.push_back({"OBS", rateObservations(*in.obs, *f.observations, limits)});
     }
-    _writeProtocol(obs, result, checks);
-    _writeTables(result);
-    const QcVerdict worst = worstVerdict(checks);
-    LOKI_INFO("OBS file: " + verdictName(worst));
-    return worst;
+    SatelliteClocks clocks;
+    if (in.sp3 != nullptr) {
+        LOKI_INFO("Computing an orbit of every satellite...");
+        f.orbits    = OrbitQuality(limits.positionErrorM.warning, systems).analyze(*in.sp3);
+        auto checks = rateOrbits(*f.orbits, limits);
+        if (in.obs != nullptr) checks.push_back(covers(f.orbits->epochs.front(), f.orbits->epochs.back()));
+        clocks = clocksOf(*in.sp3);
+        if (in.clk == nullptr && !clocks.empty()) {
+            f.clocks = ClockQuality(limits.clockJumpNs.warning, systems).analyze(clocks);
+            for (QcCheck& c : rateClocks(*f.clocks, nullptr, limits)) {
+                c.name = "Clocks: " + c.name;
+                checks.push_back(std::move(c));
+            }
+        }
+        f.files.push_back({"SP3", std::move(checks)});
+    }
+    if (in.clk != nullptr) {
+        const SatelliteClocks own = clocksOf(*in.clk);
+        f.clocks                  = ClockQuality(limits.clockJumpNs.warning, systems).analyze(own);
+        const ClockAgreement agreement = compareClocks(own, clocks);
+        auto checks = rateClocks(*f.clocks, agreement.nCompared > 0 ? &agreement : nullptr, limits);
+        if (in.obs != nullptr) checks.push_back(covers(f.clocks->first, f.clocks->last));
+        f.files.push_back({"CLK", std::move(checks)});
+        clocks = own;
+    }
+    if (in.nav != nullptr && in.sp3 != nullptr) {
+        f.broadcast = compareBroadcast(*in.nav, *in.sp3, clocks, in.antex, systems);
+        f.files.push_back({"NAV", rateBroadcast(*f.broadcast, limits)});
+    }
+
+    for (const QcFile& file : f.files) {
+        for (const auto& c : file.checks) {
+            const std::string text = file.kind + " " + c.name + ": " + verdictName(c.verdict) + ", " + c.reason;
+            if (c.verdict == QcVerdict::GOOD) LOKI_INFO(text);
+            else                              LOKI_WARNING(text);
+        }
+    }
+    _writeProtocol(in, f);
+    if (f.observations) _writeObservationTables(*f.observations);
+    if (f.orbits) _writeOrbitTables(*f.orbits);
+    if (f.clocks) _writeClockTable(*f.clocks);
+    if (f.broadcast) _writeBroadcastTable(*f.broadcast);
+    for (const QcFile& file : f.files) LOKI_INFO(file.kind + " file: " + verdictName(worstVerdict(file.checks)));
+    return f;
 }
 
 } // namespace loki::gnss

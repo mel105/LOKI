@@ -124,6 +124,19 @@ void Sp3Parser::parseHeader(std::istream& stream, Sp3File& out,
             else if (line[1] == 'c' || line[1] == 'C') out.version = Sp3Version::SP3C;
             else if (line[1] == 'd' || line[1] == 'D') out.version = Sp3Version::SP3D;
 
+            // Names in fixed columns: system 47-51, kind of orbit 53-55, agency 57-60.
+            const auto word = [&line](std::size_t column, std::size_t length) {
+                std::istringstream iss(line.size() > column ? line.substr(column, length) : std::string{});
+                std::string        text;
+                iss >> text;
+                return text;
+            };
+            if (line[1] != '#') {
+                out.coordinateSystem = word(46, 5);
+                out.orbitType        = word(52, 3);
+                out.agency           = word(56, 4);
+            }
+
             // Second header line "## week sow interval ...":
             // interval is at fixed position -- parse if it starts with "##".
             if (line.size() > 1 && line[1] == '#') {
@@ -135,18 +148,6 @@ void Sp3Parser::parseHeader(std::istream& stream, Sp3File& out,
                 if (iss >> week >> sow >> interval)
                     out.interval = interval;
             }
-            continue;
-        }
-
-        // %c line: coordinate system at fixed columns.
-        // "%c M  cc GPS ccc cccc ..."  -- coord system token 4 in the line.
-        if (!line.empty() && line[0] == '%' && line.size() > 1 && line[1] == 'c') {
-            // Coordinate system: token starting at col 46 (0-based) in SP3-c/d.
-            // More robustly: 4th whitespace-separated token.
-            std::istringstream iss(line.substr(2));
-            std::string t1, t2, t3, coordSys;
-            if (iss >> t1 >> t2 >> t3 >> coordSys)
-                out.coordinateSystem = coordSys;
             continue;
         }
 
@@ -209,6 +210,15 @@ bool Sp3Parser::parsePosRecord(const std::string& line, Sp3SatState& state)
     } else {
         state.clk = clk;   // [microseconds]
     }
+
+    // Optional flags in fixed columns 75, 76, 79 and 80.
+    const auto flag = [&line](std::size_t column, char letter) {
+        return line.size() > column && line[column] == letter;
+    };
+    state.clockEvent     = flag(74, 'E');
+    state.clockPredicted = flag(75, 'P');
+    state.maneuver       = flag(78, 'M');
+    state.orbitPredicted = flag(79, 'P');
 
     // Optional sigma fields.
     double sx = 0.0, sy = 0.0, sz = 0.0, sc = 0.0;

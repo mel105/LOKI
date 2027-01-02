@@ -48,3 +48,11 @@ loki_add_test_exe(
     SOURCES test_obsQuality.cpp
     LIBS    loki_gnss loki_core
 )
+
+loki_add_test_exe(
+    NAME    test_productQuality
+    SOURCES test_productQuality.cpp
+    LIBS    loki_gnss loki_geodesy loki_core
+)
+target_compile_definitions(test_productQuality PRIVATE
+    LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")

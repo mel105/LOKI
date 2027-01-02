@@ -36,8 +36,13 @@ add_library(loki_gnss STATIC
     src/gnssQcConfigLoader.cpp
     src/signalBands.cpp
     src/obsQuality.cpp
+    src/seriesCheck.cpp
+    src/orbitQuality.cpp
+    src/clockQuality.cpp
+    src/broadcastQuality.cpp
     src/gnssQcAnalyzer.cpp
     src/gnssQcReport.cpp
+    src/gnssQcProducts.cpp
 )
 
 target_include_directories(loki_gnss
@@ -46,12 +51,14 @@ target_include_directories(loki_gnss
         $<INSTALL_INTERFACE:include>
 )
 
+find_package(Threads REQUIRED)
 target_link_libraries(loki_gnss
     PUBLIC
         loki_core
         loki_geodesy
     PRIVATE
         -lz
+        Threads::Threads
 )
 
 # libcurl is optional: without it loki_gnss builds, but --download reports

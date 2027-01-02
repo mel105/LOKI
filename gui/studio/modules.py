@@ -116,8 +116,8 @@ MODULES: List[Module] = [
            "GNSS processing: SPP and PPP.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),
     Module("gnss_qc", "GNSS quality control", "gnss", "loki_gnss_qc", "loki_gnss_qc", "gnss_qc.json",
-           "Is the observation file good enough? Missing data, interruptions of the phase, jumps of "
-           "the clock, multipath and strength of signals.", input_key="gnss.obs_file", input_base="",
+           "Are the files good enough? Observations (missing data, interruptions, multipath), precise "
+           "orbits and clocks (SP3, CLK), and messages of satellites (NAV) against them.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),
 ]
 

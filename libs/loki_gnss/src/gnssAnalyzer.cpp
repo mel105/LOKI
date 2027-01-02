@@ -8,12 +8,11 @@
 #include <loki/gnss/gnssProtocol.hpp>
 #include <loki/gnss/plotGnss.hpp>
 #include <loki/gnss/gnssCsvExport.hpp>
-#include <loki/gnss/sp3Parser.hpp>
-#include <loki/gnss/clkParser.hpp>
 #include <loki/gnss/antexParser.hpp>
 #include <loki/gnss/sp3Orbit.hpp>
 #include <loki/gnss/pppSolver.hpp>
 #include <loki/gnss/relativity.hpp>
+#include <loki/gnss/gnssSession.hpp>
 #include <loki/gnss/sessionMerge.hpp>
 #include <loki/gnss/obsBiasParser.hpp>
 #include <loki/geodesy/coordTransform.hpp>
@@ -168,21 +167,8 @@ std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
 {
     const GnssPppConfig& pppCfg = m_cfg.gnss.ppp;
 
-    LOKI_INFO("PPP: loading SP3: " + pppCfg.sp3File);
-    Sp3Parser sp3Parser;
-    Sp3File sp3 = sp3Parser.parseGz(pppCfg.sp3File);
-
-    LOKI_INFO("PPP: loading CLK: " + pppCfg.clkFile);
-    ClkParser clkParser;
-    ClkFile clk = clkParser.parseGz(pppCfg.clkFile);
-
-    for (const auto& day : m_cfg.gnss.extraDays) {
-        if (day.sp3File.empty() || day.clkFile.empty()) continue;
-        LOKI_INFO("PPP: loading SP3: " + day.sp3File);
-        appendSp3(sp3, sp3Parser.parseGz(day.sp3File));
-        LOKI_INFO("PPP: loading CLK: " + day.clkFile);
-        appendClk(clk, clkParser.parseGz(day.clkFile));
-    }
+    Sp3File sp3 = loadOrbits(m_cfg.gnss);
+    ClkFile clk = loadClocks(m_cfg.gnss);
 
     LOKI_INFO("PPP: SP3 epochs: " + std::to_string(sp3.epochs.size())
               + "  CLK records: " + std::to_string(clk.records.size()));

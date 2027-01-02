@@ -405,6 +405,10 @@ struct Sp3SatState {
     double     sigClk{0.0};               ///< Clock sigma [picoseconds], 0 = absent.
     bool       clockMissing{false};       ///< True if clock = 999999.999999 sentinel.
     bool       posMissing{false};         ///< True if position record absent this epoch.
+    bool       clockEvent{false};         ///< Flag E: the clock jumped since the previous epoch.
+    bool       clockPredicted{false};     ///< Flag P after the clock.
+    bool       maneuver{false};           ///< Flag M: manoeuvre since the previous epoch.
+    bool       orbitPredicted{false};     ///< Flag P after the position.
 };
 
 /// @brief One SP3 epoch: timestamp + all satellite states.

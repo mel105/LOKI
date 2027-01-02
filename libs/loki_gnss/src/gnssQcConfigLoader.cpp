@@ -32,10 +32,11 @@ GnssQcAppConfig GnssQcConfigLoader::load(const std::filesystem::path& jsonPath)
     const nlohmann::json j = ConfigLoader::loadBase(jsonPath, cfg);
     cfg.gnss   = GnssConfigLoader::parse(j.value("gnss", nlohmann::json::object()), cfg.workspace);
     cfg.gnssQc = parse(j.value("gnss_qc", nlohmann::json::object()));
-    // Only the OBS and NAV files are read; the processing tasks belong to loki_gnss.
+    // The processing tasks belong to loki_gnss, but the same products are looked up and downloaded.
     cfg.gnss.task        = "parse";
     cfg.gnss.spp.enabled = false;
-    cfg.gnss.ppp.enabled = false;
+    cfg.gnss.ppp.enabled = true;
+    if (cfg.gnss.download.products.empty()) cfg.gnss.download.products = {"obs", "nav", "sp3", "clk"};
     return cfg;
 }
 
@@ -59,6 +60,15 @@ GnssQcConfig GnssQcConfigLoader::parse(const nlohmann::json& j)
     readLimit(limits, "multipath_m", false, cfg.limits.multipathM);
     readLimit(limits, "signal_dbhz", true, cfg.limits.signalDbHz);
     readLimit(limits, "header_position_m", false, cfg.limits.headerPositionM);
+    readLimit(limits, "products_percent", true, cfg.limits.productsPercent);
+    readLimit(limits, "orbit_fit_m", false, cfg.limits.orbitFitM);
+    readLimit(limits, "position_error_m", false, cfg.limits.positionErrorM);
+    readLimit(limits, "clock_jump_ns", false, cfg.limits.clockJumpNs);
+    readLimit(limits, "clock_difference_ns", false, cfg.limits.clockDifferenceNs);
+    readLimit(limits, "broadcast_range_m", false, cfg.limits.broadcastRangeM);
+    cfg.limits.satellitesPercent = limits.value("satellites_percent", cfg.limits.satellitesPercent);
+    if (cfg.limits.positionErrorM.warning <= 0.0 || cfg.limits.clockJumpNs.warning <= 0.0)
+        throw ConfigException("ConfigLoader: gnss_qc.limits: position_error_m and clock_jump_ns must be > 0.");
     return cfg;
 }
 

@@ -19,6 +19,16 @@ struct SatState {
 };
 
 /**
+ * @brief Navigation message that KeplerOrbit::compute() uses at a time.
+ */
+struct BroadcastMessage {
+    bool   found{false};
+    bool   healthy{false};
+    double ageS{0.0};               ///< Time from the reference time of the orbit (toe) [s].
+    double groupDelayS{0.0};        ///< Subtracted from SatState::clkBias for single-frequency receivers [s].
+};
+
+/**
  * @brief Satellite orbit computation from broadcast navigation messages.
  *
  * Implements:
@@ -68,6 +78,9 @@ public:
      */
     static SatState computeGlo(const GloBroadcastEph& eph,
                                 const GpsTime& t);
+
+    /// @brief Describes the message that compute() selects.
+    static BroadcastMessage message(const NavFile& nav, GnssSystem system, int prn, const GpsTime& t);
 
     /**
      * @brief Selects the best ephemeris and computes satellite state.

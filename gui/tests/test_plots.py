@@ -576,7 +576,28 @@ def program_tables() -> dict:
             ("gnss_qc_T_directions.csv", {
                 "signal": ["G1C", "G1C", "G2W", "E1C"], "elevation_deg": [2.5, 87.5, 42.5, 42.5],
                 "azimuth_deg": [5, 355, 185, 185], "multipath_m": [0.5, "nan", 0.3, 0.2],
-                "strength_dbhz": [30, 50, "nan", 45]}, ["sky"])],
+                "strength_dbhz": [30, 50, "nan", 45]}, ["sky"]),
+            ("gnss_qc_T_orbits.csv", gnss_qc_products(
+                ("up_m", "along_m", "across_m"),
+                {"positions_percent": [100, 90], "rms_up_m": [0.3, 20], "rms_along_m": [0.3, 40],
+                 "rms_across_m": [0.2, 1], "sunlight_m2_kg": [0.02, 0.01], "wrong_satellite": ["G01"],
+                 "wrong_mjd_gps": [60384], "wrong_m": [0.4]}), ["orbits", "orbits_gps", "orbits_galileo"]),
+            ("gnss_qc_T_elements.csv", gnss_qc_elements(),
+             ["constellation", "elements_gps", "elements_galileo"]),
+            ("gnss_qc_T_clocks.csv", gnss_qc_products(
+                ("point_ns",),
+                {"values_percent": [100, 90], "offset_us": [100, -5], "drift_ns_day": [3, 0.1],
+                 "noise_ns": [0.01, 0.002], "jump_satellite": ["E02", "all"], "jump_mjd_gps": [60384.1, 60384.2],
+                 "jump_ns": [5, 100], "jump_single": [1, 0], "gap_satellite": ["G01"],
+                 "gap_start_mjd_gps": [60384.3], "gap_end_mjd_gps": [60384.4]}),
+             ["clocks", "clocks_gps", "clocks_galileo"]),
+            # No clock of E02 is known.
+            ("gnss_qc_T_navigation.csv", gnss_qc_products(
+                ("up_m", "along_m", "across_m", "clock_m", "distance_m"),
+                {"rms_up_m": [0.3, 0.2], "rms_along_m": [0.3, 0.4], "rms_across_m": [0.2, 1], "rms_clock_m": [0.4, "nan"],
+                 "rms_distance_m": [0.3, "nan"], "no_message_percent": [0, 20], "unhealthy_percent": [0, 0],
+                 "antennas": [1]}, unknown=("clock_m", "distance_m")),
+             ["navigation", "navigation_gps", "navigation_galileo"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -625,6 +646,25 @@ def gnss_qc_signals() -> dict:
             "strength_dbhz": [45, 35, "nan"], "ring_signal": ["G1C", "G1C", "G2W", "E1C"],
             "ring_elevation_deg": [12.5, 17.5, 12.5, 12.5], "ring_multipath_m": [0.5, 0.4, 0.6, "nan"],
             "ring_strength_dbhz": [35, 38, 20, 36]}
+
+
+def gnss_qc_products(points, rest, unknown=()) -> dict:
+    """G01 and E02 with one value in an hour; the columns unknown are missing for E02."""
+    n = 24
+    return {"satellite": ["G01", "E02"], "point_satellite": ["G01"] * n + ["E02"] * n,
+            "point_mjd_gps": [60384 + i / 24 for i in range(n)] * 2,
+            **{c: [math.sin(i / 3) for i in range(n)] + (["nan"] * n if c in unknown else [0.1] * n) for c in points},
+            **rest}
+
+
+def gnss_qc_elements() -> dict:
+    n = 24
+    turn = [(40 + 30 * i) % 360 for i in range(n)]
+    return {"satellite": ["G01"] * n + ["E02"] * n, "mjd_gps": [60384 + i / 24 for i in range(n)] * 2,
+            "semi_major_axis_km": [26560 + math.sin(i) for i in range(n)] + [29600] * n,
+            "eccentricity": [0.01] * n + [0.0002] * n, "inclination_deg": [55] * n + [56] * n,
+            "node_deg": [40 - i / 500 for i in range(n)] + [160] * n,
+            "perigee_deg": [359.9 + i / 100 for i in range(n)] + [20] * n, "argument_of_latitude_deg": turn * 2}
 
 
 def tide_series(points=("A", "B"), days=5, ocean=True) -> dict:

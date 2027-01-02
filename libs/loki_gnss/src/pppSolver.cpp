@@ -157,29 +157,10 @@ double PppSolver::osbCorrection(GnssSystem system, int prn,
 bool PppSolver::ifPco(const AntennaCalib& cal, GnssSystem system,
                       std::array<double, 3>& pcoM)
 {
-    const char* lbl1 = nullptr;
-    const char* lbl2 = nullptr;
-    double alpha = 0.0, beta = 0.0;
-    if (system == GnssSystem::GPS) {
-        lbl1 = "G01"; lbl2 = "G02"; alpha = GPS_ALPHA; beta = GPS_BETA;
-    } else if (system == GnssSystem::GALILEO) {
-        lbl1 = "E01"; lbl2 = "E05"; alpha = GAL_ALPHA; beta = GAL_BETA;
-    } else {
-        return false;
-    }
-
-    const AntennaFreq* f1 = nullptr;
-    const AntennaFreq* f2 = nullptr;
-    for (const auto& f : cal.freqs) {
-        if (f.obsCode == lbl1) f1 = &f;
-        else if (f.obsCode == lbl2) f2 = &f;
-    }
-    if (!f1 || !f2) return false;
-
-    constexpr double MM_TO_M = 1.0e-3;
-    pcoM = {(alpha * f1->pcoN - beta * f2->pcoN) * MM_TO_M,
-            (alpha * f1->pcoE - beta * f2->pcoE) * MM_TO_M,
-            (alpha * f1->pcoU - beta * f2->pcoU) * MM_TO_M};
+    if (system != GnssSystem::GPS && system != GnssSystem::GALILEO) return false;
+    const auto offset = ionosphereFreeOffset(cal, system);
+    if (!offset) return false;
+    pcoM = {offset->x(), offset->y(), offset->z()};
     return true;
 }
 
@@ -219,21 +200,16 @@ double PppSolver::satPcoCorrection(GnssSystem system, int prn,
     const auto sunArr = SolidTidesModel::sunEcef(t.week, t.sow);
     const Eigen::Vector3d sun{sunArr[0], sunArr[1], sunArr[2]};
 
-    const Eigen::Vector3d ez = -rs.normalized();
-    const Eigen::Vector3d es = (sun - rs).normalized();
-    const Eigen::Vector3d eyRaw = ez.cross(es);
-    if (eyRaw.norm() < 1.0e-12) return 0.0;
-    const Eigen::Vector3d ey = eyRaw.normalized();
-    const Eigen::Vector3d ex = ey.cross(ez);
-
-    const Eigen::Vector3d pcoEcef = pco[0] * ex + pco[1] * ey + pco[2] * ez;
+    const Eigen::Matrix3d axes = satelliteAxes(rs, sun);
+    if (!axes.allFinite() || axes.col(1).norm() < 0.5) return 0.0;   // the Sun is exactly in the nadir line
+    const Eigen::Vector3d pcoEcef = axes * Eigen::Vector3d{pco[0], pco[1], pco[2]};
     const Eigen::Vector3d los =
         (Eigen::Vector3d{rcv[0], rcv[1], rcv[2]} - rs).normalized();
 
     // Satellite PCV: NOAZI row at the nadir angle (azimuth-dependent rows
     // need the actual yaw attitude, which is not modelled).
     constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
-    const double nadirDeg = std::acos(std::clamp(los.dot(ez), -1.0, 1.0)) * RAD_TO_DEG;
+    const double nadirDeg = std::acos(std::clamp(los.dot(axes.col(2)), -1.0, 1.0)) * RAD_TO_DEG;
 
     return -pcoEcef.dot(los) + ifPcv(*cal, system, nadirDeg, NOAZI);
 }

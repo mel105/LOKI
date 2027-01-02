@@ -742,6 +742,199 @@ def gnss_observations(rng: random.Random) -> None:
         label("", "END OF HEADER")], rows)
 
 
+def gnss_products(rng: random.Random) -> None:
+    """SP3, CLK and NAV files of 16 invented GLONASS satellites for 12 hours, with several faults.
+
+    SP3: R05 is 0.5 m off at 04:00, R09 is missing from 06:00 to 07:15. CLK: the clock of R12 jumps
+    by 8 ns at 08:00, R03 is missing for an hour. NAV: one message of R14 is 40 m off.
+    """
+    gm, radius, j2, rate = 3.986004415e14, 6378136.3, 1.0826355e-3, 7.292115e-5
+    c22, s22 = 1.5745e-6, -9.0387e-7
+    c30, c31, s31, c32, s32, c33, s33 = 2.5324e-6, 2.1924e-6, 2.680e-7, 3.090e-7, -2.114e-7, 1.006e-7, 1.972e-7
+    pole = math.radians(0.0056 / 3600), math.radians(0.2699 / 3600)             # IERS, 2024-03-01
+    start, step, n_epochs = dt.datetime(2024, 3, 1), 900, 49
+    day0 = (start - dt.datetime(2000, 1, 1, 12)).total_seconds() / 86400
+    leap = 18                                                                   # GPS - UTC
+
+    def sidereal(t):                                                            # t = GPS seconds from the start
+        days = day0 + (t - leap) / 86400
+        return math.radians((280.46061837 + 360.98564736629 * days) % 360)
+
+    def axis_shift(t):
+        """Angles of precession and nutation since the start, so that the integration has a fixed system."""
+        def angles(days):
+            node, sun, moon = (math.radians(a + b * days) for a, b in (
+                (125.045, -0.0529538), (280.466, 0.98564736), (218.317, 13.17639648)))
+            psi = -17.20 * math.sin(node) - 1.32 * math.sin(2 * sun) - 0.23 * math.sin(2 * moon)
+            eps = 9.20 * math.cos(node) + 0.57 * math.cos(2 * sun) + 0.10 * math.cos(2 * moon)
+            return [math.radians(a / 3600) for a in (46.12 * days / 365.25, 0.3978 * psi + 20.042 * days / 365.25, eps)]
+        return [b - a for a, b in zip(angles(day0), angles(day0 + t / 86400))]
+
+    def sun_moon(t):
+        """Vectors [m] in the system of the equator of date, 0.01 deg and 0.1 deg."""
+        days = day0 + t / 86400
+        sine, cosine = (lambda x: math.sin(math.radians(x))), (lambda x: math.cos(math.radians(x)))
+        tilt = 23.439 - 4e-7 * days
+        g = 357.529 + 0.98560028 * days
+        sun = (280.459 + 0.98564736 * days + 1.915 * sine(g) + 0.020 * sine(2 * g), 0.0,
+               1.495978707e11 * (1.00014 - 0.01671 * cosine(g) - 0.00014 * cosine(2 * g)))
+        l, m, d, f = (218.316 + 13.17639648 * days, 134.963 + 13.06499295 * days,
+                      297.850 + 12.19074912 * days, 93.272 + 13.22935024 * days)
+        moon = (l + 6.289 * sine(m) + 1.274 * sine(2 * d - m) + 0.658 * sine(2 * d) + 0.214 * sine(2 * m)
+                - 0.186 * sine(g) - 0.114 * sine(2 * f), 5.128 * sine(f) + 0.281 * sine(m + f) + 0.278 * sine(m - f),
+                1000 * (385001 - 20905 * cosine(m) - 3699 * cosine(2 * d - m) - 2956 * cosine(2 * d)))
+        out = []
+        for lon, lat, r in (sun, moon):
+            x, y, z = r * cosine(lat) * cosine(lon), r * cosine(lat) * sine(lon), r * sine(lat)
+            out.append(of_date((x, y * cosine(tilt) - z * sine(tilt), y * sine(tilt) + z * cosine(tilt)), t, -1))
+        return out
+
+    def of_date(v, t, sign=1):
+        """From the system of the integration to the equator of date, or back with sign -1."""
+        m, n, e = (sign * a for a in axis_shift(t))
+        return v[0] - m * v[1] - n * v[2], v[1] + m * v[0] - e * v[2], v[2] + n * v[0] + e * v[1]
+
+    def turn(v, angle):
+        return (v[0] * math.cos(angle) + v[1] * math.sin(angle), -v[0] * math.sin(angle) + v[1] * math.cos(angle), v[2])
+
+    def fixed(v, t):
+        """From the system of the integration to the one fixed to the Earth."""
+        x, y, z = turn(of_date(v, t), sidereal(t))
+        return x + pole[0] * z, y - pole[1] * z, z - pole[0] * x + pole[1] * y
+
+    def outer(t, p):
+        """Attraction of the Sun and the Moon against the one of the Earth."""
+        out = [0.0, 0.0, 0.0]
+        for body, mass in zip(sun_moon(t), (1.32712440018e20, 4.9028e12)):
+            d = [b - x for b, x in zip(body, p)]
+            a, b = mass / math.hypot(*d) ** 3, mass / math.hypot(*body) ** 3
+            out = [o + a * u - b * v for o, u, v in zip(out, d, body)]
+        return out
+
+    def acceleration(t, position):
+        p = of_date(position, t)
+        r = math.hypot(*p)
+        k, z2 = 1.5 * j2 * (radius / r) ** 2, 5 * (p[2] / r) ** 2
+        central = -gm / r ** 3
+        a = [central * p[0] * (1 + k * (1 - z2)), central * p[1] * (1 + k * (1 - z2)), central * p[2] * (1 + k * (3 - z2))]
+        angle = sidereal(t)
+        x, y, z = turn(p, angle)
+        # Potential 3 gm R^2 (c22 (x^2 - y^2) + 2 s22 x y) / r^5
+        q, w = 3 * gm * radius ** 2 / r ** 5, c22 * (x * x - y * y) + 2 * s22 * x * y
+        tesseral = turn((q * (2 * c22 * x + 2 * s22 * y - 5 * w * x / r ** 2),
+                         q * (-2 * c22 * y + 2 * s22 * x - 5 * w * y / r ** 2), q * (-5 * w * z / r ** 2)), -angle)
+        # Potential gm R^3 h / r^7, h = polynomial of degree 3
+        band, wide = 1.5 * (5 * z * z - r * r), c32 * (x * x - y * y) + 2 * s32 * x * y
+        h = (c30 * z * (5 * z * z - 3 * r * r) / 2 + (c31 * x + s31 * y) * band + 15 * z * wide
+             + 15 * (c33 * (x ** 3 - 3 * x * y * y) + s33 * (3 * x * x * y - y ** 3)))
+        side, k3 = c31 * x + s31 * y, gm * radius ** 3 / r ** 7
+        slope = (-3 * c30 * z * x + c31 * band - 3 * x * side + 30 * z * (c32 * x + s32 * y)
+                 + 45 * (c33 * (x * x - y * y) + 2 * s33 * x * y),
+                 -3 * c30 * z * y + s31 * band - 3 * y * side + 30 * z * (s32 * x - c32 * y)
+                 + 45 * (s33 * (x * x - y * y) - 2 * c33 * x * y),
+                 c30 * (4.5 * z * z - 1.5 * r * r) + 12 * z * side + 15 * wide)
+        third = turn([k3 * (g - 7 * h * u / r ** 2) for g, u in zip(slope, (x, y, z))], -angle)
+        earth = of_date([u + v + w for u, v, w in zip(a, tesseral, third)], t, -1)
+        return [a + o for a, o in zip(earth, outer(t, position))]
+
+    def advance(t, p, v, h):
+        """One step of Runge and Kutta."""
+        mix = lambda a, b, k: [x + k * y for x, y in zip(a, b)]
+        a1 = acceleration(t, p)
+        v2, a2 = mix(v, a1, h / 2), acceleration(t + h / 2, mix(p, v, h / 2))
+        v3, a3 = mix(v, a2, h / 2), acceleration(t + h / 2, mix(p, v2, h / 2))
+        v4, a4 = mix(v, a3, h), acceleration(t + h, mix(p, v3, h))
+        return ([x + h / 6 * (a + 2 * b + 2 * c + d) for x, a, b, c, d in zip(p, v, v2, v3, v4)],
+                [x + h / 6 * (a + 2 * b + 2 * c + d) for x, a, b, c, d in zip(v, a1, a2, a3, a4)])
+
+    names = [f"R{k:02d}" for k in range(1, 17)]
+    positions, states = {}, {}
+    for i, name in enumerate(names):
+        node, along, incl = math.radians(120 * (i // 8) + 40), math.radians(45 * (i % 8) + 15 * (i // 8)), math.radians(64.8)
+        r, speed = 25508000.0, math.sqrt(gm / 25508000.0)
+        axis = (math.cos(node), math.sin(node), 0.0)
+        side = (-math.cos(incl) * math.sin(node), math.cos(incl) * math.cos(node), math.sin(incl))
+        p = [r * (math.cos(along) * a + math.sin(along) * b) for a, b in zip(axis, side)]
+        v = [speed * (-math.sin(along) * a + math.cos(along) * b) for a, b in zip(axis, side)]
+        # The messages have a whole second of UTC, so the integration starts at 23:44:42 UTC.
+        t, h = -900 + leap, 30.0
+        while t <= (n_epochs - 1) * step + 900:
+            if (t - leap) % 900 == 0:
+                states[name, int(t - leap)] = (p, v)
+            # The epochs of SP3 lie 12 s after a step.
+            if (t + 12) % step == 0:
+                positions[name, int(t + 12)] = fixed(advance(t, p, v, 12.0)[0], t + 12)
+            p, v = advance(t, p, v, h)
+            t += h
+    clocks = {name: (rng.uniform(-1e-4, 1e-4), rng.uniform(-2e-12, 2e-12)) for name in names}
+
+    def clock(name, t):
+        return clocks[name][0] + clocks[name][1] * t
+
+    # -- SP3
+    gps = start - dt.datetime(1980, 1, 6)
+    rows = []
+    for k in range(n_epochs):
+        t = k * step
+        when = start + dt.timedelta(seconds=t)
+        rows.append(f"*  {when:%Y} {when.month:2d} {when.day:2d} {when.hour:2d} {when.minute:2d}  0.00000000")
+        for name in names:
+            if name == "R09" and 24 <= k <= 29:
+                continue
+            x = [round(c / 1000 + rng.gauss(0, 5e-6), 6) for c in positions[name, t]]
+            if name == "R05" and k == 16:
+                x[0] += 0.0005
+            rows.append(f"P{name}" + "".join(f"{c:14.6f}" for c in x) + f"{clock(name, t) * 1e6:14.6f}")
+    write("gnss_demo.sp3", [
+        f"#dP{start:%Y} {start.month:2d} {start.day:2d}  0  0  0.00000000 {n_epochs:7d} ORBIT IGS20 FIT LOKI",
+        f"## {gps.days // 7:4d} {gps.days % 7 * 86400 + gps.seconds:15.8f} {step:14.8f} "
+        f"{(start - dt.datetime(1858, 11, 17)).days:5d} 0.0000000000000",
+        f"+   {len(names):2d}   " + "".join(names) + "  0",
+        "%c R  cc GPS ccc cccc cccc cccc cccc ccccc ccccc ccccc ccccc",
+        "/* LOKI sample data, invented satellites"], rows + ["EOF"])
+
+    # -- CLK
+    rows = []
+    wander = dict.fromkeys(names, 0.0)
+    for k in range(0, (n_epochs - 1) * step // 300 + 1):
+        t = k * 300
+        when = start + dt.timedelta(seconds=t)
+        for name in names:
+            wander[name] += rng.gauss(0, 2e-11)
+            if name == "R03" and 60 <= k < 72:
+                continue
+            bias = clock(name, t) + wander[name] + (8e-9 if name == "R12" and k >= 96 else 0.0)
+            rows.append(f"AS {name:<9} {when:%Y %m %d %H %M} {0:9.6f}  1   {bias:19.12E}")
+    label = lambda content, name: f"{content:<60}{name}"
+    write("gnss_demo.clk", [
+        label("     3.00           C                   R", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")], rows)
+
+    # -- NAV: a position, velocity and the attraction of the Sun and the Moon every half an hour
+    rows = []
+    for m in range(-1, 2 * (n_epochs - 1) * step // 3600 + 1):
+        utc = m * 1800 + 900
+        if (names[0], utc) not in states:
+            continue
+        when = start + dt.timedelta(seconds=utc)
+        for name in names:
+            t = utc + leap
+            p, v = states[name, utc]
+            x, w, a = fixed(p, t), fixed(v, t), fixed(outer(t, p), t)
+            w = (w[0] + rate * x[1], w[1] - rate * x[0], w[2])
+            x = [c + rng.gauss(0, 0.4) for c in x]
+            if name == "R14" and m == 11:
+                x[2] += 40.0
+            number = lambda value: f"{value:19.12E}"
+            rows.append(f"{name} {when:%Y %m %d %H %M %S}" + number(clock(name, t) + rng.gauss(0, 2e-9))
+                        + number(clocks[name][1]) + number(utc % 86400))
+            for axis, last in enumerate((0, 1, 0)):
+                rows.append("    " + "".join(number(c) for c in (x[axis] / 1000, w[axis] / 1000, a[axis] / 1000, last)))
+    write("gnss_demo_glonass.rnx", [
+        label("     3.04           N: GNSS NAV DATA    R: GLONASS", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")], rows)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -767,6 +960,7 @@ def main() -> None:
     spatial_network()
     plan_of_network()
     gnss_observations(random.Random(SEED))
+    gnss_products(random.Random(SEED))
 
 
 if __name__ == "__main__":

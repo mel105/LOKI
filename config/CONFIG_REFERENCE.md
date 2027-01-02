@@ -9638,9 +9638,17 @@ NAVIGATION;2027-06-21 00:00:18;-20625969.292;8627794.160;13946154.175;0.1
 
 # 31. loki_gnss_qc
 
-`loki_gnss_qc` says whether a RINEX observation file is good enough for a position: what is missing,
-where the phase was interrupted, whether the clock of the receiver jumps, how strong the signals are
-and how large the multipath is. Every check gets a verdict `GOOD`, `WARNING` or `BAD` with a reason.
+`loki_gnss_qc` says whether the files for a position are good enough:
+
+- **OBS**, observations: what is missing, where the phase was interrupted, whether the clock of the
+  receiver jumps, how strong the signals are and how large the multipath is.
+- **SP3**, precise orbits: gaps, single wrong positions, and the distance of every satellite from an orbit
+  computed from the forces.
+- **CLK**, precise clocks: gaps, jumps, and the agreement with the clocks in the SP3 file.
+- **NAV**, messages of satellites: how far their positions and clocks are from the precise ones.
+
+Every file and every check gets a verdict `GOOD`, `WARNING` or `BAD` with a reason. A file that is not
+given and not found is left out; at least the OBS, SP3 or CLK file is needed.
 
 ---
 
@@ -9657,8 +9665,9 @@ and how large the multipath is. Every check gets a verdict `GOOD`, `WARNING` or 
 }
 ```
 
-The same options as in `loki_gnss` work: `--download`, `--download-only`, `--station`, `--date`. Only
-the OBS and NAV files are downloaded.
+The same options as in `loki_gnss` work: `--download`, `--download-only`, `--station`, `--date`. The
+OBS, NAV, SP3 and CLK files are downloaded. The ANTEX file (62 MB) is used only when it is already there,
+or with `"antex"` in `gnss.download.products`.
 
 ---
 
@@ -9671,6 +9680,9 @@ the OBS and NAV files are downloaded.
 | `gnss.doy` | int | `0` | Day of the year, only to find files. |
 | `gnss.obs_file` | string | `""` | RINEX 3 observations (.rnx, .rin, .crx, also .gz), a list of files or a name with `*`. Empty = looked up in `download.data_dir` by station and date. |
 | `gnss.nav_file` | string | `""` | RINEX 3 navigation messages of all constellations. Empty = looked up. Without the file the elevations are unknown and missing satellites are not found. |
+| `gnss.ppp.sp3_file` | string | `""` | Precise orbits, SP3-c or SP3-d. Empty = looked up in `download.data_dir` by the date. |
+| `gnss.ppp.clk_file` | string | `""` | Precise clocks, RINEX CLK. Empty = looked up, from the same product as the SP3 file. Without the file the clocks of the SP3 file are compared with the NAV file. |
+| `gnss.ppp.antex_file` | string | `""` | Antennas of satellites, e.g. igs20.atx. Empty = looked up. Without the file the height in the NAV comparison contains the distance of the antenna from the centre of the satellite, 1 - 3 m. |
 | `gnss.crx2rnx_path` | string | `"tools/hatanaka/CRX2RNX"` | Program that unpacks .crx files, see section 24. |
 | `gnss.constellations` | array | all four | Constellations to check: `"GPS"`, `"GLONASS"`, `"GALILEO"`, `"BEIDOU"`, `"QZSS"`. |
 | `gnss.elevation_mask_deg` | double | `10.0` | Only satellites over this elevation count in the verdicts [deg]. |
@@ -9693,10 +9705,19 @@ the OBS and NAV files are downloaded.
 | `gnss_qc.limits.multipath_m` | object | `0.6`, `1.2` | Multipath with the noise of the code, RMS [m]. |
 | `gnss_qc.limits.signal_dbhz` | object | `38`, `30` | Mean strength of a signal over 50 deg of elevation [dB-Hz]. The encrypted GPS code (W) is not rated. |
 | `gnss_qc.limits.header_position_m` | object | `100`, `10000` | Distance between the position in the header and the computed one [m]. |
+| `gnss_qc.limits.products_percent` | object | `99`, `90` | Epochs of the SP3 and CLK files and of every satellite in them, messages in the NAV file [%]. |
+| `gnss_qc.limits.orbit_fit_m` | object | `2`, `10` | Distance of a satellite in the SP3 file from the computed orbit, RMS of a day [m]. |
+| `gnss_qc.limits.position_error_m` | object | `0.1`, `1` | Error of a single position in the SP3 file. Smaller ones are not reported [m]. |
+| `gnss_qc.limits.clock_jump_ns` | object | `1`, `10` | Jump of a satellite clock. Smaller ones are not reported [ns]. |
+| `gnss_qc.limits.clock_difference_ns` | object | `0.5`, `5` | Difference of the clocks in the CLK and SP3 files, RMS of the middle satellite [ns]. |
+| `gnss_qc.limits.broadcast_range_m` | object | `5`, `15` | Effect of errors in the NAV file on a distance measured on the Earth, RMS of a satellite [m]. |
+| `gnss_qc.limits.satellites_percent` | double | `10` | A file is `BAD` only when more than this share of satellites is over the limit `bad` [%]. With fewer it is a warning that names them. |
 
 The limits are a practical choice, not a standard. Two permanent stations (GOPE and WTZR, one day in
 2024) have multipath 0.1 - 0.5 m, strength 47 - 57 dB-Hz and under 1 interruption in 1000 observations
-of GPS, GLONASS and Galileo.
+of GPS, GLONASS and Galileo. The products of CODE (MGEX) of that day are 0.5 - 1.1 m from the computed
+orbits, and the messages have these errors of a distance: GPS 0.2 - 0.4 m, Galileo 0.2 - 0.3 m, GLONASS
+0.8 - 5 m, BeiDou 0.2 - 5 m.
 
 ---
 
@@ -9709,6 +9730,10 @@ of GPS, GLONASS and Galileo.
 | `gnss_qc_[station]_tracking.csv` | `CSV/` | When each satellite was recorded and when it was over the mask, interruptions, gaps of the file. |
 | `gnss_qc_[station]_signals.csv` | `CSV/` | Completeness, multipath and strength of every signal, also by elevation. |
 | `gnss_qc_[station]_directions.csv` | `CSV/` | Multipath and strength by direction, cells of 5 x 10 deg. Only with the NAV file. |
+| `gnss_qc_[station]_orbits.csv` | `CSV/` | Positions in the SP3 file against the computed orbits, wrong positions. |
+| `gnss_qc_[station]_elements.csv` | `CSV/` | Keplerian elements of the computed orbits, every 15 min. |
+| `gnss_qc_[station]_clocks.csv` | `CSV/` | Clocks of satellites without their lines, every 10 min, their noise, jumps and gaps. |
+| `gnss_qc_[station]_navigation.csv` | `CSV/` | Messages against the precise orbits and clocks, every 15 min and where they are over the limit. |
 
 Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RINEX file.
 
@@ -9731,3 +9756,18 @@ Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RI
   multipath is seen, together with the noise.
 - If the interruptions come mostly from one satellite and the rest is good, the verdict is only a
   warning that names it.
+- **Computed orbit**: a satellite moves by known forces, so an orbit from the gravity field, the Sun, the Moon
+  and the pressure of the sunlight must go through all positions of a day. It is fitted by least squares
+  (the same computation as the task `fit` of `loki_orbit`). About 1 m remains, because the real
+  pressure of the sunlight is more complicated. A manoeuvre gives tens or hundreds of metres.
+- **Single wrong positions**: every position is also compared with the value expected from its neighbours.
+  This finds errors much smaller than 1 m.
+- **Clocks**: a clock cannot be computed from forces. It runs almost evenly, so a jump is a break between the
+  line before and the line after. A jump of all clocks at once is a jump of the reference clock; it has no
+  effect on positions and is only a note.
+- **NAV against SP3**: the messages are compared with the precise orbits at every epoch of the SP3 file, in the
+  height, along the flight and across it. The antenna is not in the centre of the satellite, the ANTEX file says
+  where. The messages of BeiDou describe the antenna of the band B3I, and their clock belongs to the same band.
+  The part of the clock common to a constellation is removed, a receiver computes it anyway. GLONASS has different
+  delays of codes in every satellite, which cannot be separated from the error of the clock.
+- **Satellites marked as unhealthy** in their messages are counted but not compared.

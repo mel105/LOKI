@@ -2,10 +2,12 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/gnss/clkParser.hpp>
 #include <loki/gnss/gnssDownloader.hpp>
 #include <loki/gnss/rinexNavParser.hpp>
 #include <loki/gnss/rinexObsParser.hpp>
 #include <loki/gnss/sessionMerge.hpp>
+#include <loki/gnss/sp3Parser.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -173,6 +175,32 @@ NavFile loadNavigation(const GnssConfig& cfg)
               + " GLO=" + std::to_string(nav.gloEph.size())
               + " BDS=" + std::to_string(nav.bdsEph.size()));
     return nav;
+}
+
+Sp3File loadOrbits(const GnssConfig& cfg)
+{
+    const Sp3Parser parser;
+    LOKI_INFO("Parsing SP3: " + cfg.ppp.sp3File);
+    Sp3File sp3 = parser.parseGz(cfg.ppp.sp3File);
+    for (const auto& d : cfg.extraDays) {
+        if (d.sp3File.empty()) continue;
+        LOKI_INFO("Parsing SP3: " + d.sp3File);
+        appendSp3(sp3, parser.parseGz(d.sp3File));
+    }
+    return sp3;
+}
+
+ClkFile loadClocks(const GnssConfig& cfg)
+{
+    const ClkParser parser;
+    LOKI_INFO("Parsing CLK: " + cfg.ppp.clkFile);
+    ClkFile clk = parser.parseGz(cfg.ppp.clkFile);
+    for (const auto& d : cfg.extraDays) {
+        if (d.clkFile.empty()) continue;
+        LOKI_INFO("Parsing CLK: " + d.clkFile);
+        appendClk(clk, parser.parseGz(d.clkFile));
+    }
+    return clk;
 }
 
 std::vector<ProductDate> takeDates(GnssConfig& cfg, const ObsFile& obs)

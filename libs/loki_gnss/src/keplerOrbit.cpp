@@ -381,3 +381,31 @@ SatState KeplerOrbit::compute(const NavFile&  nav,
             return SatState{};
     }
 }
+
+// =============================================================================
+//  message
+// =============================================================================
+
+BroadcastMessage KeplerOrbit::message(const NavFile& nav, GnssSystem system, int prn, const GpsTime& t) {
+    const auto describe = [&](const auto& list, const auto& health, const auto& delay) -> BroadcastMessage {
+        const int idx = _findBestEph(list, prn, t.sow, t.week);
+        if (idx < 0) return {};
+        const auto& e = list[static_cast<std::size_t>(idx)];
+        return {true, health(e) == 0, t.totalSeconds() - e.toe.totalSeconds(), delay(e)};
+    };
+    const auto health = [](const auto& e) { return e.SVhealth; };
+    switch (system) {
+        case GnssSystem::GPS:
+            return describe(nav.gpsEph, health, [](const auto& e) { return e.TGD; });
+        case GnssSystem::QZSS:
+            return describe(nav.qzsEph, health, [](const auto& e) { return e.TGD; });
+        case GnssSystem::GALILEO:
+            return describe(nav.galEph, health, [](const auto& e) { return e.BGDe5a; });
+        case GnssSystem::BEIDOU:
+            return describe(nav.bdsEph, health, [](const auto& e) { return e.TGD1; });
+        case GnssSystem::GLONASS:
+            return describe(nav.gloEph, [](const auto& e) { return e.health; }, [](const auto&) { return 0.0; });
+        default:
+            return {};
+    }
+}

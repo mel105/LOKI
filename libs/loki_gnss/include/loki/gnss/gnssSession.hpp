@@ -52,6 +52,12 @@ ObsFile loadObservations(GnssConfig& cfg, const std::filesystem::path& workspace
 /// @brief Parses the NAV files of all days of the session.
 NavFile loadNavigation(const GnssConfig& cfg);
 
+/// @brief Parses the SP3 files of all days of the session; days without a file are skipped.
+Sp3File loadOrbits(const GnssConfig& cfg);
+
+/// @brief Parses the CLK files of all days of the session; days without a file are skipped.
+ClkFile loadClocks(const GnssConfig& cfg);
+
 /**
  * @brief Sets cfg.year and cfg.doy from the observations.
  * @return The following days covered by the observations.
