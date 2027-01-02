@@ -129,6 +129,11 @@ std::vector<GnssProduct> productsForTask(const std::string& task)
             GnssProduct::CLK, GnssProduct::OSB, GnssProduct::ANTEX};
 }
 
+bool needsIonexMaps(const GnssConfig& cfg)
+{
+    return cfg.spp.enabled && cfg.corrections.ionosphere == "ionex" && cfg.corrections.ionexFiles.empty();
+}
+
 // =============================================================================
 //  ProductDate
 // =============================================================================

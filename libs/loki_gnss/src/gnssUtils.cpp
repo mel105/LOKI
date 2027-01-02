@@ -9,10 +9,10 @@
 namespace loki::gnss {
 
 // =============================================================================
-//  selectPseudorange
+//  chooseCode
 // =============================================================================
 
-double selectPseudorange(const SatObs& sat, GnssSystem system)
+ChosenCode chooseCode(const SatObs& sat, GnssSystem system)
 {
     // Maximum physically plausible pseudorange [m].
     // GEO orbit radius ~42 164 km; 45 000 km provides a generous upper bound.
@@ -25,7 +25,7 @@ double selectPseudorange(const SatObs& sat, GnssSystem system)
             priority = {"C1C", "C1W", "C2W", "C2C", "C1X", "C5X"};
             break;
         case GnssSystem::GALILEO:
-            priority = {"C1X", "C5X", "C7X", "C8X", "C1C"};
+            priority = {"C1C", "C1X", "C5X", "C7X", "C8X"};
             break;
         case GnssSystem::GLONASS:
             priority = {"C1C", "C1P", "C2C", "C2P"};
@@ -34,16 +34,21 @@ double selectPseudorange(const SatObs& sat, GnssSystem system)
             priority = {"C2I", "C6I", "C7I", "C1X", "C5X"};
             break;
         default:
-            return 0.0;
+            return {};
     }
 
     for (const auto& code : priority) {
         const auto it = sat.obs.find(code);
         if (it != sat.obs.end() && it->second.valid &&
             it->second.value > 1.0e6 && it->second.value < MAX_PR)
-            return it->second.value;
+            return {it->second.value, code};
     }
-    return 0.0;
+    return {};
+}
+
+double selectPseudorange(const SatObs& sat, GnssSystem system)
+{
+    return chooseCode(sat, system).rangeM;
 }
 
 // =============================================================================

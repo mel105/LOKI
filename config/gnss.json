@@ -79,6 +79,7 @@
 
         "corrections": {
             "ionosphere":    "ionex",
+            "ionex_files":   [],
             "troposphere":   "saastamoinen",
             "sagnac":        true,
             "solid_tides":   true,

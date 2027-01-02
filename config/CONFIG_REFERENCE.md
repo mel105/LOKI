@@ -7595,7 +7595,8 @@ via the `CorrectionModel` interface.
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `ionosphere` | `"klobuchar"` | Ionosphere model. See Section 24.6.1. |
+| `ionosphere` | `"klobuchar"` | Ionosphere in SPP: `klobuchar`, `ionex` (maps) or `none`. PPP removes it by two frequencies. See Section 24.6.1. |
+| `ionex_files` | `[]` | Maps of the ionosphere for `ionex`, one file per day: of CODE or your own from loki_iono (`iono_map_<date>.inx`). Empty: looked up in `download.data_dir`, `--download` gets them. |
 | `troposphere` | `"saastamoinen"` | Troposphere model. See Section 24.6.2. |
 | `sagnac` | `true` | Sagnac (Earth-rotation) effect. See Section 24.6.3. **Critical for SPP accuracy.** |
 | `solid_tides` | `false` | Solid Earth tides (IERS 2010 step-1). See Section 24.6.4. |
@@ -7612,11 +7613,30 @@ propagator and cannot be disabled.
 | Value | Description | Accuracy | Data required |
 |-------|-------------|----------|---------------|
 | `"klobuchar"` | IS-GPS-200 Klobuchar single-frequency model. Removes ~50% of ionosphere delay on average. | ~1--5 m | Klobuchar alpha/beta coefficients from NAV header (present in broadcast RINEX). |
-| `"ionex"` | Global Ionospheric Map bilinear interpolation. | ~0.5--2 m | IONEX file (e.g. CODE IGS). Planned. |
+| `"ionex"` | Measured maps of electrons (IONEX). | SPP error about 1 m, see below | Maps of CODE (ready after several days) or from `loki_iono`, task `map`. |
 | `"none"` | No ionosphere correction. | -- | -- |
 
-Recommendation for SPP: `"klobuchar"`. The coefficients are embedded in the
-broadcast NAV file -- no additional download is required.
+These settings are for SPP only, PPP removes the ionosphere by two frequencies.
+`"klobuchar"` needs no other file, its coefficients are in the NAV file.
+`"ionex"` is more accurate, most of all during a magnetic storm. SPP of GOPE,
+GPS + Galileo, 2880 epochs a day, RMS of the 3D error:
+
+| Day | none | klobuchar | maps of CODE |
+|---|---|---|---|
+| 15 March 2024, quiet | 6.75 m | 1.20 m | 0.99 m |
+| 10 May 2024, storm begins | 7.78 m | 2.97 m | 0.96 m |
+| 11 May 2024, storm | 4.04 m | 5.16 m | 0.94 m |
+
+How the maps are used:
+
+- TEC is taken where the signal crosses the layer of the maps (450 km), between
+  two maps they turn with the Sun, and it is stretched by the mapping function
+  of CODE. The delay is scaled to the frequency of the code that was used.
+- A regional map does not cover low satellites near its edges. There Klobuchar
+  gives the shape and the map over the station the size. Leaving such satellites
+  out was much worse (7.1 m instead of 0.9 m).
+- Without any map the program warns and uses Klobuchar. The protocol says which
+  correction was used and for how many signals.
 
 ### 24.6.2 Troposphere
 
@@ -8200,7 +8220,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 |-----|---------|-------------|
 | `data_dir` | `"INPUT/GNSS/gnss_data"` | GNSS data directory, relative to `workspace`. Downloads go here and empty input paths are looked up here. |
 | `station_id` | `""` | 9-character RINEX 3 station ID, e.g. `GOPE00CZE`. Empty: taken from `station` when it has 9 characters, otherwise found in the BKG / EPN directory listing. |
-| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`, `tro` (official troposphere of EUREF and CODE), `ion` (global maps of the ionosphere of CODE). Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
+| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`, `tro` (official troposphere of EUREF and CODE), `ion` (global maps of the ionosphere of CODE). Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp; plus `ion` for SPP with `corrections.ionosphere` = `ionex`. |
 | `orbit_products` | `["COD0MGXFIN","COD0OPSFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `COD0OPSFIN` = CODE final (GPS, GLONASS, Galileo), `IGS0OPSFIN` = IGS final (GPS only). |
 | `overwrite` | `false` | Download again files that already exist. |
 | `stall_timeout_s` | `60` | Abort a transfer when no data arrives for this many seconds. |

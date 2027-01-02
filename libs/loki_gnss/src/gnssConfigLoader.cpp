@@ -239,6 +239,11 @@ GnssConfig GnssConfigLoader::parse(const nlohmann::json& j,
     if (j.contains("corrections")) {
         const auto& c = j["corrections"];
         cfg.corrections.ionosphere   = c.value("ionosphere",    "klobuchar");
+        if (c.contains("ionex_files")) {
+            for (const auto& file : c["ionex_files"].get<std::vector<std::string>>())
+                if (!file.empty())
+                    cfg.corrections.ionexFiles.push_back(toFwd(configutil::resolvePath(file, workspaceDir)));
+        }
         cfg.corrections.troposphere  = c.value("troposphere",   "saastamoinen");
         cfg.corrections.sagnac       = c.value("sagnac",        true);
         cfg.corrections.solidTides   = c.value("solid_tides",   false);

@@ -47,7 +47,7 @@
         "help": "9-character RINEX 3 station ID, e.g. GOPE00CZE. Empty: taken from station when it has 9 characters, otherwise found in the BKG / EPN directory listing."
     },
     "gnss.download.products": {
-        "help": "Products to download: obs, nav, sp3, clk, osb, antex, vmf3, tro (official troposphere of EUREF and CODE), ion (global maps of the ionosphere of CODE). Empty: obs, nav for parse/spp; plus sp3, clk, osb, antex for ppp."
+        "help": "Products to download: obs, nav, sp3, clk, osb, antex, vmf3, tro (official troposphere of EUREF and CODE), ion (global maps of the ionosphere of CODE). Empty: obs, nav for parse/spp; plus sp3, clk, osb, antex for ppp; plus ion for SPP with corrections.ionosphere = ionex."
     },
     "gnss.download.orbit_products": {
         "help": "Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. COD0MGXFIN = CODE MGEX final (multi-GNSS), COD0OPSFIN = CODE final (GPS, GLONASS, Galileo), IGS0OPSFIN = IGS final (GPS only)."
@@ -140,7 +140,10 @@
         "help": "Write gnss_<sta>_ppp_trajectory.geojson for QGIS or geojson.io."
     },
     "gnss.corrections.ionosphere": {
-        "help": "Ionosphere model. See Section 24.6.1."
+        "help": "Ionosphere in SPP: klobuchar, ionex (maps) or none. PPP removes it by two frequencies. See Section 24.6.1."
+    },
+    "gnss.corrections.ionex_files": {
+        "help": "Maps of the ionosphere for ionex, one file per day: of CODE or your own from loki_iono (iono_map_<date>.inx). Empty: looked up in download.data_dir, --download gets them."
     },
     "gnss.corrections.troposphere": {
         "help": "Troposphere model. See Section 24.6.2."

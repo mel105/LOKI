@@ -51,8 +51,8 @@ private:
     ParseResult            _buildParseSummary(const NavFile& nav,
                                                const ObsFile& obs) const;
 
-    std::vector<SppResult> _runSpp(const NavFile& nav,
-                                    const ObsFile& obs) const;
+    /// Fills spp, sppSummary and sppIonosphere of the result.
+    void _runSpp(const NavFile& nav, const ObsFile& obs, GnssResult& result) const;
 
     std::vector<PppResult> _runPpp(const NavFile& nav,
                                     const ObsFile& obs) const;

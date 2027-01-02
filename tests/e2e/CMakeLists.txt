@@ -2,8 +2,8 @@
 # tests/e2e/CMakeLists.txt
 #
 # End-to-end tests: every LOKI program is run on the synthetic sample data
-# in samples/ (see samples/README.md). loki_gnss is not covered: it needs
-# real RINEX/SP3/CLK products.
+# in samples/ (see samples/README.md). The PPP of loki_gnss is not covered: it
+# needs real SP3/CLK products.
 # =============================================================================
 
 set(LOKI_SAMPLES_DIR "${PROJECT_SOURCE_DIR}/samples")
@@ -115,6 +115,7 @@ loki_add_e2e(orbit_fit        loki_orbit_app)
 loki_add_e2e(orbit_lagrange   loki_orbit_app)
 loki_add_e2e(gnss_qc          loki_gnss_qc_app)
 loki_add_e2e(gnss_qc_products loki_gnss_qc_app)
+loki_add_e2e(gnss_spp         loki_gnss_app)
 loki_add_e2e(tropo            loki_tropo_app)
 loki_add_e2e(tropo_combine    loki_tropo_app)
 loki_add_e2e(iono             loki_iono_app)
@@ -147,6 +148,7 @@ loki_add_e2e_cmd(deformation      deformation)
 loki_add_e2e_cmd(sky              sky)
 loki_add_e2e_cmd(orbit            orbit)
 loki_add_e2e_cmd(gnss_qc          gnss_qc)
+loki_add_e2e_cmd(gnss_spp         gnss)
 loki_add_e2e_cmd(tropo            tropo)
 loki_add_e2e_cmd(iono             iono)
 loki_add_e2e_cmd(multivariate     multivariate)

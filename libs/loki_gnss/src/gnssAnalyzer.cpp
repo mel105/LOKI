@@ -21,8 +21,11 @@
 #include <map>
 #include <set>
 #include <cmath>
+#include <iomanip>
 #include <memory>
 #include <numeric>
+#include <optional>
+#include <sstream>
 
 using namespace loki;
 using namespace loki::gnss;
@@ -117,18 +120,35 @@ ParseResult GnssAnalyzer::_buildParseSummary(const NavFile& nav,
 //  _runSpp
 // =============================================================================
 
-std::vector<SppResult> GnssAnalyzer::_runSpp(const NavFile& nav,
-                                               const ObsFile& obs) const
+void GnssAnalyzer::_runSpp(const NavFile& nav, const ObsFile& obs, GnssResult& result) const
 {
     const GnssConfig& gcfg = m_cfg.gnss;
 
     auto orbit = std::make_unique<BroadcastOrbit>();
 
     std::vector<std::unique_ptr<CorrectionModel>> corr;
-    if (gcfg.corrections.ionosphere == "klobuchar") {
-        corr.push_back(std::make_unique<KlobucharModel>(
-            nav.ionoAlpha, nav.ionoBeta));
-        LOKI_INFO("GnssAnalyzer: ionosphere = Klobuchar");
+    const IonexModel* maps = nullptr;       // owned by the solver
+    if (gcfg.corrections.ionosphere != "none") {
+        auto klobuchar       = std::make_unique<KlobucharModel>(nav.ionoAlpha, nav.ionoBeta);
+        result.sppIonosphere = "klobuchar";
+        std::optional<IonexFile> ionex;
+        if (gcfg.corrections.ionosphere == "ionex") {
+            ionex = readIonexFiles(gcfg.corrections.ionexFiles);
+            if (!ionex) {
+                result.sppIonosphere = "klobuchar, no IONEX maps were found";
+                LOKI_WARNING("No IONEX maps, the ionosphere is corrected by Klobuchar. Run with --download.");
+            }
+        }
+        if (ionex) {
+            auto model = std::make_unique<IonexModel>(std::move(*ionex), std::move(klobuchar));
+            maps       = model.get();
+            corr.push_back(std::move(model));
+        } else {
+            corr.push_back(std::move(klobuchar));
+        }
+        LOKI_INFO(std::string("GnssAnalyzer: ionosphere = ") + (maps != nullptr ? "IONEX maps" : "Klobuchar"));
+    } else {
+        result.sppIonosphere = "none";
     }
     if (gcfg.corrections.troposphere == "saastamoinen") {
         corr.push_back(std::make_unique<SaastamoinenModel>());
@@ -152,7 +172,15 @@ std::vector<SppResult> GnssAnalyzer::_runSpp(const NavFile& nav,
     LOKI_INFO("GnssAnalyzer: running SPP for "
               + std::to_string(obs.epochs.size()) + " epochs...");
 
-    return solver.solveAll(obs, nav, gcfg);
+    result.spp        = solver.solveAll(obs, nav, gcfg);
+    result.sppSummary = _computeSppSummary(result.spp);
+    result.hasSpp     = true;
+    if (maps == nullptr) return;
+    std::ostringstream share;
+    share << "ionex maps for " << std::fixed << std::setprecision(1) << maps->mapPercent() << " % of signals";
+    if (maps->mapPercent() < 100.0) share << ", klobuchar scaled to the maps for the rest (outside their area or time)";
+    result.sppIonosphere = share.str();
+    LOKI_INFO("GnssAnalyzer: " + result.sppIonosphere);
 }
 
 // =============================================================================
@@ -431,9 +459,7 @@ GnssResult GnssAnalyzer::run(const NavFile& nav, const ObsFile& obs) const
     result.parse = _buildParseSummary(nav, obs);
 
     if (m_cfg.gnss.spp.enabled) {
-        result.spp        = _runSpp(nav, obs);
-        result.sppSummary = _computeSppSummary(result.spp);
-        result.hasSpp     = true;
+        _runSpp(nav, obs, result);
     }
 
     if (m_cfg.gnss.ppp.enabled) {

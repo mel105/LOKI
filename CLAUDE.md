@@ -690,7 +690,7 @@ for a point from Copernicus CDS with the model Dousa-Elias 2014 (done), 3. combi
 
 ### loki_iono -- electrons in the ionosphere
 Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/iono.py`. Parts: 1. TEC from a station (done), 2. TEC map from
-several stations (IDW, TPS, kriging; done), 3. IONEX in the SPP of loki_gnss.
+several stations (IDW, TPS, kriging; done), 3. IONEX in the SPP of loki_gnss (done).
 - `StationTec` is the computation, `IonoAnalyzer` the program (report in `ionoReport.cpp`), `readIonex()` / `ionexVtec()` read the maps (they turn with
   the Sun between epochs). Layer 450 km, mapping MSLM as CODE. Product `ion` = COD0OPSFIN GIM.
 - Only GPS and Galileo: CODE OSB has zeros for BeiDou and values that depend on the receiver for GLONASS.
@@ -705,6 +705,10 @@ several stations (IDW, TPS, kriging; done), 3. IONEX in the SPP of loki_gnss.
   station in kriging made it worse. Receiver biases from the maps make it worse too (1.37).
 - `writeIonex()` writes regional maps. `ionexVtec()` turns maps with the Sun between epochs, so near the edges of a regional map it gives NaN.
 - BKG drops connections when asked often: stations are downloaded one after another, `_fetchFile()` tries 3 times.
+
+- `IonexModel` (ionosphere.hpp) corrects SPP by maps (`gnss.corrections.ionosphere` = "ionex", files in `ionex_files` or looked up). Where a regional map
+  has no value, Klobuchar is scaled to the maps over the station: 0.92 m; plain Klobuchar there 1.35 m, without such satellites 7.2 m. `CorrectionInput::frequencyHz`
+  is the carrier of the used code. SPP of GOPE, 3D RMS, Klobuchar / CODE: 15 March 2024 1.20 / 0.99 m, 11 May 2024 (storm) 5.16 / 0.94 m.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -936,7 +940,7 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 1 | loki_tropo: combination of NWM with GNSS | COMPLETE |
 | Faza 1 | loki_iono: TEC from a station | COMPLETE |
 | Faza 1 | loki_iono: TEC map from stations | COMPLETE |
-| Faza 1 | loki_gnss: IONEX maps in SPP | NEXT |
+| Faza 1 | loki_gnss: IONEX maps in SPP | COMPLETE |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |
