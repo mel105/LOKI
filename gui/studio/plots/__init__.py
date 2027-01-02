@@ -73,6 +73,7 @@ GNUPLOT_REPLACED: Dict[str, Tuple[str, ...]] = {
     "deformation": (),
     "sky": (),
     "orbit": (),
+    "gnss_qc": (),
 }
 # loki_gnss has its own list of plots, gnss.figures, grouped by method.
 _GNSS_FIGURES = {
@@ -128,10 +129,10 @@ def missing_packages() -> str:
 
 def _plotter(program: str):
     # A plain import, so that PyInstaller finds the modules.
-    from . import (arima, clustering, decomposition, deformation, evt, filter, geodesy, gnss,
+    from . import (arima, clustering, decomposition, deformation, evt, filter, geodesy, gnss, gnss_qc,
                    helmert, homogeneity, kalman, kriging, multivariate, network, orbit, outlier, qc, regression,
                    simulate, sky, spatial, spectral, spline, ssa, stationarity, transform)
-    modules = (arima, clustering, decomposition, deformation, evt, filter, geodesy, gnss,
+    modules = (arima, clustering, decomposition, deformation, evt, filter, geodesy, gnss, gnss_qc,
                helmert, homogeneity, kalman, kriging, multivariate, network, orbit, outlier, qc, regression,
                simulate, sky, spatial, spectral, spline, ssa, stationarity, transform)
     for module in modules:

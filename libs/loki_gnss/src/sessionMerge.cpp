@@ -79,6 +79,7 @@ std::vector<ProductDate> observedDays(const ObsFile& obs)
 void appendNav(NavFile& dst, const NavFile& src)
 {
     appendAll(dst.gpsEph,  src.gpsEph);
+    appendAll(dst.qzsEph,  src.qzsEph);
     appendAll(dst.galEph,  src.galEph);
     appendAll(dst.gloEph,  src.gloEph);
     appendAll(dst.bdsEph,  src.bdsEph);

@@ -40,4 +40,20 @@ double elevationWeight(double elevRad);
  */
 std::string isbKey(GnssSystem system);
 
+/**
+ * @brief GPS time of a calendar date and time given in the GPS time scale.
+ *
+ * RINEX 3 epochs of observations and of GPS and Galileo ephemerides are in
+ * this scale, so no leap seconds are involved.
+ *
+ * @throws ParseException when the date does not exist.
+ */
+GpsTime gpsTimeFromCalendar(int year, int month, int day, int hour, int minute, double second);
+
+/// @brief The time shifted by seconds, with the week kept consistent.
+GpsTime shiftTime(const GpsTime& t, double seconds);
+
+/// @brief GPS time minus UTC [s] at a time, from the table of leap seconds.
+double gpsMinusUtc(const GpsTime& t);
+
 } // namespace loki::gnss

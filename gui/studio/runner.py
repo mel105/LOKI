@@ -28,7 +28,7 @@ MAX_LINES = 20000
 # After the program exits, wait at most this long for the rest of its output.
 # A child it left behind (e.g. gnuplot) can keep the pipe open indefinitely.
 READER_GRACE_S = 3.0
-DOWNLOAD_MODULE = "gnss"      # the only program with a downloader
+DOWNLOAD_MODULES = ("gnss", "gnss_qc")      # programs with a downloader
 DOWNLOAD_ARGS = ("--download-only",)
 
 
@@ -91,7 +91,7 @@ class Run:
         self._add(f"  LOKI_WORKSPACE={self.settings.workspace}")
         if self.gnuplot_off:
             self._add("[LOKI Studio] Plots are drawn in Python, gnuplot is off for this program")
-        if self.module.id == DOWNLOAD_MODULE:
+        if self.module.id in DOWNLOAD_MODULES:
             try:
                 note = projects.share_antex(self.settings, self.config)
             except OSError as exc:
@@ -223,7 +223,7 @@ class Runner:
 
     def start(self, module_id: str, config: dict, download: bool = False) -> Run:
         m = mods.get(module_id)
-        if download and m.id != DOWNLOAD_MODULE:
+        if download and m.id not in DOWNLOAD_MODULES:
             raise ValueError(f"{m.title} has nothing to download.")
         with self.lock:
             busy = [r for r in self.runs.values()

@@ -1,0 +1,70 @@
+#pragma once
+
+#include <loki/gnss/gnssConfig.hpp>
+#include <loki/gnss/gnssProductCatalog.hpp>
+#include <loki/gnss/gnssTypes.hpp>
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace loki::gnss {
+
+/**
+ * @brief Command-line options shared by the GNSS programs.
+ */
+struct SessionOptions {
+    bool download    {false};              ///< --download or --download-only
+    bool downloadOnly{false};              ///< --download-only
+    bool dryRun      {false};              ///< --dry-run
+    bool bad         {false};              ///< An option was used wrongly; already reported on stderr.
+    std::optional<std::string> station;    ///< --station CODE
+    std::optional<std::string> date;       ///< --date YYYY-MM-DD
+};
+
+/**
+ * @brief Takes the shared options out of the command line.
+ *
+ * @param args  Command line with the program name first; the options found
+ *              are removed, the rest is left for the program.
+ */
+SessionOptions takeSessionOptions(std::vector<const char*>& args);
+
+/**
+ * @brief Applies --station and --date.
+ *
+ * Product paths of the config belong to the configured day, so they are
+ * cleared and looked up again.
+ */
+void applySessionOptions(const SessionOptions& options, GnssConfig& cfg);
+
+/**
+ * @brief Parses all OBS files of the session and joins them in time order.
+ *
+ * Sets cfg.crx2rnxPath to the binary found when a file is compressed by
+ * Hatanaka.
+ *
+ * @throws FileNotFoundException when a file or CRX2RNX is missing.
+ */
+ObsFile loadObservations(GnssConfig& cfg, const std::filesystem::path& workspace);
+
+/// @brief Parses the NAV files of all days of the session.
+NavFile loadNavigation(const GnssConfig& cfg);
+
+/**
+ * @brief Sets cfg.year and cfg.doy from the observations.
+ * @return The following days covered by the observations.
+ * @throws DataException when there are no epochs.
+ */
+std::vector<ProductDate> takeDates(GnssConfig& cfg, const ObsFile& obs);
+
+/**
+ * @brief Downloads the inputs of the first day and of extraDays.
+ * @param dryRun  Only list what would be downloaded.
+ * @return        True when every file is available.
+ */
+bool downloadInputs(const GnssConfig& cfg, const std::vector<ProductDate>& extraDays,
+                    bool dryRun);
+
+} // namespace loki::gnss

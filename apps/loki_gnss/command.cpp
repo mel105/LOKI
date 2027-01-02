@@ -1,19 +1,15 @@
 #include <commands.hpp>
 
 #include <loki/gnss/gnssTypes.hpp>
-#include <loki/gnss/rinexNavParser.hpp>
-#include <loki/gnss/rinexObsParser.hpp>
 #include <loki/gnss/gnssAnalyzer.hpp>
-#include <loki/gnss/gnssDownloader.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
-#include <loki/gnss/sessionMerge.hpp>
 #include <loki/gnss/gnssConfig.hpp>
+#include <loki/gnss/gnssSession.hpp>
 #include <loki/gnss/gnssConfigLoader.hpp>
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
 #include <loki/core/version.hpp>
 
-#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -59,15 +55,11 @@ static void printHelp()
 namespace {
 
 struct CliArgs {
-    bool                  showHelp    {false};
-    bool                  showVersion {false};
-    bool                  download    {false};
-    bool                  downloadOnly{false};
-    bool                  dryRun      {false};
-    bool                  badArgs     {false};
-    std::optional<std::string> station;
-    std::optional<std::string> date;
-    std::filesystem::path configPath  {"config/gnss.json"};
+    bool                       showHelp   {false};
+    bool                       showVersion{false};
+    bool                       badArgs    {false};
+    loki::gnss::SessionOptions session;
+    std::filesystem::path      configPath {"config/gnss.json"};
 };
 
 } // namespace
@@ -75,135 +67,20 @@ struct CliArgs {
 static CliArgs parseArgs(int argc, char* argv[])
 {
     CliArgs args;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg(argv[i]);
-        auto value = [&](std::optional<std::string>& dst) {
-            if (i + 1 >= argc) {
-                std::cerr << "[loki_gnss] Option " << arg << " needs a value.\n";
-                args.badArgs = true;
-                return;
-            }
-            dst = argv[++i];
-        };
+    std::vector<const char*> rest(argv, argv + argc);
+    args.session = loki::gnss::takeSessionOptions(rest);
+    args.badArgs = args.session.bad;
+    for (std::size_t i = 1; i < rest.size(); ++i) {
+        const std::string_view arg(rest[i]);
         if      (arg == "--help"    || arg == "-h") { args.showHelp    = true; }
         else if (arg == "--version" || arg == "-v") { args.showVersion = true; }
-        else if (arg == "--download")      { args.download = true; }
-        else if (arg == "--download-only") { args.download = true; args.downloadOnly = true; }
-        else if (arg == "--dry-run")       { args.dryRun = true; }
-        else if (arg == "--station")       { value(args.station); }
-        else if (arg == "--date")          { value(args.date); }
-        else if (!arg.empty() && arg[0] != '-') { args.configPath = argv[i]; }
+        else if (!arg.empty() && arg[0] != '-') { args.configPath = rest[i]; }
         else {
             std::cerr << "[loki_gnss] Unknown option: " << arg << "\n";
             args.badArgs = true;
         }
     }
-    if (args.dryRun && !args.download) {
-        std::cerr << "[loki_gnss] --dry-run is only valid with --download.\n";
-        args.badArgs = true;
-    }
     return args;
-}
-
-/// Applies --station / --date. Product paths of the config belong to the
-/// configured day, so they are cleared and looked up again.
-static void applyOverrides(const CliArgs& args, loki::GnssConfig& g)
-{
-    if (!args.station && !args.date) return;
-    if (args.station) {
-        g.station = *args.station;
-        if (g.station.size() == 9) g.download.stationId = g.station;
-        else                       g.download.stationId.clear();
-    }
-    if (args.date) {
-        const auto d = loki::gnss::ProductDate::fromIsoDate(*args.date);
-        g.year = d.year;
-        g.doy  = d.doy;
-    }
-    g.navFile.clear();
-    g.obsFile.clear();
-    g.obsFiles.clear();
-    g.ppp.sp3File.clear();
-    g.ppp.clkFile.clear();
-    g.ppp.osbFile.clear();
-}
-
-/// Returns the CRX2RNX binary to use, or an empty string when none is found.
-/// Tries the configured path, then <workspace>/tools/hatanaka/CRX2RNX, then
-/// tools/hatanaka/CRX2RNX in $LOKI_ROOT (set by LOKI Studio, needed when the
-/// programs run on another PC than they were built on) and in the LOKI source
-/// tree this binary was built from.
-static std::string findCrx2rnx(const std::string& configured,
-                               const std::filesystem::path& workspace,
-                               std::vector<std::string>& tried)
-{
-    std::vector<std::filesystem::path> bases{
-        configured, workspace / "tools" / "hatanaka" / "CRX2RNX"};
-    if (const char* root = std::getenv("LOKI_ROOT"); root != nullptr && *root != '\0')
-        bases.push_back(std::filesystem::path(root) / "tools" / "hatanaka" / "CRX2RNX");
-#ifdef LOKI_SOURCE_DIR
-    bases.push_back(std::filesystem::path(LOKI_SOURCE_DIR) / "tools" / "hatanaka" / "CRX2RNX");
-#endif
-    std::error_code ec;
-    for (const auto& b : bases) {
-#ifdef _WIN32
-        const std::filesystem::path exe = b.string() + ".exe";
-        tried.push_back(exe.string());
-        if (std::filesystem::is_regular_file(exe, ec)) return b.string();
-#else
-        tried.push_back(b.string());
-        if (std::filesystem::is_regular_file(b, ec)) return b.string();
-#endif
-    }
-    return {};
-}
-
-static bool endsWith(const std::string& s, std::string_view suffix)
-{
-    return s.size() >= suffix.size()
-        && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
-
-/// Parses all OBS files of the session and joins them in time order.
-/// Sets gnss.crx2rnx_path to the binary found when a file is compressed.
-static loki::gnss::ObsFile loadObs(loki::GnssAppConfig& cfg)
-{
-    auto& g = cfg.gnss;
-    const std::vector<std::string> files =
-        g.obsFiles.empty() ? std::vector<std::string>{g.obsFile} : g.obsFiles;
-
-    const bool hatanaka = std::any_of(files.begin(), files.end(), [](const std::string& f) {
-        return endsWith(f, ".crx") || endsWith(f, ".crx.gz");
-    });
-    if (hatanaka) {
-        std::vector<std::string> tried;
-        const std::string crx = findCrx2rnx(g.crx2rnxPath, cfg.workspace, tried);
-        if (crx.empty()) {
-            std::string where;
-            for (const auto& t : tried) where += "\n    " + t;
-            throw loki::FileNotFoundException(
-                "CRX2RNX (Hatanaka decompressor) not found. Tried:" + where
-                + "\n  Download RNXCMP from https://terras.gsi.go.jp/ja/crx2rnx.html"
-                  " and copy CRX2RNX (Windows: CRX2RNX.exe) to one of these paths,"
-                  " or set gnss.crx2rnx_path.");
-        }
-        g.crx2rnxPath = crx;
-    }
-
-    loki::gnss::RinexObsParser::Config obsCfg;
-    obsCfg.crx2rnxPath = g.crx2rnxPath;
-    const loki::gnss::RinexObsParser parser(obsCfg);
-    std::vector<loki::gnss::ObsFile> parts;
-    for (const auto& f : files) {
-        LOKI_INFO("Parsing OBS: " + f);
-        parts.push_back(parser.parseGz(f));
-        LOKI_INFO("OBS: " + std::to_string(parts.back().epochs.size()) + " epochs.");
-    }
-    if (parts.size() == 1) return std::move(parts.front());
-    loki::gnss::ObsFile obs = loki::gnss::mergeObsFiles(std::move(parts));
-    LOKI_INFO("OBS: " + std::to_string(obs.epochs.size()) + " epochs in "
-              + std::to_string(files.size()) + " files.");
-    return obs;
 }
 
 /// Checks that every input the task needs is set and present; logs what is missing.
@@ -262,7 +139,7 @@ int loki::cmd::gnss(int argc, char* argv[])
     loki::GnssAppConfig cfg;
     try {
         cfg = loki::GnssConfigLoader::load(args.configPath);
-        applyOverrides(args, cfg.gnss);
+        loki::gnss::applySessionOptions(args.session, cfg.gnss);
     } catch (const loki::LOKIException& ex) {
         std::cerr << "[LOKI ERROR] " << ex.what() << "\n";
         return EXIT_FAILURE;
@@ -285,16 +162,8 @@ int loki::cmd::gnss(int argc, char* argv[])
     std::vector<loki::gnss::ProductDate> extraDays;
     if (!cfg.gnss.obsFile.empty()) {
         try {
-            obs = loadObs(cfg);
-            const auto days = loki::gnss::observedDays(*obs);
-            if (days.empty()) throw loki::DataException("The OBS file contains no epochs.");
-            if (cfg.gnss.year != days.front().year || cfg.gnss.doy != days.front().doy) {
-                cfg.gnss.year = days.front().year;
-                cfg.gnss.doy  = days.front().doy;
-                LOKI_INFO("Date:    " + std::to_string(cfg.gnss.year) + "/"
-                          + std::to_string(cfg.gnss.doy) + " taken from the OBS file.");
-            }
-            extraDays.assign(days.begin() + 1, days.end());
+            obs = loki::gnss::loadObservations(cfg.gnss, cfg.workspace);
+            extraDays = loki::gnss::takeDates(cfg.gnss, *obs);
         } catch (const loki::LOKIException& ex) {
             LOKI_ERROR(std::string("OBS parsing failed: ") + ex.what());
             return EXIT_FAILURE;
@@ -302,31 +171,12 @@ int loki::cmd::gnss(int argc, char* argv[])
     }
 
     // -- Download (optional) ---------------------------------------------------
-    if (args.download) {
+    if (args.session.download) {
         try {
-            std::vector<loki::GnssConfig> days{cfg.gnss};
-            for (const auto& d : extraDays) {
-                loki::GnssConfig c = cfg.gnss;
-                c.year = d.year;
-                c.doy  = d.doy;
-                // Biases and antennas are taken from the first day.
-                if (c.download.products.empty())
-                    c.download.products = c.ppp.enabled
-                        ? std::vector<std::string>{"nav", "sp3", "clk"}
-                        : std::vector<std::string>{"nav"};
-                days.push_back(std::move(c));
-            }
-            std::size_t total = 0, failed = 0;
-            for (const auto& c : days) {
-                for (const auto& o : loki::gnss::GnssDownloader(c).run(args.dryRun)) {
-                    ++total;
-                    if (o.status == loki::gnss::DownloadOutcome::Status::FAILED) ++failed;
-                }
-            }
-            LOKI_INFO("Download: " + std::to_string(total - failed)
-                      + " of " + std::to_string(total) + " files available.");
-            if (args.dryRun || args.downloadOnly)
-                return failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+            const bool complete =
+                loki::gnss::downloadInputs(cfg.gnss, extraDays, args.session.dryRun);
+            if (args.session.dryRun || args.session.downloadOnly)
+                return complete ? EXIT_SUCCESS : EXIT_FAILURE;
         } catch (const loki::LOKIException& ex) {
             LOKI_ERROR(std::string("Download failed: ") + ex.what());
             return EXIT_FAILURE;
@@ -355,16 +205,7 @@ int loki::cmd::gnss(int argc, char* argv[])
     // -- Parse NAV (always required) ------------------------------------------
     loki::gnss::NavFile nav;
     try {
-        loki::gnss::RinexNavParser navParser;
-        LOKI_INFO("Parsing NAV: " + cfg.gnss.navFile);
-        nav = navParser.parseGz(cfg.gnss.navFile);
-        for (const auto& d : cfg.gnss.extraDays) {
-            LOKI_INFO("Parsing NAV: " + d.navFile);
-            loki::gnss::appendNav(nav, navParser.parseGz(d.navFile));
-        }
-        LOKI_INFO("NAV: GPS=" + std::to_string(nav.gpsEph.size())
-                  + " GAL=" + std::to_string(nav.galEph.size())
-                  + " GLO=" + std::to_string(nav.gloEph.size()));
+        nav = loki::gnss::loadNavigation(cfg.gnss);
     } catch (const loki::LOKIException& ex) {
         LOKI_ERROR(std::string("NAV parsing failed: ") + ex.what());
         return EXIT_FAILURE;
@@ -373,7 +214,7 @@ int loki::cmd::gnss(int argc, char* argv[])
     // -- Parse OBS found in the data directory ---------------------------------
     if (!obs) {
         try {
-            obs = loadObs(cfg);
+            obs = loki::gnss::loadObservations(cfg.gnss, cfg.workspace);
         } catch (const loki::LOKIException& ex) {
             LOKI_ERROR(std::string("OBS parsing failed: ") + ex.what());
             return EXIT_FAILURE;

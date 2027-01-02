@@ -1,4 +1,5 @@
 #include <loki/gnss/rinexNavParser.hpp>
+#include <loki/gnss/gnssUtils.hpp>
 #include <loki/gnss/gzipReader.hpp>
 #include <loki/core/exceptions.hpp>
 
@@ -191,7 +192,16 @@ void RinexNavParser::parseRecord3(char systemChar, const std::string& firstLine,
                                    const std::string& sourceName) const {
     switch (systemChar) {
         case 'G': parseGpsRecord3 (firstLine, stream, out, sourceName); break;
-        case 'J': parseGpsRecord3 (firstLine, stream, out, sourceName); break; // QZSS same struct
+        case 'J': {
+            // Same record as GPS, kept apart because the numbers start from 1 too.
+            const std::size_t before = out.gpsEph.size();
+            parseGpsRecord3(firstLine, stream, out, sourceName);
+            while (out.gpsEph.size() > before) {
+                out.qzsEph.push_back(out.gpsEph.back());
+                out.gpsEph.pop_back();
+            }
+            break;
+        }
         case 'E': parseGalRecord3 (firstLine, stream, out, sourceName); break;
         case 'R': parseGloRecord3 (firstLine, stream, out, sourceName); break;
         case 'C': parseBdsRecord3 (firstLine, stream, out, sourceName); break;
@@ -369,7 +379,9 @@ void RinexNavParser::parseGloRecord3(const std::string& firstLine,
 
     GloBroadcastEph eph;
     eph.prn    = prn;
+    // The epoch is in UTC.
     eph.toe    = epochToGpsTime(yr, mo, dy, hr, mi, sec);
+    eph.toe    = shiftTime(eph.toe, gpsMinusUtc(eph.toe));
     eph.tauN   = -neg_tauN;  // RINEX stores -tauN; we store tauN
     eph.gammaN = gammaN;
 
@@ -414,7 +426,7 @@ void RinexNavParser::parseBdsRecord3(const std::string& firstLine,
 
     BdsBroadcastEph eph;
     eph.prn  = prn;
-    eph.toc  = epochToGpsTime(yr, mo, dy, hr, mi, sec);
+    eph.toc  = shiftTime(epochToGpsTime(yr, mo, dy, hr, mi, sec), GPS_MINUS_BDT_S);
     eph.af0  = af0;
     eph.af1  = af1;
     eph.af2  = af2;
@@ -440,8 +452,8 @@ void RinexNavParser::parseBdsRecord3(const std::string& firstLine,
     eph.OmegaDot = f[15];
 
     eph.IDOT     = f[16];
-    eph.week     = f[18];
-    eph.toe      = GpsTime{ static_cast<int>(eph.week), toeSow };
+    eph.week     = f[18] + BDT_WEEK_OFFSET;   // the file counts weeks of BDT
+    eph.toe      = shiftTime(GpsTime{static_cast<int>(eph.week), toeSow}, GPS_MINUS_BDT_S);
 
     eph.URA      = f[20];
     eph.SVhealth = static_cast<int>(f[21]);
@@ -558,7 +570,9 @@ void RinexNavParser::parseGloRecord2(const std::string& firstLine,
 
     GloBroadcastEph eph;
     eph.prn    = prn;
+    // The epoch is in UTC.
     eph.toe    = epochToGpsTime(yr, mo, dy, hr, mi, sec);
+    eph.toe    = shiftTime(eph.toe, gpsMinusUtc(eph.toe));
     eph.tauN   = -neg_tauN;
     eph.gammaN = gammaN;
 
@@ -671,7 +685,7 @@ double RinexNavParser::parseRinexDouble(const std::string& raw) {
 
 // =============================================================================
 //  epochToGpsTime
-//  Converts RINEX epoch fields to GpsTime via TimeStamp.
+//  Converts RINEX epoch fields, read as GPS time, to GpsTime.
 //  RINEX 2 uses 2-digit years: 0-79 -> 2000-2079, 80-99 -> 1980-1999.
 // =============================================================================
 
@@ -681,30 +695,5 @@ GpsTime RinexNavParser::epochToGpsTime(int yr, int mo, int dy,
     if (yr < 100) {
         yr += (yr < 80) ? 2000 : 1900;
     }
-    // RINEX 3 NAV epoch times are in GPS system time (not UTC).
-    // TimeStamp interprets its input as UTC and adds leap seconds on
-    // conversion to GPS time. To avoid double-counting leap seconds,
-    // we first create a UTC TimeStamp by subtracting the current leap
-    // second offset (18 s since 2017-01-01), then convert to GPS.
-    // This round-trip yields the correct GPS week + SOW.
-    const int secInt  = static_cast<int>(sec);
-    const double frac = sec - static_cast<double>(secInt);
-    const double secVal = static_cast<double>(secInt) + frac;
-    // Subtract leap seconds to get equivalent UTC, then convert UTC->GPS.
-    // TimeStamp::_leapSecondsAt will add them back, yielding the original GPS time.
-    double secUTC = secVal - 18.0;
-    int miUTC = mi, hrUTC = hr, dyUTC = dy, moUTC = mo, yrUTC = yr;
-    // Propagate borrow
-    if (secUTC < 0.0) { secUTC += 60.0; --miUTC; }
-    if (miUTC < 0)    { miUTC  += 60;   --hrUTC; }
-    if (hrUTC < 0)    { hrUTC  += 24;   --dyUTC; }
-    if (dyUTC < 1) {
-        --moUTC;
-        if (moUTC < 1) { moUTC = 12; --yrUTC; }
-        // Days in previous month (simplified -- GPS dates rarely cross month boundary here)
-        const int daysInPrevMonth[] = {0,31,28,31,30,31,30,31,31,30,31,30,31};
-        dyUTC = daysInPrevMonth[moUTC];
-    }
-    const ::TimeStamp ts(yrUTC, moUTC, dyUTC, hrUTC, miUTC, secUTC);
-    return GpsTime::fromTimeStamp(ts);
+    return gpsTimeFromCalendar(yr, mo, dy, hr, mi, sec);
 }

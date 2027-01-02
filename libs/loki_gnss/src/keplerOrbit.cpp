@@ -1,5 +1,6 @@
 #include <loki/gnss/keplerOrbit.hpp>
 #include <loki/core/exceptions.hpp>
+#include <loki/gnss/gnssUtils.hpp>
 
 #include <cmath>
 #include <limits>
@@ -7,6 +8,14 @@
 
 using namespace loki;
 using namespace loki::gnss;
+
+namespace {
+
+// Geostationary satellites of BeiDou have the numbers 1 - 5 and 59 - 63.
+constexpr int LAST_OLD_BDS_GEO  = 5;
+constexpr int FIRST_NEW_BDS_GEO = 59;
+
+} // namespace
 
 // =============================================================================
 //  _findBestEph
@@ -57,7 +66,7 @@ SatState KeplerOrbit::_keplerPropagate(
     double af0,      double af1,      double af2,     double TGD,
     double toc_sow,  double toe_sow,  int    toe_week,
     double t_sow,    int    t_week,
-    double gm,       double oe)
+    double gm,       double oe,      bool   geostationary)
 {
     SatState state;
 
@@ -131,9 +140,9 @@ SatState KeplerOrbit::_keplerPropagate(
     const double yp = r * std::sin(u);
 
     // -- Corrected longitude of ascending node --------------------------------
-    // For BeiDou GEO (PRN 1-5, 59-63): different formula -- not handled here,
-    // caller should use the standard formula; GEO correction is done in SPP.
-    const double Omega = Omega0 + (OmegaDot - oe) * tk - oe * toe_sow;
+    // Geostationary satellites of BeiDou: node in a system that does not turn
+    // during tk; the turn is applied below (BDS-SIS-ICD 5.2.4.12).
+    const double Omega = Omega0 + (geostationary ? OmegaDot : OmegaDot - oe) * tk - oe * toe_sow;
 
     // -- ECEF coordinates -----------------------------------------------------
     const double sinO = std::sin(Omega);
@@ -145,6 +154,18 @@ SatState KeplerOrbit::_keplerPropagate(
     state.y = xp * sinO + yp * cosI * cosO;
     state.z = yp * sinI;
     state.valid = true;
+
+    if (geostationary) {
+        // The elements refer to a plane tilted by -5 deg against the equator.
+        constexpr double TILT = -5.0 * std::numbers::pi / 180.0;
+        const double     y = state.y * std::cos(TILT) + state.z * std::sin(TILT);
+        const double     z = -state.y * std::sin(TILT) + state.z * std::cos(TILT);
+        const double     x = state.x;
+        const double     turn = oe * tk;
+        state.x = x * std::cos(turn) + y * std::sin(turn);
+        state.y = -x * std::sin(turn) + y * std::cos(turn);
+        state.z = z;
+    }
 
     return state;
 }
@@ -197,8 +218,12 @@ SatState KeplerOrbit::computeBds(const BdsBroadcastEph& e,
                                    const GpsTime& t) {
     if (e.SVhealth != 0) return SatState{};
 
-    // BeiDou reference time: BDT epoch = 2006-01-01 00:00:00 UTC.
-    // Our GpsTime stores BDS time converted to GPST by the parser (14s offset).
+    // The equations need the seconds of the week of BeiDou time; the parser
+    // stores GPS time.
+    const GpsTime toc = shiftTime(e.toc, -GPS_MINUS_BDT_S);
+    const GpsTime toe = shiftTime(e.toe, -GPS_MINUS_BDT_S);
+    const GpsTime now = shiftTime(t, -GPS_MINUS_BDT_S);
+    const bool    geostationary = e.prn <= LAST_OLD_BDS_GEO || e.prn >= FIRST_NEW_BDS_GEO;
     // TGD1 is the B1/B3 group delay used for single-frequency B1 users.
     return _keplerPropagate(
         e.sqrtA,    e.e,        e.i0,       e.Omega0,
@@ -206,9 +231,9 @@ SatState KeplerOrbit::computeBds(const BdsBroadcastEph& e,
         e.OmegaDot, e.Crc,      e.Crs,      e.Cuc,
         e.Cus,      e.Cic,      e.Cis,
         e.af0,      e.af1,      e.af2,      e.TGD1,
-        e.toc.sow,  e.toe.sow,  e.toe.week,
-        t.sow,      t.week,
-        GM_BDS,     OE_BDS);
+        toc.sow,    toe.sow,    toe.week,
+        now.sow,    now.week,
+        GM_BDS,     OE_BDS,     geostationary);
 }
 
 // =============================================================================
@@ -216,6 +241,7 @@ SatState KeplerOrbit::computeBds(const BdsBroadcastEph& e,
 // =============================================================================
 
 void KeplerOrbit::_gloAccel(double x,  double y,  double z,
+                              double vx, double vy,
                               double ax, double ay, double az,
                               double& ddx, double& ddy, double& ddz) {
     // PZ-90.11 equations of motion (ICD-GLONASS 5.1, section 3.3.3.3)
@@ -223,21 +249,20 @@ void KeplerOrbit::_gloAccel(double x,  double y,  double z,
     const double r2   = x*x + y*y + z*z;
     const double r    = std::sqrt(r2);
     const double r3   = r2 * r;
-    const double r5   = r3 * r2;
 
     // Gravitational acceleration components
     const double mu_r3  = GM_PZ90 * 1.0e-9 / r3;  // convert GM from m^3/s^2 to km^3/s^2
     const double ae2_r2 = (AE_PZ90 * 1.0e-3) * (AE_PZ90 * 1.0e-3) / r2; // (ae/r)^2 in km
 
-    const double j2_fac = 1.5 * J2_PZ90 * mu_r3 * ae2_r2 / r2;
+    const double j2_fac = 1.5 * J2_PZ90 * mu_r3 * ae2_r2;
 
     // z-component factor for J2
     const double z2_r2  = z * z / r2;
 
     ddx = -mu_r3 * x - j2_fac * x * (1.0 - 5.0 * z2_r2)
-          + OE_PZ90 * OE_PZ90 * x + 2.0 * OE_PZ90 * ay + ax;
+          + OE_PZ90 * OE_PZ90 * x + 2.0 * OE_PZ90 * vy + ax;
     ddy = -mu_r3 * y - j2_fac * y * (1.0 - 5.0 * z2_r2)
-          + OE_PZ90 * OE_PZ90 * y - 2.0 * OE_PZ90 * ax + ay;
+          + OE_PZ90 * OE_PZ90 * y - 2.0 * OE_PZ90 * vx + ay;
     ddz = -mu_r3 * z - j2_fac * z * (3.0 - 5.0 * z2_r2) + az;
 }
 
@@ -247,28 +272,28 @@ void KeplerOrbit::_gloRk4Step(double& x,  double& y,  double& z,
                                 double  dt) {
     // k1
     double ddx1, ddy1, ddz1;
-    _gloAccel(x, y, z, ax, ay, az, ddx1, ddy1, ddz1);
+    _gloAccel(x, y, z, vx, vy, ax, ay, az, ddx1, ddy1, ddz1);
     double k1x = vx, k1y = vy, k1z = vz;
     double k1vx = ddx1, k1vy = ddy1, k1vz = ddz1;
 
     // k2
     double ddx2, ddy2, ddz2;
     _gloAccel(x + 0.5*dt*k1x,  y + 0.5*dt*k1y,  z + 0.5*dt*k1z,
-              ax, ay, az, ddx2, ddy2, ddz2);
+              vx + 0.5*dt*k1vx, vy + 0.5*dt*k1vy, ax, ay, az, ddx2, ddy2, ddz2);
     double k2x = vx + 0.5*dt*k1vx, k2y = vy + 0.5*dt*k1vy, k2z = vz + 0.5*dt*k1vz;
     double k2vx = ddx2, k2vy = ddy2, k2vz = ddz2;
 
     // k3
     double ddx3, ddy3, ddz3;
     _gloAccel(x + 0.5*dt*k2x,  y + 0.5*dt*k2y,  z + 0.5*dt*k2z,
-              ax, ay, az, ddx3, ddy3, ddz3);
+              vx + 0.5*dt*k2vx, vy + 0.5*dt*k2vy, ax, ay, az, ddx3, ddy3, ddz3);
     double k3x = vx + 0.5*dt*k2vx, k3y = vy + 0.5*dt*k2vy, k3z = vz + 0.5*dt*k2vz;
     double k3vx = ddx3, k3vy = ddy3, k3vz = ddz3;
 
     // k4
     double ddx4, ddy4, ddz4;
     _gloAccel(x + dt*k3x,  y + dt*k3y,  z + dt*k3z,
-              ax, ay, az, ddx4, ddy4, ddz4);
+              vx + dt*k3vx, vy + dt*k3vy, ax, ay, az, ddx4, ddy4, ddz4);
     double k4vx = ddx4, k4vy = ddy4, k4vz = ddz4;
     double k4x = vx + dt*k3vx, k4y = vy + dt*k3vy, k4z = vz + dt*k3vz;
 
@@ -332,9 +357,10 @@ SatState KeplerOrbit::compute(const NavFile&  nav,
     switch (system) {
         case GnssSystem::GPS:
         case GnssSystem::QZSS: {
-            const int idx = _findBestEph(nav.gpsEph, prn, t.sow, t.week);
+            const auto& eph = system == GnssSystem::GPS ? nav.gpsEph : nav.qzsEph;
+            const int   idx = _findBestEph(eph, prn, t.sow, t.week);
             if (idx < 0) return SatState{};
-            return computeGps(nav.gpsEph[static_cast<std::size_t>(idx)], t);
+            return computeGps(eph[static_cast<std::size_t>(idx)], t);
         }
         case GnssSystem::GALILEO: {
             const int idx = _findBestEph(nav.galEph, prn, t.sow, t.week);

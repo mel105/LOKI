@@ -7511,14 +7511,14 @@ For the `"parse"` task, only `nav_file`, `obs_file`, `constellations` and
 |-------|--------|----------------|--------|
 | `"GPS"` | GPS (NAVSTAR) | GPS time | Available, verified |
 | `"GALILEO"` | Galileo | GST (aligned to GPS) | Available, verified |
-| `"GLONASS"` | GLONASS | GLONASS time (UTC+3h) | Parsed, time conversion unverified -- do NOT use |
-| `"BEIDOU"` | BeiDou | BDT (GPS - 14s) | Parsed, time conversion unverified -- do NOT use |
+| `"GLONASS"` | GLONASS | UTC, converted to GPS time | Available, orbits checked against SP3 (median 2.9 m) |
+| `"BEIDOU"` | BeiDou | BDT (GPS - 14s), converted to GPS time | Available, orbits checked against SP3 (median 1.3 m) |
 | `"QZSS"` | QZSS | GPS time | Parsed, not tested |
 | `"SBAS"` | SBAS | GPS time | Parsed, not used in positioning |
 
-**Important:** GLONASS and BeiDou have known time system conversion issues
-in the current implementation. Adding them to `constellations` will degrade
-positioning accuracy. Use only `["GPS", "GALILEO"]` until further notice.
+GPS with Galileo is the recommended choice for the position: one day of the
+station GOPE gives 1.2 m with SPP, with BeiDou added 2.0 m (all four
+constellations, 3D RMS). PPP uses only GPS and Galileo.
 
 The RINEX NAV parser reads all constellations present in the file regardless
 of this setting. Only the solver respects the constellation filter.
@@ -8162,12 +8162,11 @@ skyplot and position scatter uses `loki_geodesy::ecefEnuRotMat()`.
 
 GLONASS and BeiDou orbit propagators are implemented (RK4 for GLONASS,
 Keplerian for BeiDou) and the parsers correctly read their ephemerides.
-However, the time system conversions have not been verified:
-- GLONASS: UTC+3h (Moscow time) to GPS time conversion.
-- BeiDou: BDT to GPS time (14-second offset, not 18 s).
+All times are converted to GPS time when the file is read: GLONASS from UTC,
+BeiDou from BDT (14 seconds). Compared with precise orbits (CODE SP3, one day)
+the median difference is 2.9 m for GLONASS and 1.3 m for BeiDou.
+Default configuration: `["GPS", "GALILEO"]`, it gives the best SPP position.
 
-Adding these constellations currently degrades SPP accuracy. Debug is
-deferred. Default configuration: `["GPS", "GALILEO"]` only.
 ---
 
 ## 24.17 Product download (`--download`)
@@ -9634,3 +9633,101 @@ NAVIGATION;2027-06-21 00:00:18;-20625969.292;8627794.160;13946154.175;0.1
   After its end the last values are kept, this is an error of up to tens of metres on the ground.
 - **Visible by eye**: the satellite is in the sunlight and the Sun is more than 6 degrees under the
   horizon. Brightness is not computed, only large satellites can be seen. Refraction is not included.
+
+---
+
+# 31. loki_gnss_qc
+
+`loki_gnss_qc` says whether a RINEX observation file is good enough for a position: what is missing,
+where the phase was interrupted, whether the clock of the receiver jumps, how strong the signals are
+and how large the multipath is. Every check gets a verdict `GOOD`, `WARNING` or `BAD` with a reason.
+
+---
+
+## 31.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "gnss": {
+        "station": "GOPE",
+        "obs_file": "INPUT/GNSS/campaign/GOPE00CZE_R_20240750000_01D_30S_MO.crx.gz"
+    }
+}
+```
+
+The same options as in `loki_gnss` work: `--download`, `--download-only`, `--station`, `--date`. Only
+the OBS and NAV files are downloaded.
+
+---
+
+## 31.2 Keys of the section gnss
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `gnss.station` | string | `""` | Name in the output files, and the station to look for when `obs_file` is empty. |
+| `gnss.year` | int | `0` | Year, only to find files. The day of an own file is read from it. |
+| `gnss.doy` | int | `0` | Day of the year, only to find files. |
+| `gnss.obs_file` | string | `""` | RINEX 3 observations (.rnx, .rin, .crx, also .gz), a list of files or a name with `*`. Empty = looked up in `download.data_dir` by station and date. |
+| `gnss.nav_file` | string | `""` | RINEX 3 navigation messages of all constellations. Empty = looked up. Without the file the elevations are unknown and missing satellites are not found. |
+| `gnss.crx2rnx_path` | string | `"tools/hatanaka/CRX2RNX"` | Program that unpacks .crx files, see section 24. |
+| `gnss.constellations` | array | all four | Constellations to check: `"GPS"`, `"GLONASS"`, `"GALILEO"`, `"BEIDOU"`, `"QZSS"`. |
+| `gnss.elevation_mask_deg` | double | `10.0` | Only satellites over this elevation count in the verdicts [deg]. |
+| `gnss.download.data_dir` | string | `"INPUT/GNSS/gnss_data"` | Folder of the downloaded files. |
+| `gnss.download.station_id` | string | `""` | Full name of the station, e.g. `GOPE00CZE`, when the short one is not enough. |
+| `gnss.download.overwrite` | bool | `false` | Download again files that exist. |
+
+---
+
+## 31.3 Keys of the section gnss_qc
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `gnss_qc.min_arc_minutes` | double | `10.0` | Shortest part without an interruption used for multipath [min]. |
+| `gnss_qc.slips.geometry_free_m` | double | `0.05` | A jump of the difference of two phases is a slip over this limit [m]. Under 30 deg of elevation the limit grows. |
+| `gnss_qc.slips.wide_lane_cycles` | double | `0.75` | The same for the wide-lane combination of phases and codes [cycles]. |
+| `gnss_qc.limits.epochs_percent` | object | `99`, `90` | Recorded epochs, `warning` and `bad` under these values [%]. |
+| `gnss_qc.limits.observations_percent` | object | `95`, `80` | Recorded observations on two frequencies of the expected ones [%]. |
+| `gnss_qc.limits.slips_per_1000` | object | `2`, `10` | Interruptions of the phase in 1000 observations, `warning` and `bad` over these values. |
+| `gnss_qc.limits.multipath_m` | object | `0.6`, `1.2` | Multipath with the noise of the code, RMS [m]. |
+| `gnss_qc.limits.signal_dbhz` | object | `38`, `30` | Mean strength of a signal over 50 deg of elevation [dB-Hz]. The encrypted GPS code (W) is not rated. |
+| `gnss_qc.limits.header_position_m` | object | `100`, `10000` | Distance between the position in the header and the computed one [m]. |
+
+The limits are a practical choice, not a standard. Two permanent stations (GOPE and WTZR, one day in
+2024) have multipath 0.1 - 0.5 m, strength 47 - 57 dB-Hz and under 1 interruption in 1000 observations
+of GPS, GLONASS and Galileo.
+
+---
+
+## 31.4 Output files
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `gnss_qc_[station]_protocol.txt` | `PROTOCOLS/` | Verdicts with reasons, tables of constellations and signals, gaps, jumps of the clock, interruptions. |
+| `gnss_qc_[station]_epochs.csv` | `CSV/` | Number of satellites and clock of the receiver in every epoch, jumps of the clock. |
+| `gnss_qc_[station]_tracking.csv` | `CSV/` | When each satellite was recorded and when it was over the mask, interruptions, gaps of the file. |
+| `gnss_qc_[station]_signals.csv` | `CSV/` | Completeness, multipath and strength of every signal, also by elevation. |
+| `gnss_qc_[station]_directions.csv` | `CSV/` | Multipath and strength by direction, cells of 5 x 10 deg. Only with the NAV file. |
+
+Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RINEX file.
+
+---
+
+## 31.5 How it is computed
+
+- **Expected observations**: the position comes from the codes, the elevations from the NAV file. Every
+  epoch of a healthy satellite over the mask is expected. A satellite that never gave two frequencies
+  (some have a failed or older transmitter) is complete with one.
+- **Interruption of the phase**: the satellite is missing, the receiver reports a loss of lock (LLI),
+  or a slip is found. Slips are searched in the difference of phases on two frequencies, which
+  changes only slowly with the ionosphere, and in the wide-lane combination with the codes. A file with
+  one frequency has only the first two kinds.
+- **Clock of the receiver**: jumps over 0.1 ms. Many receivers move the clock by 1 ms on purpose, in the
+  codes and phases together; this is only a note. A jump only in the codes is a warning, a program for
+  precise positions must repair it.
+- **Multipath**: code minus phase, without the ionosphere (from two phases). The unknown number of
+  cycles is removed by the mean of every part without interruption, so only the changing part of
+  multipath is seen, together with the noise.
+- If the interruptions come mostly from one satellite and the rest is good, the verdict is only a
+  warning that names it.

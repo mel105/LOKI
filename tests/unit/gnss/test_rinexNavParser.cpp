@@ -2,13 +2,17 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <loki/gnss/gnssTypes.hpp>
+#include <loki/gnss/gnssUtils.hpp>
+#include <loki/gnss/keplerOrbit.hpp>
 #include <loki/gnss/rinexNavParser.hpp>
 #include <loki/core/exceptions.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -140,4 +144,73 @@ TEST_CASE("RinexNavParser: skipUnhealthy drops unhealthy satellites", "[gnss][ri
 TEST_CASE("RinexNavParser: missing file throws FileNotFoundException", "[gnss][rinex][nav]")
 {
     REQUIRE_THROWS_AS(RinexNavParser{}.parse("/no/such/dir/brdc.rnx"), FileNotFoundException);
+}
+
+TEST_CASE("Navigation messages of GLONASS and BeiDou agree with precise orbits", "[gnss][rinex][nav][orbit]")
+{
+    // Real messages of 2024-03-15 (IGS file BRDC); positions from the precise orbits of CODE (MGEX final).
+    const std::string messages =
+    "R01 2024 03 15 11 45 00 7.973425090313E-05 9.094947017729E-13 4.734000000000E+05\n"
+    "     2.883657226562E+02 5.217132568359E-01-9.313225746155E-10 0.000000000000E+00\n"
+    "    -2.120709472656E+04-1.874099731445E+00 0.000000000000E+00 1.000000000000E+00\n"
+    "     1.419136376953E+04-2.811064720154E+00-2.793967723846E-09 0.000000000000E+00\n"
+    "C03 2024 03 15 12 00 00 5.715072620660E-05 3.637179446510E-11 0.000000000000E+00\n"
+    "     1.000000000000E+00-3.561562500000E+02 1.124439694570E-08 1.329220180520E+00\n"
+    "    -1.134956255560E-05 9.348272578790E-04-1.257378607990E-05 6.493394092560E+03\n"
+    "     4.752000000000E+05-2.742744982240E-07-2.462360348220E-01 1.303851604460E-08\n"
+    "     8.474326018270E-02 3.894218750000E+02-2.202157198130E+00-1.034221650910E-08\n"
+    "    -7.428880871280E-11 0.000000000000E+00 9.490000000000E+02 0.000000000000E+00\n"
+    "     2.000000000000E+00 0.000000000000E+00 2.299999968260E-09-8.100000000000E-09\n"
+    "     4.752000000000E+05 0.000000000000E+00\n"
+    "C20 2024 03 15 12 00 00-2.591150114313E-04-3.815703308874E-11 0.000000000000E+00\n"
+    "     1.000000000000E+00-2.132812500000E+01 3.619793636077E-09 1.953368725282E+00\n"
+    "    -1.248903572559E-06 8.494119392708E-04 8.014030754566E-06 5.282630249023E+03\n"
+    "     4.752000000000E+05-1.443549990654E-08-1.356753561272E+00 5.122274160385E-09\n"
+    "     9.768276123109E-01 2.060156250000E+02-5.834602140427E-01-6.650634168465E-09\n"
+    "     5.003779856087E-10 0.000000000000E+00 9.490000000000E+02\n"
+    "     2.000000000000E+00 0.000000000000E+00 1.190000000000E-08 1.190000000000E-08\n"
+    "     4.752000000000E+05 1.000000000000E+00\n";
+    const auto path = std::filesystem::temp_directory_path() / "loki_test_nav_mixed.rnx";
+    {
+        std::ofstream ofs(path);
+        ofs << headerLine("     3.04           N: GNSS NAV DATA    M: MIXED", "RINEX VERSION / TYPE") << "\n"
+            << headerLine("", "END OF HEADER") << "\n" << messages;
+    }
+    const NavFile nav  = RinexNavParser{}.parse(path.string());
+    const GpsTime noon = gpsTimeFromCalendar(2024, 3, 15, 12, 0, 0.0);
+    REQUIRE(nav.gloEph.size() == 1);
+    REQUIRE(nav.bdsEph.size() == 2);
+
+    const auto distance = [&](GnssSystem system, int prn, const GpsTime& t, double x, double y, double z) {
+        const SatState s = KeplerOrbit::compute(nav, system, prn, t);
+        REQUIRE(s.valid);
+        return std::hypot(s.x - x, s.y - y, s.z - z);
+    };
+    // The messages refer to the antenna, the precise orbits to the centre of mass.
+    REQUIRE(distance(GnssSystem::GLONASS, 1, noon, 644729.698, -22727322.710, 11587494.461) < 6.0);
+    REQUIRE(distance(GnssSystem::BEIDOU, 20, noon, -15866923.216, 3698934.783, 22667052.187) < 4.0);
+    REQUIRE(distance(GnssSystem::BEIDOU, 20, shiftTime(noon, 3600.0),
+                     -15957578.386, -5671911.143, 22202289.188) < 4.0);
+
+    // C03 is geostationary at 110.5 deg E; it is not in the precise orbits.
+    for (const double hours : {0.0, 1.0}) {
+        const SatState s = KeplerOrbit::compute(nav, GnssSystem::BEIDOU, 3, shiftTime(noon, hours * 3600.0));
+        REQUIRE(s.valid);
+        REQUIRE_THAT(std::atan2(s.y, s.x) * 180.0 / std::numbers::pi, WithinAbs(110.5, 0.5));
+        REQUIRE_THAT(std::hypot(s.x, s.y, s.z), WithinAbs(4.2164e7, 1.0e5));
+        REQUIRE(std::abs(s.z) < 3.0e6);
+    }
+}
+
+TEST_CASE("gpsTimeFromCalendar: days around the end of February", "[gnss][rinex]")
+{
+    const GpsTime march = gpsTimeFromCalendar(2024, 3, 1, 0, 0, 0.0);      // leap year
+    REQUIRE(march.week == 2303);
+    REQUIRE_THAT(march.sow, WithinAbs(432000.0, 1.0e-9));
+    REQUIRE_THAT(march.totalSeconds() - gpsTimeFromCalendar(2024, 2, 28, 0, 0, 0.0).totalSeconds(),
+                 WithinAbs(2 * 86400.0, 1.0e-6));
+    REQUIRE_THAT(gpsTimeFromCalendar(2023, 3, 1, 0, 0, 0.0).totalSeconds()
+                 - gpsTimeFromCalendar(2023, 2, 28, 0, 0, 0.0).totalSeconds(), WithinAbs(86400.0, 1.0e-6));
+    REQUIRE(gpsMinusUtc(march) == 18.0);
+    REQUIRE_THROWS_AS(gpsTimeFromCalendar(2023, 2, 29, 0, 0, 0.0), loki::ParseException);
 }

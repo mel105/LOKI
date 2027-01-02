@@ -18,6 +18,8 @@ const S = {
 
 // ------------------------------------------------------------------ helpers
 
+const hasDownload = (program) => program === "gnss" || program === "gnss_qc";
+
 async function api(path, body) {
   const opt = body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -178,7 +180,7 @@ async function openModule(id) {
   $("cfgSrc").textContent = "config/" + m.config;
   $("cfgSrc").title = m.config_path;
   $("btnRun").disabled = !m.binary_found;
-  $("btnDownload").hidden = id !== "gnss";
+  $("btnDownload").hidden = !hasDownload(id);
   $("btnDownload").disabled = !m.binary_found;
   $("btnRun").title = m.binary_found ? m.binary : "Not built: " + m.binary;
   $("inKey").textContent = m.input_key ? "sets " + m.input_key : "file is set in the form";
@@ -547,7 +549,7 @@ function handleSnapshot(snap) {
   }
   const running = snap.status === "running" || snap.status === "starting";
   $("btnRun").hidden = running;
-  $("btnDownload").hidden = running || S.mod.module.id !== "gnss";
+  $("btnDownload").hidden = running || !hasDownload(S.mod.module.id);
   $("btnStop").hidden = !running;
   if (!running) $("btnStop").disabled = false;
   if (running) {

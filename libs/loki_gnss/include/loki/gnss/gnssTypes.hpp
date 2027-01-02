@@ -108,6 +108,11 @@ struct GpsTime {
     [[nodiscard]] bool isZero() const { return week == 0 && sow == 0.0; }
 };
 
+/// BeiDou time counts weeks from 2006-01-01; added to get the GPS week.
+inline constexpr int    BDT_WEEK_OFFSET = 1356;
+/// GPS time minus BeiDou time [s].
+inline constexpr double GPS_MINUS_BDT_S = 14.0;
+
 // =============================================================================
 //  OBS file structures
 // =============================================================================
@@ -369,6 +374,7 @@ struct NavFile {
 
     // Ephemerides per constellation
     std::vector<GpsBroadcastEph>  gpsEph;
+    std::vector<GpsBroadcastEph>  qzsEph;   ///< QZSS, same message and numbers from 1 like GPS.
     std::vector<GalBroadcastEph>  galEph;
     std::vector<GloBroadcastEph>  gloEph;
     std::vector<BdsBroadcastEph>  bdsEph;

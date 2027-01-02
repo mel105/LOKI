@@ -1,0 +1,53 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "gnss.station": {
+        "help": "Name in the output files, and the station to look for when obs_file is empty."
+    },
+    "gnss.year": {
+        "help": "Year, only to find files. The day of an own file is read from it."
+    },
+    "gnss.doy": {
+        "help": "Day of the year, only to find files."
+    },
+    "gnss.crx2rnx_path": {
+        "help": "Program that unpacks .crx files, see section 24."
+    },
+    "gnss.nav_file": {
+        "help": "RINEX 3 navigation messages of all constellations. Empty = looked up. Without the file the elevations are unknown and missing satellites are not found."
+    },
+    "gnss.obs_file": {
+        "help": "RINEX 3 observations (.rnx, .rin, .crx, also .gz), a list of files or a name with *. Empty = looked up in download.data_dir by station and date."
+    },
+    "gnss.download.data_dir": {
+        "help": "Folder of the downloaded files."
+    },
+    "gnss.download.station_id": {
+        "help": "Full name of the station, e.g. GOPE00CZE, when the short one is not enough."
+    },
+    "gnss.download.overwrite": {
+        "help": "Download again files that exist."
+    },
+    "gnss.constellations": {
+        "help": "Constellations to check: \"GPS\", \"GLONASS\", \"GALILEO\", \"BEIDOU\", \"QZSS\"."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Only satellites over this elevation count in the verdicts [deg]."
+    },
+    "gnss_qc.min_arc_minutes": {
+        "help": "Shortest part without an interruption used for multipath [min]."
+    },
+    "gnss_qc.slips.geometry_free_m": {
+        "help": "A jump of the difference of two phases is a slip over this limit [m]. Under 30 deg of elevation the limit grows."
+    },
+    "gnss_qc.slips.wide_lane_cycles": {
+        "help": "The same for the wide-lane combination of phases and codes [cycles]."
+    }
+}

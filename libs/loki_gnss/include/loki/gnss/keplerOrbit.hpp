@@ -134,14 +134,15 @@ private:
         double af0,      double af1,     double af2,     double TGD,
         double toc_sow,  double toe_sow, int    toe_week,
         double t_sow,    int    t_week,
-        double gm,       double oe);
+        double gm,       double oe,      bool   geostationary = false);
 
     // -------------------------------------------------------------------------
     //  GLONASS RK4 helpers
     // -------------------------------------------------------------------------
 
-    /// @brief PZ-90.11 acceleration vector at position (x,y,z) [km, km/s].
+    /// @brief PZ-90.11 acceleration vector at position (x,y,z) and velocity (vx,vy) [km, km/s].
     static void _gloAccel(double x,  double y,  double z,
+                           double vx, double vy,
                            double ax, double ay, double az,
                            double& ddx, double& ddy, double& ddz);
 
