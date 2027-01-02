@@ -58,6 +58,12 @@ add_library(loki_gnss STATIC
     src/tropoConfigLoader.cpp
     src/tropoAnalyzer.cpp
     src/tropoReport.cpp
+    # Ionosphere (loki_iono)
+    src/ionexFile.cpp
+    src/stationTec.cpp
+    src/ionoConfigLoader.cpp
+    src/ionoAnalyzer.cpp
+    src/ionoReport.cpp
 )
 
 target_include_directories(loki_gnss

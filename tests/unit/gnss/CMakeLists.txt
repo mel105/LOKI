@@ -79,6 +79,14 @@ loki_add_test_exe(
 target_compile_definitions(test_tropoCombiner PRIVATE
     LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")
 
+loki_add_test_exe(
+    NAME    test_stationTec
+    SOURCES test_stationTec.cpp
+    LIBS    loki_gnss loki_core
+)
+target_compile_definitions(test_stationTec PRIVATE
+    LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")
+
 # The download from the Climate Data Store against a server on this computer.
 find_package(CURL QUIET)
 find_package(Python3 COMPONENTS Interpreter QUIET)

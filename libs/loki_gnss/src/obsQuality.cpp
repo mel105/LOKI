@@ -1,12 +1,12 @@
 #include <loki/gnss/obsQuality.hpp>
 
+#include "skyTable.hpp"
+
 #include <loki/core/exceptions.hpp>
-#include <loki/geodesy/coordTransform.hpp>
 #include <loki/gnss/gnssUtils.hpp>
 #include <loki/gnss/keplerOrbit.hpp>
 #include <loki/gnss/relativity.hpp>
 #include <loki/gnss/signalBands.hpp>
-#include <loki/math/ellipsoid.hpp>
 
 #include <Eigen/Dense>
 
@@ -27,7 +27,6 @@ namespace {
 constexpr double LIGHT            = 299792458.0;    // [m/s]
 constexpr double TO_RAD           = std::numbers::pi / 180.0;
 constexpr double NONE             = std::numeric_limits<double>::quiet_NaN();
-constexpr double ORBIT_STEP_S     = 60.0;           // positions between are interpolated, error 250 m
 constexpr double SAME_EPOCH_S     = 1.0e-3;
 constexpr double GAP_FACTOR       = 1.5;            // steps longer than this many intervals are gaps
 constexpr double CLOCK_JUMP_S     = 1.0e-4;         // receivers move the clock by whole milliseconds
@@ -51,8 +50,6 @@ constexpr double ZENITH_TROPO_M   = 2.4;
 constexpr std::size_t MIN_SATELLITES = 5;
 constexpr std::size_t MIN_ARC_POINTS = 10;
 
-using SatKey = std::pair<GnssSystem, int>;
-
 double median(std::vector<double> v)
 {
     if (v.empty()) return NONE;
@@ -60,60 +57,6 @@ double median(std::vector<double> v)
     std::nth_element(v.begin(), mid, v.end());
     return *mid;
 }
-
-// -- Directions to satellites ------------------------------------------------
-
-struct Direction {
-    double elevation{NONE};     // [deg]
-    double azimuth  {NONE};     // [deg]
-    bool   valid    {false};
-};
-
-/// Elevation and azimuth of satellites from broadcast orbits, tabulated by minutes.
-class Sky {
-public:
-    Sky(const NavFile& nav, const std::array<double, 3>& station)
-        : m_nav(nav), m_station(station[0], station[1], station[2])
-    {
-        const auto geod = geodesy::ecef2geod({station[0], station[1], station[2]},
-                                             math::makeEllipsoid(math::EllipsoidModel::WGS84));
-        m_rotation = geodesy::ecefEnuRotMat(geod.lat, geod.lon);
-    }
-
-    Direction look(const SatKey& sat, const GpsTime& t)
-    {
-        const double    node = t.totalSeconds() / ORBIT_STEP_S;
-        const long long k    = static_cast<long long>(std::floor(node));
-        const double    f    = node - static_cast<double>(k);
-        const SatState  a    = _state(sat, k);
-        if (!a.valid) return {};
-        const SatState b = f > 0.0 ? _state(sat, k + 1) : a;
-        if (!b.valid) return {};
-        const Eigen::Vector3d p(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), a.z + f * (b.z - a.z));
-        const Eigen::Vector3d enu = m_rotation * (p - m_station);
-        Direction             d;
-        d.elevation = std::atan2(enu.z(), std::hypot(enu.x(), enu.y())) / TO_RAD;
-        d.azimuth   = std::atan2(enu.x(), enu.y()) / TO_RAD;
-        if (d.azimuth < 0.0) d.azimuth += 360.0;
-        d.valid = true;
-        return d;
-    }
-
-private:
-    SatState _state(const SatKey& sat, long long k)
-    {
-        auto& table = m_table[sat];
-        const auto it = table.find(k);
-        if (it != table.end()) return it->second;
-        const GpsTime t = shiftTime(GpsTime{}, static_cast<double>(k) * ORBIT_STEP_S);
-        return table[k] = KeplerOrbit::compute(m_nav, sat.first, sat.second, t);
-    }
-
-    const NavFile&                                m_nav;
-    Eigen::Vector3d                               m_station;
-    Eigen::Matrix3d                               m_rotation;
-    std::map<SatKey, std::map<long long, SatState>> m_table;
-};
 
 /// Satellites of the constellation that have an ephemeris.
 std::set<int> satellitesInNav(const NavFile& nav, GnssSystem system)

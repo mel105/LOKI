@@ -484,6 +484,8 @@ struct IonexFile {
     double                mapHeight{450.0};   ///< Single-layer ionosphere height [km].
     std::vector<TecMap>   tecMaps;
     std::vector<TecMap>   rmsMaps;
+    /// Bias of a receiver, first minus second signal [ns]; key = RINEX letter and station, e.g. "GGOPE".
+    std::map<std::string, double> stationBiasNs;
 };
 
 // =============================================================================

@@ -1,0 +1,17 @@
+{
+    "gnss.obs_file": {
+        "help": "RINEX 3 file with code and phase on two frequencies: .rnx, .rin, .crx, also .gz. Empty = the file of the station and day from the folder of downloaded data; the button Download gets it."
+    },
+    "gnss.nav_file": {
+        "help": "Navigation messages of the same day, they give directions to satellites. Empty = looked up, the button Download gets it."
+    },
+    "gnss.ppp.osb_file": {
+        "help": "Biases of the signals of satellites (BIAS-SINEX of CODE). Empty = looked up, the button Download gets it. The program needs it."
+    },
+    "gnss.constellations": {
+        "help": "GPS and GALILEO. Biases of other satellites are not published in a usable form."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Lowest elevation of satellites [deg]. Lower signals see farther, but are less exact."
+    }
+}

@@ -1,0 +1,39 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "DEMO",
+        "year": 2024,
+        "doy": 61,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "nav_file": "INPUT/gnss_iono_nav.rnx",
+        "obs_file": "INPUT/gnss_iono.rnx",
+        "ppp": {
+            "osb_file": "INPUT/gnss_iono.bia"
+        },
+        "download": {
+            "data_dir": "INPUT/GNSS/gnss_data",
+            "station_id": "",
+            "overwrite": false
+        },
+        "constellations": [
+            "GPS",
+            "GALILEO"
+        ],
+        "elevation_mask_deg": 15.0
+    },
+    "iono": {
+        "shell_height_km": 450.0,
+        "mapping": "mslm",
+        "receiver_bias": "estimate",
+        "sample_s": 300.0,
+        "node_min": 30.0,
+        "min_arc_min": 30.0,
+        "roti_limit": 0.5,
+        "ionex_files": [
+            "INPUT/gnss_iono.inx"
+        ]
+    }
+}

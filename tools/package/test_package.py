@@ -113,6 +113,13 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
         for key in ("station", "year", "doy", "constellations", "download"):
             tropo["gnss"][key] = config["gnss"][key]
         ok = check("tropo", studio.run("tropo", tropo)) and ok
+        iono = studio.call("/api/module?id=iono")["config"]
+        # Empty paths: the files of the station and day, not the sample.
+        iono["gnss"].update({key: config["gnss"][key] for key in ("station", "year", "doy")}, obs_file="", nav_file="")
+        iono["gnss"]["ppp"]["osb_file"] = ""
+        iono["iono"]["ionex_files"] = []
+        ok = check("iono download", studio.run("iono", iono, True), plots=False) and ok
+        ok = check("iono", studio.run("iono", iono)) and ok
         if ppp and gnss_data:
             shutil.copytree(store, gnss_data, dirs_exist_ok=True)
         ok = ppp and ok

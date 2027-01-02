@@ -598,6 +598,10 @@ def program_tables() -> dict:
                  "rms_distance_m": [0.3, "nan"], "no_message_percent": [0, 20], "unhealthy_percent": [0, 0],
                  "antennas": [1]}, unknown=("clock_m", "distance_m")),
              ["navigation", "navigation_gps", "navigation_galileo"])],
+        "iono": [
+            ("iono_T_vertical.csv", {"mjd_gps": MJD, "vtec_tecu": a, "sigma_tecu": one, "north_tecu_deg": a,
+                                     "east_tecu_deg": a, "map_tecu": a}, ["vtec"]),
+            ("iono_T_signals.csv", iono_signals(), ["signals", "pierce_points", "roti"])],
         "tropo": [
             ("tropo_T_epochs.csv", {
                 "mjd_gps": MJD, "ztd_mm": [2250 + v for v in a], "sigma_ztd_mm": one, "gradient_n_mm": a,
@@ -660,6 +664,15 @@ def program_tables() -> dict:
             ("gnss_T_ppp_trajectory.csv", {**enu, **sigma, "speed_kmh": high, "n_sats": one},
              ["trajectory", "motion"])],
     }
+
+
+def iono_signals(roti=0.1, maps=20.0) -> dict:
+    return {"satellite": ["G01"] * 3 + ["E02"] * 3, "part": [1, 1, 1, 2, 2, 2],
+            "mjd_gps": [60384.1, 60384.2, 60384.3] * 2, "elevation_deg": [20, 60, 30] * 2,
+            "azimuth_deg": [10, 60, 200] * 2, "pierce_lat_deg": [45, 50, 52, 51, 49, 44],
+            "pierce_lon_deg": [179, -179, -178, 175, 178, 179], "stec_tecu": [40, 25, 35] * 2,
+            "vtec_tecu": [20, 22, 21, 19, 22, 24], "map_tecu": [maps] * 6, "roti_tecu_min": [roti] * 6,
+            "station_lat_deg": [49], "station_lon_deg": [179], "roti_limit": [0.5]}
 
 
 def gnss_qc_tracking(elevations=True) -> dict:
@@ -818,7 +831,7 @@ class AllProgramsTest(unittest.TestCase):
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
                                                  "network", "deformation", "sky", "orbit", "gnss",
-                                                 "gnss_qc", "tropo") else "T_c"
+                                                 "gnss_qc", "tropo", "iono") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -864,6 +877,13 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_iono_without_maps_and_roti(self):
+        from studio.plots import iono
+        with tempfile.TemporaryDirectory() as tmp, plots.style.context():
+            path = os.path.join(tmp, "iono_T_signals.csv")
+            write_table(path, iono_signals("nan", "nan"))
+            self.assertEqual([k for k, _ in iono.figures(path)], ["signals", "pierce_points"])
 
     def test_tropo_without_pressure_and_official_solution(self):
         from studio.plots import tropo
@@ -1227,7 +1247,7 @@ class GnuplotOffTest(unittest.TestCase):
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
             library = "geodesy" if program in ("transform", "helmert", "network",
-                                                  "deformation", "sky", "orbit") else "gnss" if program == "tropo" else program.split("_")[0]
+                                                  "deformation", "sky", "orbit") else "gnss" if program in ("tropo", "iono") else program.split("_")[0]
             stem = "gnssQc" if program == "gnss_qc" else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{stem}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
@@ -1243,7 +1263,7 @@ class GnuplotOffTest(unittest.TestCase):
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
                 self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
-                                                   "deformation", "sky", "orbit", "gnss_qc", "tropo"), program)
+                                                   "deformation", "sky", "orbit", "gnss_qc", "tropo", "iono"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

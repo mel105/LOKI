@@ -18,7 +18,7 @@ const S = {
 
 // ------------------------------------------------------------------ helpers
 
-const hasDownload = (program) => ["gnss", "gnss_qc", "tropo"].includes(program);
+const hasDownload = (program) => ["gnss", "gnss_qc", "tropo", "iono"].includes(program);
 
 async function api(path, body) {
   const opt = body === undefined ? {} : {
