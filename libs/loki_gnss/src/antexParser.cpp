@@ -1,5 +1,6 @@
 #include <loki/gnss/antexParser.hpp>
 #include <loki/core/exceptions.hpp>
+#include <loki/gnss/signalBands.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,39 @@
 
 using namespace loki;
 using namespace loki::gnss;
+
+// =============================================================================
+//  Offsets of the phase centre
+// =============================================================================
+
+std::optional<Eigen::Vector3d> loki::gnss::ionosphereFreeOffset(const AntennaCalib& cal, GnssSystem system)
+{
+    constexpr double MM = 1.0e-3;
+    const char       first  = system == GnssSystem::BEIDOU ? '2' : '1';
+    const char       second = system == GnssSystem::BEIDOU ? '6' : system == GnssSystem::GALILEO ? '5' : '2';
+    const auto find = [&](char band) -> const AntennaFreq* {
+        const std::string label{systemLetter(system), '0', band};
+        for (const AntennaFreq& f : cal.freqs)
+            if (f.obsCode == label) return &f;
+        return nullptr;
+    };
+    const AntennaFreq* a = find(first);
+    const AntennaFreq* b = find(second);
+    if (a == nullptr || b == nullptr) return std::nullopt;
+    const double f1 = bandFrequency(system, first), f2 = bandFrequency(system, second);
+    const double d  = f1 * f1 - f2 * f2;
+    return MM * (f1 * f1 / d * Eigen::Vector3d(a->pcoN, a->pcoE, a->pcoU)
+                 - f2 * f2 / d * Eigen::Vector3d(b->pcoN, b->pcoE, b->pcoU));
+}
+
+Eigen::Matrix3d loki::gnss::satelliteAxes(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun)
+{
+    Eigen::Matrix3d axes;
+    axes.col(2) = -satellite.normalized();
+    axes.col(1) = axes.col(2).cross((sun - satellite).normalized()).normalized();
+    axes.col(0) = axes.col(1).cross(axes.col(2));
+    return axes;
+}
 
 // =============================================================================
 //  Public interface

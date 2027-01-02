@@ -1,0 +1,86 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "PRODUCTS",
+        "year": 2024,
+        "doy": 61,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "nav_file": "INPUT/gnss_demo_glonass.rnx",
+        "obs_file": "",
+        "ppp": {
+            "sp3_file": "INPUT/gnss_demo.sp3",
+            "clk_file": "INPUT/gnss_demo.clk",
+            "antex_file": ""
+        },
+        "download": {
+            "data_dir": "INPUT/GNSS/gnss_data",
+            "station_id": "",
+            "overwrite": false
+        },
+        "constellations": [
+            "GLONASS"
+        ],
+        "elevation_mask_deg": 10.0
+    },
+    "gnss_qc": {
+        "min_arc_minutes": 10.0,
+        "slips": {
+            "geometry_free_m": 0.05,
+            "wide_lane_cycles": 0.75
+        },
+        "limits": {
+            "epochs_percent": {
+                "warning": 99.0,
+                "bad": 90.0
+            },
+            "observations_percent": {
+                "warning": 95.0,
+                "bad": 80.0
+            },
+            "slips_per_1000": {
+                "warning": 2.0,
+                "bad": 10.0
+            },
+            "multipath_m": {
+                "warning": 0.6,
+                "bad": 1.2
+            },
+            "signal_dbhz": {
+                "warning": 38.0,
+                "bad": 30.0
+            },
+            "header_position_m": {
+                "warning": 100.0,
+                "bad": 10000.0
+            },
+            "products_percent": {
+                "warning": 99.0,
+                "bad": 90.0
+            },
+            "orbit_fit_m": {
+                "warning": 2.0,
+                "bad": 10.0
+            },
+            "position_error_m": {
+                "warning": 0.1,
+                "bad": 1.0
+            },
+            "clock_jump_ns": {
+                "warning": 1.0,
+                "bad": 10.0
+            },
+            "clock_difference_ns": {
+                "warning": 0.5,
+                "bad": 5.0
+            },
+            "broadcast_range_m": {
+                "warning": 5.0,
+                "bad": 15.0
+            },
+            "satellites_percent": 10.0
+        }
+    }
+}

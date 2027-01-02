@@ -2,9 +2,30 @@
 
 #include <loki/gnss/gnssTypes.hpp>
 
+#include <Eigen/Dense>
+
+#include <optional>
 #include <string>
 
 namespace loki::gnss {
+
+/**
+ * @brief Offset of the phase centre free of the ionosphere, in the frame of the antenna [m].
+ *
+ * Frequencies as in precise products: L1 + L2 (GPS, GLONASS, QZSS), E1 + E5a, B1I + B3I.
+ *
+ * @return Three columns of ANTEX: north, east, up, or the body axes X, Y, Z of a satellite.
+ *         Nothing when one of both frequencies has no calibration.
+ */
+std::optional<Eigen::Vector3d> ionosphereFreeOffset(const AntennaCalib& cal, GnssSystem system);
+
+/**
+ * @brief Body axes of a satellite with the nominal attitude, as columns.
+ *
+ * Z points to the centre of the Earth, Y is perpendicular to the direction to the Sun.
+ * Both positions are from the centre of the Earth, in one system.
+ */
+Eigen::Matrix3d satelliteAxes(const Eigen::Vector3d& satellite, const Eigen::Vector3d& sun);
 
 /**
  * @brief Phase center variation [mm] at a zenith (or nadir) angle and azimuth.

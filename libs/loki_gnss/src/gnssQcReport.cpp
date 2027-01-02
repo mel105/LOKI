@@ -1,6 +1,6 @@
 /**
  * @file gnssQcReport.cpp
- * @brief Protocol and CSV files of GnssQcAnalyzer.
+ * @brief Protocol of GnssQcAnalyzer, details and CSV files of the observations.
  */
 #include <loki/gnss/gnssQcAnalyzer.hpp>
 
@@ -23,73 +23,19 @@ namespace loki::gnss {
 
 using qcreport::fixed;
 using qcreport::mjdGps;
+using qcreport::numbers;
+using qcreport::texts;
+using qcreport::timeText;
 
 namespace {
 
-constexpr std::size_t WIDTH    = 110;
 constexpr std::size_t MAX_ROWS = 300;       // of a list in the protocol; the CSV files have all rows
 constexpr double      NONE     = std::numeric_limits<double>::quiet_NaN();
-
-/// "2024-03-15 12:00:30" in GPS time.
-std::string timeText(const GpsTime& t)
-{
-    using namespace std::chrono;
-    const auto whole = static_cast<long long>(std::floor(t.sow + 0.5e-3));
-    const auto day   = sys_days{year{1980} / January / 6} + days{7LL * t.week + whole / 86400};
-    const year_month_day date{day};
-    const long long      s = whole % 86400;
-    const auto           two = [](long long v) { return (v < 10 ? "0" : "") + std::to_string(v); };
-    std::string out = std::to_string(static_cast<int>(date.year())) + "-"
-                    + two(static_cast<unsigned>(date.month())) + "-" + two(static_cast<unsigned>(date.day()))
-                    + " " + two(s / 3600) + ":" + two(s / 60 % 60) + ":" + two(s % 60);
-    const double rest = t.sow - static_cast<double>(whole);
-    if (rest > 1.0e-3) out += fixed(rest, 3).substr(1);
-    return out;
-}
 
 std::string percent(std::size_t part, std::size_t whole)
 {
     return whole == 0 ? "-" : fixed(100.0 * static_cast<double>(part) / static_cast<double>(whole), 1);
 }
-
-/// Tables of a text file with columns of a fixed width.
-class TextReport {
-public:
-    TextReport(const std::filesystem::path& path, const std::string& title) : m_path(path)
-    {
-        std::filesystem::create_directories(path.parent_path());
-        m_file.open(path);
-        if (!m_file.is_open()) throw IoException("Cannot write " + path.string());
-        m_file << std::left << std::string(WIDTH, '=') << "\n  " << title << "\n" << std::string(WIDTH, '=') << "\n";
-    }
-    void finish()
-    {
-        m_file << "\n" << std::string(WIDTH, '=') << "\n";
-        m_file.close();
-        if (m_file.fail()) throw IoException("Cannot write " + m_path.string());
-        LOKI_INFO("Protocol written to " + m_path.string());
-    }
-    void section(const std::string& title)
-    {
-        m_file << "\n  " << title << "\n  " << std::string(WIDTH - 2, '-') << "\n";
-    }
-    void fact(const std::string& name, const std::string& value)
-    {
-        m_file << "  " << std::setw(22) << name << " : " << value << "\n";
-    }
-    void line(const std::string& text) { m_file << "  " << text << "\n"; }
-    void row(const std::vector<int>& widths, const std::vector<std::string>& cells)
-    {
-        m_file << "  ";
-        for (std::size_t i = 0; i < cells.size(); ++i)
-            m_file << std::setw(i + 1 < cells.size() ? widths[i] : 0) << cells[i] << (i + 1 < cells.size() ? " " : "");
-        m_file << "\n";
-    }
-
-private:
-    std::filesystem::path m_path;
-    std::ofstream         m_file;
-};
 
 std::string orMissing(const std::string& text) { return text.empty() ? "missing" : text; }
 
@@ -99,16 +45,38 @@ std::string orMissing(const std::string& text) { return text.empty() ? "missing"
 //  Protocol
 // =============================================================================
 
-void GnssQcAnalyzer::_writeProtocol(const ObsFile& obs, const ObsQualityResult& r,
-                                    const std::vector<QcCheck>& checks) const
+void GnssQcAnalyzer::_writeProtocol(const QcInputs& in, const QcFindings& f) const
 {
-    TextReport p(m_cfg.protocolsDir / ("gnss_qc_" + m_cfg.gnss.station + "_protocol.txt"),
-                 "LOKI GNSS QUALITY CONTROL -- OBSERVATIONS");
+    qcreport::TextReport p(m_cfg.protocolsDir / ("gnss_qc_" + m_cfg.gnss.station + "_protocol.txt"),
+                           "LOKI GNSS QUALITY CONTROL");
+    const auto path = [this](const std::string& kind) -> std::pair<std::string, std::size_t> {
+        const GnssConfig& g = m_cfg.gnss;
+        if (kind == "OBS") return {g.obsFile, g.obsFiles.size()};
+        if (kind == "NAV") return {g.navFile, g.extraDays.size() + 1};
+        return {kind == "SP3" ? g.ppp.sp3File : g.ppp.clkFile, g.extraDays.size() + 1};
+    };
+    for (const auto& file : f.files) {
+        const auto [name, count] = path(file.kind);
+        std::string verdict = verdictName(worstVerdict(file.checks));
+        verdict.resize(std::string("WARNING").size(), ' ');
+        p.fact(file.kind + " file", verdict + "  " + name
+                                    + (count > 1 ? " and " + std::to_string(count - 1) + " more" : ""));
+    }
+    if (in.antex != nullptr) p.fact("Antennas", m_cfg.gnss.ppp.antexFile);
+    for (const auto& file : f.files) {
+        p.section(file.kind + " FILE: " + verdictName(worstVerdict(file.checks)));
+        for (const auto& c : file.checks) p.row({24, 9, 0}, {c.name, verdictName(c.verdict), c.reason});
+    }
+    if (f.observations) _reportObservations(p, *in.obs, *f.observations);
+    if (f.orbits) _reportOrbits(p, *in.sp3, *f.orbits);
+    if (f.clocks) _reportClocks(p, *f.clocks);
+    if (f.broadcast) _reportBroadcast(p, *f.broadcast);
+    p.finish();
+}
 
-    p.fact("OBS file", m_cfg.gnss.obsFile
-                       + (m_cfg.gnss.obsFiles.size() > 1
-                          ? " and " + std::to_string(m_cfg.gnss.obsFiles.size() - 1) + " more" : ""));
-    p.fact("NAV file", m_cfg.gnss.navFile.empty() ? "none" : m_cfg.gnss.navFile);
+void GnssQcAnalyzer::_reportObservations(qcreport::TextReport& p, const ObsFile& obs, const ObsQualityResult& r) const
+{
+    p.section("OBSERVATIONS");
     p.fact("RINEX version", obs.rinexVersion);
     p.fact("Marker", orMissing(obs.receiver.markerName));
     p.fact("Receiver", orMissing(obs.receiver.receiverType));
@@ -124,9 +92,6 @@ void GnssQcAnalyzer::_writeProtocol(const ObsFile& obs, const ObsQualityResult& 
         p.fact("Position in header", fixed(r.headerDistanceM, 0) + " m from the computed one");
     if (!r.hasElevations)
         p.line("Without the NAV file the elevations are unknown: missing satellites are not found, all data are used.");
-
-    p.section("VERDICT: " + verdictName(worstVerdict(checks)));
-    for (const auto& c : checks) p.row({24, 9, 0}, {c.name, verdictName(c.verdict), c.reason});
 
     p.section("CONSTELLATIONS, data over the elevation mask");
     const std::vector<int> ws{10, 11, 10, 10, 9, 12, 9, 0};
@@ -174,31 +139,15 @@ void GnssQcAnalyzer::_writeProtocol(const ObsFile& obs, const ObsQualityResult& 
                    x.kind == InterruptionKind::GAP ? fixed(x.durationS, 1) : "-", fixed(x.elevationDeg, 1)});
     }
     if (r.interruptions.size() > MAX_ROWS) p.line("... the rest is in the CSV file");
-    p.finish();
 }
 
 // =============================================================================
 //  CSV files
 // =============================================================================
 
-void GnssQcAnalyzer::_writeTables(const ObsQualityResult& r) const
+void GnssQcAnalyzer::_writeObservationTables(const ObsQualityResult& r) const
 {
-    const auto path = [this](const std::string& table) {
-        return m_cfg.csvDir / ("gnss_qc_" + m_cfg.gnss.station + "_" + table + ".csv");
-    };
-    const auto numbers = [](const auto& list, const auto& value) {
-        std::vector<double> out;
-        out.reserve(list.size());
-        for (const auto& x : list) out.push_back(value(x));
-        return out;
-    };
-    const auto texts = [](const auto& list, const auto& value) {
-        std::vector<std::string> out;
-        out.reserve(list.size());
-        for (const auto& x : list) out.push_back(value(x));
-        return out;
-    };
-
+    const auto path = [this](const std::string& table) { return _table(table); };
     {
         io::CsvTable t;
         t.add("mjd_gps", numbers(r.epochs, [](const EpochQuality& e) { return mjdGps(e.time); }));

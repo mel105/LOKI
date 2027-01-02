@@ -26,6 +26,15 @@
     "gnss.obs_file": {
         "help": "RINEX 3 observations (.rnx, .rin, .crx, also .gz), a list of files or a name with *. Empty = looked up in download.data_dir by station and date."
     },
+    "gnss.ppp.sp3_file": {
+        "help": "Precise orbits, SP3-c or SP3-d. Empty = looked up in download.data_dir by the date."
+    },
+    "gnss.ppp.clk_file": {
+        "help": "Precise clocks, RINEX CLK. Empty = looked up, from the same product as the SP3 file. Without the file the clocks of the SP3 file are compared with the NAV file."
+    },
+    "gnss.ppp.antex_file": {
+        "help": "Antennas of satellites, e.g. igs20.atx. Empty = looked up. Without the file the height in the NAV comparison contains the distance of the antenna from the centre of the satellite, 1 - 3 m."
+    },
     "gnss.download.data_dir": {
         "help": "Folder of the downloaded files."
     },
@@ -49,5 +58,8 @@
     },
     "gnss_qc.slips.wide_lane_cycles": {
         "help": "The same for the wide-lane combination of phases and codes [cycles]."
+    },
+    "gnss_qc.limits.satellites_percent": {
+        "help": "A file is BAD only when more than this share of satellites is over the limit bad [%]. With fewer it is a warning that names them."
     }
 }

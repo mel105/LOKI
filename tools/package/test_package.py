@@ -107,6 +107,7 @@ def run_all(studio: Studio, gnss: bool, gnss_data: Path | None) -> bool:
         qc = studio.call("/api/module?id=gnss_qc")["config"]
         for key in ("station", "year", "doy"):
             qc["gnss"][key] = config["gnss"][key]
+        qc["gnss"]["download"]["orbit_products"] = config["gnss"]["download"]["orbit_products"]
         ok = check("gnss_qc", studio.run("gnss_qc", qc)) and ok
         if ppp and gnss_data:
             shutil.copytree(store, gnss_data, dirs_exist_ok=True)

@@ -10,6 +10,18 @@ signals:
     signals_elevation       multipath and strength by elevation
 directions:
     sky                     multipath and strength of signals by direction
+orbits:
+    orbits                  distance of SP3 positions from the computed orbit, every satellite
+    orbits_[system]         the same in time
+elements:
+    constellation           planes of orbits and satellites in them
+    elements_[system]       change of the size, shape and tilt of orbits
+clocks:
+    clocks                  noise of every clock
+    clocks_[system]         error of clocks without a line, jumps
+navigation:
+    navigation              broadcast messages against SP3, every satellite
+    navigation_[system]     the same in time
 """
 
 from __future__ import annotations
@@ -55,6 +67,27 @@ def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
         t = Table(csv_path, ("signal", "codes_percent", "multipath_m", "ring_signal"), PROGRAM)
         yield "signals", signals(name, t)
         yield "signals_elevation", signals_elevation(name, t)
+    elif kind == "_orbits":
+        t = Table(csv_path, ("satellite", "rms_up_m", "point_satellite", "up_m", "wrong_satellite"), PROGRAM)
+        yield "orbits", orbits(name, t)
+        for letter in _systems(t.text("point_satellite")):
+            yield f"orbits_{SYSTEMS[letter][0].lower()}", orbits_in_time(name, letter, t)
+    elif kind == "_elements":
+        t = Table(csv_path, ("satellite", "mjd_gps", "semi_major_axis_km", "node_deg",
+                             "argument_of_latitude_deg"), PROGRAM)
+        yield "constellation", constellation(name, t)
+        for letter in _systems(t.text("satellite")):
+            yield f"elements_{SYSTEMS[letter][0].lower()}", elements_in_time(name, letter, t)
+    elif kind == "_clocks":
+        t = Table(csv_path, ("satellite", "noise_ns", "point_satellite", "point_ns", "jump_satellite"), PROGRAM)
+        yield "clocks", clocks(name, t)
+        for letter in _systems(t.text("point_satellite")):
+            yield f"clocks_{SYSTEMS[letter][0].lower()}", clocks_in_time(name, letter, t)
+    elif kind == "_navigation":
+        t = Table(csv_path, ("satellite", "rms_distance_m", "point_satellite", "distance_m", "antennas"), PROGRAM)
+        yield "navigation", navigation(name, t)
+        for letter in _systems(t.text("point_satellite")):
+            yield f"navigation_{SYSTEMS[letter][0].lower()}", navigation_in_time(name, letter, t)
     else:
         yield "sky", sky(name, Table(csv_path, ("signal", "elevation_deg", "azimuth_deg", "multipath_m",
                                                 "strength_dbhz"), PROGRAM))
@@ -243,3 +276,203 @@ def sky(name: str, t: Table) -> Figure:
         style.colorbar(fig, images[0], list(axes[0]), "Multipath and noise, RMS [m]")
         style.colorbar(fig, images[1], list(axes[1]), "Strength against the mean\nof the same elevation [dB-Hz]")
     return fig
+
+
+# =============================================================================
+#  Products: SP3, CLK and NAV
+# =============================================================================
+
+AXES = (("up_m", "Height", style.BLUE), ("along_m", "Along the flight", style.ORANGE),
+        ("across_m", "Across the flight", style.CATEGORICAL[2]))
+PAUSE_DAYS = 0.045              # a longer gap breaks a line
+NAMED = 3                       # so many of the worst satellites have their own colour
+NAMED_COLORS = (style.INK, style.CATEGORICAL[6], style.CATEGORICAL[7])
+
+
+def _systems(satellites: List[str]) -> List[str]:
+    present = {s[:1] for s in satellites}
+    return [c for c in SYSTEMS if c in present]
+
+
+def _by_satellite(t: Table, columns, title: str, summary: str, unit: str, log: bool = False, marks=()) -> Figure:
+    """Dots for every satellite, one panel for every constellation. marks = (satellites, text)."""
+    names = t.text("satellite")
+    letters = _systems(names)
+    fig = style.figure(title, summary, 1.3 + 1.75 * max(1, len(letters)))
+    axes = fig.subplots(max(1, len(letters)), 1, squeeze=False, sharey=True)[:, 0]
+    for ax, c in zip(axes, letters):
+        rows = [i for i, s in enumerate(names) if s[:1] == c]
+        x = np.arange(len(rows))
+        for column, _, color in columns:
+            ax.plot(x, t[column][rows], ls="", marker="o", ms=5, color=color)
+        for k, i in enumerate(rows):
+            if not any(np.isfinite(t[column][i]) for column, _, _ in columns):
+                ax.text(k, 0.5, "no data", transform=ax.get_xaxis_transform(), rotation=90, ha="center", va="center",
+                        fontsize=8, color=style.INK_SOFT)
+        if marks:
+            for k in (k for k, i in enumerate(rows) if names[i] in marks[0]):
+                ax.axvspan(k - 0.5, k + 0.5, color=NO_DATA, lw=0, zorder=0)
+        ax.set_xticks(x, [names[i] for i in rows], rotation=90 if len(rows) > 24 else 0, fontsize=8)
+        ax.set_xlim(-0.7, max(len(rows), 12) - 0.3)
+        ax.set_title(SYSTEMS[c][0])
+        ax.set_ylabel(unit)
+        ax.grid(axis="x", visible=False)
+        if log:
+            ax.set_yscale("log")
+    if not log:
+        axes[0].set_ylim(0, None)
+    handles = [Line2D([], [], ls="", marker="o", ms=5, color=color, label=label) for _, label, color in columns]
+    if marks and marks[0]:
+        handles.append(Patch(color=NO_DATA, label=marks[1]))
+    if len(handles) > 1:
+        fig.legend(handles=handles, loc="outside lower center", ncols=len(handles))
+    return fig
+
+
+def _in_time(t: Table, letter: str, panels, title: str, summary: str, satellite: str = "point_satellite",
+             time: str = "point_mjd_gps", panel_height: float = 1.65):
+    """Lines of all satellites of a constellation; panels = (values, title, unit). The worst ones are named."""
+    names = np.array(t.text(satellite))
+    rows = {s: np.flatnonzero(names == s) for s in sorted({s for s in names if s[:1] == letter})}
+    first = panels[-1][0]
+    size = {s: float(np.sqrt(np.nanmean(first[i] ** 2))) if np.isfinite(first[i]).any() else 0.0 for s, i in rows.items()}
+    worst = sorted(size, key=size.get, reverse=True)[:NAMED] if len(rows) > 1 else list(rows)
+    fig, axes = series.stack(title, summary, len(panels), 1.5 + panel_height * len(panels))
+    for ax, (values, what, unit) in zip(axes, panels):
+        for s, i in rows.items():
+            named = s in worst
+            pause = np.flatnonzero(np.diff(t[time][i]) > PAUSE_DAYS) + 1
+            ax.plot(np.insert(style.mjd_to_date(t[time][i]), pause, np.datetime64("NaT", "us")),
+                    np.insert(values[i], pause, np.nan), lw=1.4 if named else 0.8, alpha=1.0 if named else 0.45,
+                    color=NAMED_COLORS[worst.index(s)] if named else SYSTEMS[letter][1], zorder=3 if named else 2)
+        ax.set_title(what)
+        ax.set_ylabel(unit)
+    handles = [Line2D([], [], color=NAMED_COLORS[k], lw=1.6, label=s) for k, s in enumerate(worst)]
+    if len(rows) > len(worst):
+        handles.append(Line2D([], [], color=SYSTEMS[letter][1], lw=1, alpha=0.6, label=f"{len(rows) - len(worst)} others"))
+    fig.legend(handles=handles, loc="outside lower center", ncols=len(handles))
+    use = np.concatenate(list(rows.values()))
+    series.finish_time(axes, style.mjd_to_date(np.sort(t[time][use])))
+    return fig, axes
+
+
+def _mark(ax, x, text: str) -> None:
+    """Text at the upper end of a vertical line."""
+    ax.annotate(text, (x, 1), xycoords=("data", "axes fraction"), xytext=(3, -2), textcoords="offset points",
+                fontsize=8, va="top", color=style.CATEGORICAL[7])
+
+
+def _space(t: Table, *columns: str) -> np.ndarray:
+    return np.sqrt(sum(t[c] ** 2 for c in columns))
+
+
+def orbits(name: str, t: Table) -> Figure:
+    wrong = t.text("wrong_satellite")
+    total = _space(t, "rms_up_m", "rms_along_m", "rms_across_m")
+    ok = total[np.isfinite(total)]
+    summary = "RMS of SP3 positions against an orbit computed for every satellite"
+    if len(ok):
+        summary += f", in space {ok.min():.2f} to {ok.max():.2f} m. {series.plural(len(wrong), 'single wrong position')}"
+    return _by_satellite(t, [(f"rms_{c}", label, color) for c, label, color in AXES],
+                         f"Precise orbits: {name}", summary, "RMS [m]",
+                         marks=(set(wrong), "Has a single wrong position"))
+
+
+def orbits_in_time(name: str, letter: str, t: Table) -> Figure:
+    fig, axes = _in_time(t, letter, [(t[c], label, "[m]") for c, label, _ in AXES]
+                         + [(_space(t, *(c for c, _, _ in AXES)), "In space", "[m]")],
+                         f"Precise orbits of {SYSTEMS[letter][0]}: {name}",
+                         "SP3 position minus the computed orbit"
+                         + (". Lines = single wrong positions, left out of the orbit"
+                            if any(s[:1] == letter for s in t.text("wrong_satellite")) else ""))
+    for s, x in zip(t.text("wrong_satellite"), style.mjd_to_date(t["wrong_mjd_gps"])):
+        if s[:1] == letter:
+            for ax in axes:
+                ax.axvline(x, color=style.CATEGORICAL[7], lw=0.9)
+            _mark(axes[0], x, s)
+    return fig
+
+
+def constellation(name: str, t: Table) -> Figure:
+    names, mjd = np.array(t.text("satellite")), t["mjd_gps"]
+    start = mjd.min()
+    at = np.flatnonzero(mjd < start + 1e-6)
+    letters = _systems(list(names[at]))
+    rows = (len(letters) + 1) // 2
+    when = style.mjd_to_date(np.array([start]))[0].item()
+    fig = style.figure(f"Constellations: {name}", f"Computed orbits at {when:%Y-%m-%d %H:%M} GPS time. "
+                       "Satellites above each other fly in one plane", 1.0 + 3.6 * max(1, rows))
+    axes = fig.subplots(max(1, rows), 2, squeeze=False, sharex=True, sharey=True).ravel()
+    for ax, c in zip(axes, letters):
+        use = at[[s[:1] == c for s in names[at]]]
+        x, y = t["node_deg"][use], t["argument_of_latitude_deg"][use]
+        ax.plot(x, y, ls="", marker="o", ms=6, color=SYSTEMS[c][1])
+        for i, a, b in zip(use, x, y):
+            ax.annotate(names[i], (a, b), xytext=(5, 0), textcoords="offset points", fontsize=7.5, va="center")
+        size = t["semi_major_axis_km"][use]
+        tilt = t["inclination_deg"][use]
+        ax.set_title(f"{SYSTEMS[c][0]}: {size.min():,.0f} to {size.max():,.0f} km, "
+                     f"tilt {tilt.min():.0f} to {tilt.max():.0f}\N{DEGREE SIGN}")
+        ax.set_xlim(0, 375)
+        ax.set_ylim(0, 360)
+        ax.set_xticks(range(0, 361, 60))
+        ax.set_yticks(range(0, 361, 60))
+        ax.tick_params(labelbottom=True)
+    for ax in axes[len(letters):]:
+        ax.set_visible(False)
+    for i, ax in enumerate(axes[:len(letters)]):
+        ax.set_xlabel("Ascending node [\N{DEGREE SIGN}]")
+        if i % 2 == 0:
+            ax.set_ylabel("Angle from the node [\N{DEGREE SIGN}]")
+    return fig
+
+
+def elements_in_time(name: str, letter: str, t: Table) -> Figure:
+    names = np.array(t.text("satellite"))
+
+    def change(column: str, factor: float) -> np.ndarray:
+        out = np.full(len(names), np.nan)
+        for s in {s for s in names if s[:1] == letter}:
+            i = np.flatnonzero(names == s)
+            out[i] = (t[column][i] - t[column][i].mean()) * factor
+        return out
+
+    return _in_time(t, letter, [(change("eccentricity", 1e6), "Eccentricity", "[10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT SIX}]"),
+                                (change("inclination_deg", 3600), "Tilt to the equator", "[\N{DOUBLE PRIME}]"),
+                                (change("semi_major_axis_km", 1), "Semi-major axis", "[km]")],
+                    f"Elements of the orbits of {SYSTEMS[letter][0]}: {name}",
+                    "Change against the mean. The flattening of the Earth, the Moon and the Sun change the ellipse",
+                    "satellite", "mjd_gps")[0]
+
+
+def clocks(name: str, t: Table) -> Figure:
+    return _by_satellite(t, [("noise_ns", "Noise", style.BLUE)], f"Noise of satellite clocks: {name}",
+                         "Change of the clock that the two previous epochs do not predict. 1 ns = 30 cm in the distance",
+                         "[ns]", log=True, marks=(set(t.text("jump_satellite")), "Has a jump"))
+
+
+def clocks_in_time(name: str, letter: str, t: Table) -> Figure:
+    jumps = [(s, x, v) for s, x, v in zip(t.text("jump_satellite"), style.mjd_to_date(t["jump_mjd_gps"]), t["jump_ns"])
+             if s[:1] == letter]
+    fig, axes = _in_time(t, letter, [(t["point_ns"], "", "[ns]")], f"Clocks of {SYSTEMS[letter][0]}: {name}",
+                         f"Error without the line of every clock, {series.plural(len(jumps), 'jump')} found",
+                         panel_height=3.5)
+    for s, x, v in jumps:
+        axes[0].axvline(x, color=style.CATEGORICAL[7], lw=0.9)
+        _mark(axes[0], x, style.minus(f"{s} {v:+.1f} ns"))
+    return fig
+
+
+def navigation(name: str, t: Table) -> Figure:
+    note = "" if t.scalar("antennas") else ". Without ANTEX the height contains the offset of the antenna"
+    columns = [(f"rms_{c}", label, color) for c, label, color in AXES]
+    return _by_satellite(t, columns + [("rms_clock_m", "Clock", style.CATEGORICAL[3]),
+                                       ("rms_distance_m", "Effect on a distance", style.INK)],
+                         f"Broadcast messages: {name}", "RMS against the precise orbits and clocks" + note, "RMS [m]", log=True)
+
+
+def navigation_in_time(name: str, letter: str, t: Table) -> Figure:
+    return _in_time(t, letter, [(t[c], label, "[m]") for c, label, _ in AXES]
+                    + [(t["clock_m"], "Clock", "[m]"), (t["distance_m"], "Effect on a distance", "[m]")],
+                    f"Broadcast messages of {SYSTEMS[letter][0]}: {name}",
+                    "Message minus the precise orbit and clock. Clocks without the part common to the constellation")[0]

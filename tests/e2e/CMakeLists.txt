@@ -114,6 +114,7 @@ loki_add_e2e(orbit_elements   loki_orbit_app)
 loki_add_e2e(orbit_fit        loki_orbit_app)
 loki_add_e2e(orbit_lagrange   loki_orbit_app)
 loki_add_e2e(gnss_qc          loki_gnss_qc_app)
+loki_add_e2e(gnss_qc_products loki_gnss_qc_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".

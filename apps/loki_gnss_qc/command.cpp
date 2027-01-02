@@ -1,6 +1,7 @@
 #include <commands.hpp>
 
 #include <loki/app/appRunner.hpp>
+#include <loki/gnss/antexParser.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/gnssQcAnalyzer.hpp>
 #include <loki/gnss/gnssQcConfigLoader.hpp>
@@ -16,7 +17,7 @@ namespace {
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_gnss_qc",
-    .description   = "Quality control of GNSS observations",
+    .description   = "Quality control of GNSS files: RINEX, SP3, CLK",
     .defaultConfig = "config/gnss_qc.json",
     .extraHelp     =
         "  --download          Download missing input files, then check them.\n"
@@ -24,9 +25,13 @@ const loki::app::AppSpec SPEC{
         "  --dry-run           With --download: only list what would be downloaded.\n"
         "  --station CODE      Override gnss.station (e.g. GOPE or GOPE00CZE).\n"
         "  --date YYYY-MM-DD   Override gnss.year / gnss.doy.\n"
-        "\nChecks RINEX 3 observations (gnss.obs_file): completeness, interruptions of the\n"
-        "phase, jumps of the receiver clock, multipath and signal strength. The NAV file\n"
-        "gives the elevations of satellites; without it missing satellites are not found.\n"
+        "\nChecks the files that are given or found:\n"
+        "  OBS  gnss.obs_file      completeness, interruptions of the phase, clock jumps,\n"
+        "                          multipath and strength of signals\n"
+        "  SP3  gnss.ppp.sp3_file  gaps, wrong positions, distance from a computed orbit\n"
+        "  CLK  gnss.ppp.clk_file  gaps and jumps, agreement with SP3\n"
+        "  NAV  gnss.nav_file      broadcast orbits and clocks against SP3 and CLK; gives the\n"
+        "                          elevations for OBS\n"
         "Files left empty are looked up in gnss.download.data_dir by station and date.\n"
         "The verdict (GOOD, WARNING, BAD) uses the limits in gnss_qc.limits. The program\n"
         "ends with success also for a bad file, only an error gives a failure.\n"
@@ -61,11 +66,17 @@ int check(loki::GnssQcAppConfig& cfg, const loki::gnss::SessionOptions& options)
         // Own files can have any station name; the checks below report what is missing.
         LOKI_WARNING(std::string("Input lookup in data directory skipped: ") + ex.what());
     }
+    const bool hasSp3 = !g.ppp.sp3File.empty(), hasClk = !g.ppp.clkFile.empty();
     if (!obs) {
-        if (!exists(g.obsFile))
-            throw loki::FileNotFoundException("No observations: gnss.obs_file is empty and no file of "
-                + g.station + " was found in " + g.download.dataDir + ". Run with --download.");
-        obs = loadObservations(g, cfg.workspace);
+        if (exists(g.obsFile)) {
+            obs = loadObservations(g, cfg.workspace);
+        } else if (hasSp3 || hasClk) {
+            LOKI_WARNING("No observations of " + g.station + ", only the products are checked.");
+            g.obsFile.clear();
+        } else {
+            throw loki::FileNotFoundException("Nothing to check: gnss.obs_file, gnss.ppp.sp3_file and gnss.ppp.clk_file "
+                "are empty and no file of " + g.station + " was found in " + g.download.dataDir + ". Run with --download.");
+        }
     }
 
     bool navComplete = exists(g.navFile);
@@ -74,11 +85,22 @@ int check(loki::GnssQcAppConfig& cfg, const loki::gnss::SessionOptions& options)
     if (navComplete) {
         nav = loadNavigation(g);
     } else {
-        LOKI_WARNING("No NAV file: elevations are unknown and missing satellites are not found. "
-                     "Run with --download.");
+        LOKI_WARNING("No NAV file: elevations are unknown, missing satellites are not found and the messages are "
+                     "not compared with SP3. Run with --download.");
         g.navFile.clear();
     }
-    GnssQcAnalyzer(cfg).run(*obs, nav ? &*nav : nullptr);
+    std::optional<Sp3File>   sp3;
+    std::optional<ClkFile>   clk;
+    std::optional<AntexFile> antex;
+    if (hasSp3) sp3 = loadOrbits(g);
+    else LOKI_INFO("No SP3 file, precise orbits are not checked.");
+    if (hasClk) clk = loadClocks(g);
+    if (nav && sp3 && exists(g.ppp.antexFile)) {
+        LOKI_INFO("Parsing ANTEX: " + g.ppp.antexFile);
+        antex = AntexParser{}.parse(g.ppp.antexFile);
+    }
+    const auto given = [](const auto& file) { return file ? &*file : nullptr; };
+    GnssQcAnalyzer(cfg).run({given(obs), given(nav), given(sp3), given(clk), given(antex)});
     return EXIT_SUCCESS;
 }
 

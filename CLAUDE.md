@@ -653,7 +653,13 @@ Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/gns
 - Slips: geometry-free jump against the median rate; wide-lane jumps only when the phases show a
   trace too, otherwise multipath of codes makes false ones (WTZR: 42 -> 5 for GLONASS).
 - Times in the CSV files are MJD in GPS time (`mjd_gps`).
-- Next: SP3 (gaps, distance from `fitOrbit()`), CLK, NAV against SP3.
+- Products (`gnssQcProducts.cpp`): `OrbitQuality` compares every day of SP3 with `fitOrbit()` (CODE: 0.5 - 1.1 m)
+  and every position with its neighbours (`findWrongValues()` in `seriesCheck.hpp`, finds 0.1 m),
+  `ClockQuality` finds jumps of clocks and separates those of the reference clock, `compareBroadcast()` gives
+  NAV minus SP3. `loadOrbits()` / `loadClocks()` of `gnssSession.hpp` are shared with the PPP.
+- Messages of BeiDou describe the antenna and the clock of B3I, not of two frequencies (checked with CODE:
+  height errors 1 - 2 m -> under 0.15 m, clocks 10 - 40 m -> 1 m). BeiDou-2 and -3 have different code delays.
+- The sample SP3, CLK and NAV files come from an own integration in `make_samples.py`, within 1 m of `fitOrbit()`.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -879,8 +885,7 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 0 | GNSS downloader | COMPLETE |
 | Faza 0 | loki_gnss SPP (GPS+Galileo, ~1.6m RMS) | COMPLETE |
 | Faza 0 | loki_gnss GLONASS+BeiDou orbits and SPP | COMPLETE |
-| Faza 0 | loki_gnss_qc: OBS | COMPLETE |
-| Faza 0 | loki_gnss_qc: SP3, CLK, NAV | NEXT |
+| Faza 0 | loki_gnss_qc: OBS, SP3, CLK, NAV | COMPLETE |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

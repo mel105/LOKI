@@ -13,7 +13,7 @@ struct GnssQcLimit {
 };
 
 /**
- * @brief Limits of the verdicts about an OBS file (gnss_qc.limits).
+ * @brief Limits of the verdicts about the files (gnss_qc.limits).
  */
 struct GnssQcLimits {
     GnssQcLimit epochsPercent      {99.0, 90.0};    ///< Recorded epochs, at least [%].
@@ -22,6 +22,14 @@ struct GnssQcLimits {
     GnssQcLimit multipathM         {0.6, 1.2};      ///< RMS of multipath and noise of a code, at most [m].
     GnssQcLimit signalDbHz         {38.0, 30.0};    ///< Mean signal strength at high elevation, at least [dB-Hz].
     GnssQcLimit headerPositionM    {100.0, 10000.0};///< Position in the header against the computed one, at most [m].
+
+    GnssQcLimit productsPercent    {99.0, 90.0};    ///< Epochs of SP3 and CLK, in the file and of a satellite, at least [%].
+    GnssQcLimit orbitFitM          {2.0, 10.0};     ///< RMS distance of SP3 positions from the computed orbit, at most [m].
+    GnssQcLimit positionErrorM     {0.1, 1.0};      ///< Error of a single SP3 position against its neighbours, at most [m].
+    GnssQcLimit clockJumpNs        {1.0, 10.0};     ///< Jump of a satellite clock, at most [ns].
+    GnssQcLimit clockDifferenceNs  {0.5, 5.0};      ///< RMS difference of the clocks in CLK and SP3, at most [ns].
+    GnssQcLimit broadcastRangeM    {5.0, 15.0};     ///< RMS effect of NAV errors on a distance, at most [m].
+    double      satellitesPercent  {10.0};          ///< So many satellites over "bad" make a product bad [%].
 };
 
 /**
