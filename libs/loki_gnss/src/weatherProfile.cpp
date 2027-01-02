@@ -163,6 +163,11 @@ double geopotentialHeight(double latRad, double orthometricM)
     return gravity / G0 * radius * orthometricM / (radius + orthometricM);
 }
 
+double weatherPressure(const WeatherEpoch& epoch, double latRad, double orthometricM)
+{
+    return stateAt(epoch.levels, geopotentialHeight(latRad, orthometricM)).pressureHpa;
+}
+
 WeatherColumn weatherColumn(const WeatherEpoch& epoch, double latRad, double ellipsoidalM, double geoidM)
 {
     const auto&      levels     = epoch.levels;

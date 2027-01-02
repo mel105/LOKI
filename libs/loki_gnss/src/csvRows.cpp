@@ -77,10 +77,14 @@ double CsvRows::number(std::ptrdiff_t column) const
     throw ParseException("Not a number: '" + cell + "'" + where());
 }
 
+std::string CsvRows::text(std::ptrdiff_t column) const
+{
+    return column >= 0 && static_cast<std::size_t>(column) < m_cells.size() ? m_cells[static_cast<std::size_t>(column)] : "";
+}
+
 GpsTime CsvRows::time(std::ptrdiff_t column) const
 {
-    std::string text = column >= 0 && static_cast<std::size_t>(column) < m_cells.size()
-                     ? m_cells[static_cast<std::size_t>(column)] : "";
+    std::string text = this->text(column);
     std::replace(text.begin(), text.end(), 'T', ' ');
     if (!text.empty() && text.back() == 'Z') text.pop_back();
     constexpr std::size_t WITHOUT_SECONDS = 16;

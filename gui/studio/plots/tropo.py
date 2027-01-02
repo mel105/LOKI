@@ -10,6 +10,13 @@ intervals:
 weather:
     weather_model   delay and water vapour of the weather model ERA5 and from GNSS
     decay           decay of the water vapour and of the wet delay with height (lambda, gamma)
+
+Task combine (GNSS and ERA5 over an area, see tropo_combine.py):
+map:        maps of the total and wet delay, of the water vapour and of the change that GNSS made to ERA5
+stations:   errors at stations that were left out
+times:      the same in time
+check:      comparison of the variants A to F
+points:     delay at the points of the user
 """
 
 from __future__ import annotations
@@ -19,7 +26,7 @@ from typing import Iterator, List, Tuple
 import numpy as np
 from matplotlib.figure import Figure
 
-from . import series, style
+from . import series, style, tropo_combine
 from .gnss import _broken
 from .names import series_name, table_kind
 from .table import Table
@@ -30,6 +37,9 @@ COLORS = (style.ORANGE, style.CATEGORICAL[2], style.CATEGORICAL[6], style.CATEGO
 
 def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     name = series_name("tropo", csv_path)
+    if table_kind("tropo", csv_path) in tropo_combine.KINDS:
+        yield from tropo_combine.figures(csv_path, table_kind("tropo", csv_path), name)
+        return
     t = Table(csv_path, ("mjd_gps", "ztd_mm"), PROGRAM)
     if table_kind("tropo", csv_path) == "_epochs":
         yield "zenith", zenith(name, t)

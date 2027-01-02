@@ -62,7 +62,8 @@ PLOTTERS: Dict[str, CsvNames] = {
     "orbit": CsvNames(prefix="orbit_", suffixes=("_fit", "_track", "_passes", "_sky", "_lagrange")),
     "gnss_qc": CsvNames(prefix="gnss_qc_", suffixes=("_epochs", "_tracking", "_signals", "_directions",
                                                      "_orbits", "_elements", "_clocks", "_navigation")),
-    "tropo": CsvNames(prefix="tropo_", suffixes=("_epochs", "_intervals", "_weather")),
+    "tropo": CsvNames(prefix="tropo_", suffixes=("_epochs", "_intervals", "_weather",
+                                                   "_map", "_stations", "_times", "_check", "_points")),
     "gnss": CsvNames(prefix="gnss_", suffixes=(
         "_satcount", "_sky", "_spp_epochs", "_spp_errors", "_spp_satellites", "_spp_isb",
         "_ppp_epochs", "_ppp_errors", "_ppp_satellites", "_ppp_trajectory")),

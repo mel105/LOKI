@@ -4,6 +4,7 @@
 #include <loki/core/exceptions.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/gnss/cdsClient.hpp>
+#include <loki/gnss/combineAnalyzer.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/gnssSession.hpp>
 #include <loki/gnss/tropoAnalyzer.hpp>
@@ -41,6 +42,9 @@ const loki::app::AppSpec SPEC{
         "in your home folder (https://cds.climate.copernicus.eu/how-to-api).\n"
         "The result is compared with the official solutions of EUREF and CODE when their\n"
         "files are given (tropo.reference_file) or found.\n"
+        "\ntropo.task = combine: maps of the delays and water vapour over an area from the weekly file\n"
+        "of EUREF and ERA5, and the delays at own points (tropo.combine). Needs only gnss.year and\n"
+        "gnss.doy or --date, no observations. --download gets both files.\n"
 };
 
 /// Official solutions of all days of the session that are in the data directory.
@@ -94,11 +98,11 @@ std::filesystem::path era5Path(const loki::GnssConfig& g, const loki::gnss::Era5
     return std::filesystem::path(g.download.dataDir) / "era5" / std::to_string(request.first.year) / request.fileName();
 }
 
-/// Gets the profile of ERA5 when it is not here yet. False = an attempt failed.
-bool downloadEra5(const loki::GnssConfig& g, const loki::gnss::Era5Request& request, bool dryRun)
+/// Gets a file of ERA5 when it is not here yet. False = an attempt failed.
+bool downloadEra5(const loki::GnssConfig& g, const loki::gnss::CdsRequest& request, const std::filesystem::path& dest,
+                  bool dryRun)
 {
     using namespace loki::gnss;
-    const auto      dest = era5Path(g, request);
     std::error_code ec;
     if (std::filesystem::is_regular_file(dest, ec) && !g.download.overwrite) return true;
     try {
@@ -141,6 +145,54 @@ std::optional<loki::gnss::WeatherProfile> loadEra5(loki::TropoAppConfig& cfg, co
     }
 }
 
+/// Task "combine": a network of stations and ERA5 over an area.
+int combine(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options)
+{
+    using namespace loki::gnss;
+    loki::GnssConfig&         g = cfg.gnss;
+    loki::TropoCombineConfig& c = cfg.tropo.combine;
+    applySessionOptions(options, g);
+    // The catalog of products wants a station, but the file of the network is the same for all.
+    constexpr std::size_t SHORT_NAME = 4;
+    if (g.station.size() < SHORT_NAME) g.station = "AREA";
+    const ProductDate     day = ProductDate::fromYearDoy(g.year, g.doy);
+    const Era5AreaRequest area{c.northDeg, c.westDeg, c.southDeg, c.eastDeg, day,
+                               ProductDate::fromGpsDayNumber(7LL * day.gpsWeek + day.gpsDow + 1)};
+    const std::filesystem::path folder = std::filesystem::path(g.download.dataDir) / "era5";
+    const auto levels = folder / std::to_string(day.year) / area.levelsFileName(), terrain = folder / area.terrainFileName();
+    if (options.download) {
+        bool complete = c.networkFile.empty() ? downloadInputs(g, {}, options.dryRun) : true;
+        if (c.era5File.empty()) complete = downloadEra5(g, area.levels(), levels, options.dryRun) && complete;
+        if (c.terrainFile.empty() && !c.mapHeightM)
+            complete = downloadEra5(g, area.terrain(), terrain, options.dryRun) && complete;
+        if (options.dryRun || options.downloadOnly) return complete ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    std::vector<std::string> missing;
+    const auto               take = [&missing](const std::string& key, std::string& file, const std::string& found, bool needed) {
+        std::error_code ec;
+        const bool      given = !file.empty();
+        if (!given && !found.empty() && std::filesystem::is_regular_file(found, ec)) {
+            file = found;
+            LOKI_INFO("Input:   " + key + " = " + file);
+        }
+        if (given ? !std::filesystem::is_regular_file(file, ec) : file.empty() && needed)
+            missing.push_back(key + (given ? " = " + file : " (not set, not found)"));
+    };
+    take("tropo.combine.network_file", c.networkFile,
+         makeCatalog(g).findLocal(GnssProduct::TRO, TRO_EUREF).generic_string(), true);
+    take("tropo.combine.era5_file", c.era5File, levels.generic_string(), true);
+    take("tropo.combine.terrain_file", c.terrainFile, terrain.generic_string(), false);
+    take("tropo.combine.points_file", c.pointsFile, "", false);
+    if (!missing.empty()) {
+        std::string text = "Missing input files:";
+        for (const auto& m : missing) text += "\n  " + m;
+        throw loki::FileNotFoundException(text + "\nRun with --download. ERA5 comes out about 5 days after the day, "
+                                                 "the file of EUREF after the end of its week.");
+    }
+    CombineAnalyzer(cfg).run();
+    return EXIT_SUCCESS;
+}
+
 int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options)
 {
     using namespace loki::gnss;
@@ -155,6 +207,10 @@ int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options
         extraDays = takeDates(g, *obs);
     }
     if (options.download) {
+        const auto downloadPoint = [&](const ObsFile& o) {
+            const Era5Request request = era5Request(o);
+            return downloadEra5(g, request.request(), era5Path(g, request), options.dryRun);
+        };
         bool complete = downloadInputs(g, extraDays, options.dryRun);
         if (cfg.tropo.era5.enabled && cfg.tropo.era5.file.empty()) {
             // The place and the days are in the observations.
@@ -167,7 +223,7 @@ int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options
                     obs       = loadObservations(g, cfg.workspace);
                 }
             }
-            if (obs) complete = downloadEra5(g, era5Request(*obs), options.dryRun) && complete;
+            if (obs) complete = downloadPoint(*obs) && complete;
             else LOKI_INFO("ERA5 is downloaded when the observations are here.");
         }
         if (options.dryRun || options.downloadOnly) return complete ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -225,5 +281,7 @@ int loki::cmd::tropo(int argc, char* argv[])
     const auto               options = loki::gnss::takeSessionOptions(args);
     if (options.bad) return EXIT_FAILURE;
     return loki::app::run(static_cast<int>(args.size()), args.data(), SPEC, loki::TropoConfigLoader::load,
-        [&options](loki::TropoAppConfig& cfg) { return compute(cfg, options); });
+        [&options](loki::TropoAppConfig& cfg) {
+            return cfg.tropo.task == "combine" ? combine(cfg, options) : compute(cfg, options);
+        });
 }

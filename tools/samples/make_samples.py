@@ -1100,6 +1100,116 @@ def gnss_troposphere(rng: random.Random) -> None:
         rows + ["-TROP/SOLUTION", "%=ENDTRO"])
 
 
+def grib1(parameter: int, level: int, when: dt.datetime, north: float, west: float, step: float, rows: list) -> bytes:
+    """One field as GRIB edition 1 like ERA5 from Copernicus. Level 0 = the ground."""
+    big = lambda v, n: int(v).to_bytes(n, "big")
+    sign = lambda v, n: big(abs(v) | (1 << (8 * n - 1) if v < 0 else 0), n)
+    flat = [v for row in rows for v in row]
+    low, bits = min(flat), 16
+    power = max(-60, math.ceil(math.log2(max(max(flat) - low, 1e-30) / (2 ** bits - 1))))
+    # Reference value as a number of IBM, rounded down
+    exponent = 64
+    while abs(low) >= 16.0 ** (exponent - 64):
+        exponent += 1
+    while low and abs(low) < 16.0 ** (exponent - 65):
+        exponent -= 1
+    fraction = math.floor(low / 16.0 ** (exponent - 64) * 2 ** 24)
+    base = fraction / 2 ** 24 * 16.0 ** (exponent - 64)
+    ibm = big(exponent | (128 if fraction < 0 else 0), 1) + big(abs(fraction), 3)
+    product = (big(28, 3) + bytes([128, 98, 145, 255, 128, parameter, 100 if level else 1]) + big(level, 2)
+               + bytes([when.year % 100 or 100, when.month, when.day, when.hour, when.minute, 1, 0, 0, 0, 0, 0, 0,
+                        (when.year - 1) // 100 + 1, 0]) + sign(0, 2))
+    milli = lambda v: round(1000 * v)
+    ny, nx = len(rows), len(rows[0])
+    grid = (big(32, 3) + bytes([0, 255, 0]) + big(nx, 2) + big(ny, 2) + sign(milli(north), 3) + sign(milli(west), 3)
+            + bytes([128]) + sign(milli(north - step * (ny - 1)), 3) + sign(milli(west + step * (nx - 1)), 3)
+            + big(milli(step), 2) + big(milli(step), 2) + bytes([0]) + bytes(4))
+    packed = b"".join(big(min(2 ** bits - 1, round((v - base) / 2.0 ** power)), 2) for v in flat)
+    data = bytes([0]) + sign(power, 2) + ibm + bytes([bits]) + packed
+    unused = (len(data) + 3) % 2                    # the section has an even length
+    data = big(len(data) + 3 + unused, 3) + bytes([8 * unused]) + data[1:] + bytes(unused)
+    body = product + grid + data + b"7777"
+    return b"GRIB" + big(len(body) + 8, 3) + bytes([1]) + body
+
+
+def gnss_combine() -> None:
+    """Invented network of 16 stations and an invented weather model over an area.
+
+    The stations have 6 mm more wet delay at the sea level than the model in the west and 14 mm more in the east.
+    The height over the sea level of LOW1 is wrong by 300 m, the delay of BAD1 by 40 mm.
+    """
+    rng = random.Random(SEED + 1)
+    north, west, step, ny, nx = 50.0, 13.0, 0.5, 7, 9
+    g0, gas, day = 9.80665, 287.058, dt.datetime(2024, 3, 1)
+    levels = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 50)
+
+    def sea(lat, lon, hour):
+        """Pressure, temperature and vapour pressure at the sea level."""
+        return 1012 + 0.8 * (lon - 15) - 0.1 * hour, 285 - 0.8 * (lat - 48.5) + 0.1 * hour, 9 - 0.4 * (lat - 48.5) + 0.1 * hour
+
+    def state(h, p0, t0, e0):
+        """The same at a geopotential height."""
+        kelvin = t0 - 0.0065 * min(h, 11000.0)
+        p = p0 * (kelvin / t0) ** (g0 / (gas * 0.0065))
+        if h > 11000.0:
+            p *= math.exp(-g0 * (h - 11000.0) / (gas * kelvin))
+        return p, kelvin, e0 * (p / p0) ** 4
+
+    content = bytearray()
+    for hour in (0, 6, 12):
+        fields = {129: {}, 130: {}, 133: {}}
+        for i in range(ny):
+            for j in range(nx):
+                air = sea(north - step * i, west + step * j, hour)
+                for level in levels:
+                    low, high = -1000.0, 40000.0
+                    while high - low > 1e-3:
+                        middle = (low + high) / 2
+                        low, high = (middle, high) if state(middle, *air)[0] > level else (low, middle)
+                    p, kelvin, e = state(low, *air)
+                    for parameter, value in ((129, low * g0), (130, kelvin), (133, 0.622 * e / (p - 0.378 * e))):
+                        fields[parameter].setdefault(level, []).append(value)
+        for parameter, by_level in fields.items():
+            for level, v in by_level.items():
+                content += grib1(parameter, level, day + dt.timedelta(hours=hour), north, west, step,
+                                 [v[nx * i:nx * (i + 1)] for i in range(ny)])
+    (OUT_DIR / "gnss_combine_era5.grib").write_bytes(content)
+    terrain = [[g0 * (500 + 250 * math.sin(1.5 * i) * math.cos(j)) for j in range(nx)] for i in range(ny)]
+    (OUT_DIR / "gnss_combine_terrain.grib").write_bytes(grib1(129, 0, dt.datetime(2024, 1, 1), north, west, step, terrain))
+
+    names = [f"ST{k + 1:02d}" for k in range(14)] + ["LOW1", "BAD1"]
+    sites, solution = [], []
+    for k, name in enumerate(names):
+        lat = 47.3 + 0.8 * (k % 4) + rng.uniform(-0.15, 0.15)
+        lon = 13.4 + 1.05 * (k // 4) + rng.uniform(-0.2, 0.2)
+        height = round(rng.uniform(150, 900), 1)
+        sites.append(f" {name}00XXX A  {10000 + k}M001 P {'Invented station, XX':<22} {lon:10.6f} {lat:10.6f} {height + 45:9.3f} "
+                     f"{height - (300 if name == 'LOW1' else 0):9.3f}")
+        normal = 9.780325 * (1 + 0.00193185 * math.sin(math.radians(lat)) ** 2) / math.sqrt(
+            1 - 0.00669435 * math.sin(math.radians(lat)) ** 2)
+        h0 = height * normal / g0                                               # geopotential height, 0.1 m is enough
+        for hour in range(12):
+            air = sea(lat, lon, hour + 0.5)
+            p = state(h0, *air)[0]
+            zhd = 0.0022768 * p / (1 - 0.00266 * math.cos(2 * math.radians(lat)) - 2.8e-7 * height)
+            wet, size = 0.0, 20.0
+            for m in range(600):
+                _, kelvin, e = state(h0 + size * (m + 0.5), *air)
+                wet += 1e-6 * size * g0 / normal * (22.1 * e / kelvin + 3.776e5 * e / kelvin ** 2)
+            more = (0.010 + 0.002 * (lon - 15)) * (p / air[0]) ** 4
+            ztd = zhd + wet + more + (0.040 if name == "BAD1" else 0) + rng.gauss(0, 0.001)
+            solution.append(f" {name}00XXX 2024:061:{3600 * hour + 1800:05d} {1000 * ztd:7.1f}    1.0")
+    write("gnss_combine.tro", [
+        "%=TRO 2.00 LOK 2024:061:00000 LOK 2024:061:00000 2024:061:43200 P  MIX", "+FILE/REFERENCE",
+        " DESCRIPTION        LOKI sample data, invented stations", "-FILE/REFERENCE", "+TROP/DESCRIPTION",
+        " TROPO PARAMETER NAMES         TROTOT STDDEV", " TROPO PARAMETER UNITS          1e+03  1e+03", "-TROP/DESCRIPTION",
+        "+SITE/ID", "*STATION__ PT __DOMES__ T _STATION_DESCRIPTION__ _LONGITUDE _LATITUDE_ _HGT_ELI_ _HGT_MSL_"],
+        sites + ["-SITE/ID", "+TROP/SOLUTION", "*STATION__ _____EPOCH____ TROTOT STDDEV"] + solution
+        + ["-TROP/SOLUTION", "%=ENDTRO"])
+    write("gnss_combine_points.csv", ["name,lat_deg,lon_deg,height_m"],
+          ["VALLEY,48.60,15.20,200", "HILL,48.60,15.20,1500", "EAST,47.90,16.60,400"])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -1127,6 +1237,7 @@ def main() -> None:
     gnss_observations(random.Random(SEED))
     gnss_products(random.Random(SEED))
     gnss_troposphere(random.Random(SEED))
+    gnss_combine()
 
 
 if __name__ == "__main__":

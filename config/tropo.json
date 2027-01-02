@@ -32,6 +32,7 @@
         }
     },
     "tropo": {
+        "task": "station",
         "interval_min": 60.0,
         "gradients": true,
         "zenith_noise_mm": 5.0,
@@ -44,6 +45,21 @@
             "enabled": true,
             "file": ""
         },
-        "reference_file": ""
+        "reference_file": "",
+        "combine": {
+            "north_deg": 52.0,
+            "west_deg": 11.0,
+            "south_deg": 47.0,
+            "east_deg": 23.0,
+            "variant": "C",
+            "map_step_deg": 0.25,
+            "map_interval_h": 3.0,
+            "map_height_m": null,
+            "network_file": "",
+            "era5_file": "",
+            "terrain_file": "",
+            "points_file": "",
+            "exclude": []
+        }
     }
 }

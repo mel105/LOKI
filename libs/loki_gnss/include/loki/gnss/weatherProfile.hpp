@@ -74,6 +74,9 @@ private:
  */
 double geopotentialHeight(double latRad, double orthometricM);
 
+/// @brief Pressure at a height over the sea level, also under the lowest level [hPa].
+double weatherPressure(const WeatherEpoch& epoch, double latRad, double orthometricM);
+
 /**
  * @brief Delays and water vapour over a place.
  *

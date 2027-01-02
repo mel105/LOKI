@@ -615,7 +615,27 @@ def program_tables() -> dict:
                 "zwd_mm": [100 + v for v in a[:5]], "zwd_dousa_elias_mm": [98 + v for v in a[:5]],
                 "iwv_kg_m2": [15 + v for v in a[:5]], "gnss_iwv_kg_m2": [15, "nan", 15, 16, 15],
                 "lambda": [3 + v for v in a[:5]], "gamma": [3.3 + v for v in a[:5]]},
-             ["weather_model", "decay"])],
+             ["weather_model", "decay"]),
+            ("tropo_T_map.csv", {
+                "mjd_gps": [60384.0] * 6 + [60384.25] * 6, "lat_deg": [49, 49, 49, 48, 48, 48] * 2,
+                "lon_deg": [14, 15, 16] * 4, "ztd_mm": [2300 + i for i in range(12)], "zwd_mm": [100 + i for i in range(12)],
+                "model_zwd_mm": [101 + i % 3 for i in range(12)], "iwv_kg_m2": [15 + i for i in range(12)]},
+             ["ztd_map", "zwd_map", "iwv_map", "gnss_effect"]),
+            ("tropo_T_stations.csv", {
+                "station": ["AAAA", "BBBB", "CCCC"], "lat_deg": [48.2, 48.6, 48.9], "lon_deg": [14.2, 15.1, 15.8],
+                "used": [1, 1, 0], "mean_mm": [1, -2, 30], "std_mm": [3, 4, 5], "model_mean_mm": [3, -5, 35],
+                "model_std_mm": [4, 4, 4], "variant": ["C"]}, ["stations"]),
+            ("tropo_T_times.csv", {
+                "mjd_gps": MJD[:5], "mean_mm": a[:5], "std_mm": [5, 6, 5, 4, 5], "model_mean_mm": b[:5],
+                "model_std_mm": [7, 8, 7, 6, 7], "variant": ["C"]}, ["errors"]),
+            ("tropo_T_check.csv", {
+                "left_out": ["one place"] * 2 + ["a half"] * 2, "variant": ["A", "E"] * 2,
+                "description": ["wet delay only from GNSS", "only the weather model"] * 2, "mean_mm": [1, 2, 1, 2],
+                "std_mm": [5, 7, 6, 7], "rms_mm": [5.1, 7.3, 6.1, 7.3]}, ["variants"]),
+            ("tropo_T_points.csv", {
+                "name": ["LOW"] * 5 + ["HIGH"] * 5, "height_m": [200] * 5 + [1500] * 5, "mjd_gps": MJD[:5] * 2,
+                "ztd_mm": [2300 + v for v in a[:5]] + [1900 + v for v in b[:5]],
+                "iwv_kg_m2": [15, 16, 15, 14, 15, 7, 7, 8, 7, 7]}, ["points"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),

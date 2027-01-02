@@ -49,6 +49,10 @@ add_library(loki_gnss STATIC
     src/meteoSeries.cpp
     src/csvRows.cpp
     src/weatherProfile.cpp
+    src/gribReader.cpp
+    src/weatherGrid.cpp
+    src/tropoCombiner.cpp
+    src/combineAnalyzer.cpp
     src/zipReader.cpp
     src/cdsClient.cpp
     src/tropoConfigLoader.cpp
@@ -68,6 +72,7 @@ target_link_libraries(loki_gnss
         loki_core
         loki_geodesy
     PRIVATE
+        loki_spatial
         -lz
         Threads::Threads
 )

@@ -22,5 +22,59 @@
     },
     "tropo.era5.geoid_m": {
         "help": "Height of the geoid over the ellipsoid at the station. Without it a coarse grid is used, its error of 3 m is 0.1 kg/m2 of water vapour."
+    },
+    "tropo.task": {
+        "help": "station = one station from its own observations. combine = maps of an area from the stations of EUREF and the weather model ERA5; it needs only the day, no observations.",
+        "options": [
+            "station",
+            "combine"
+        ]
+    },
+    "tropo.combine.north_deg": {
+        "help": "Northern border of the area [deg]."
+    },
+    "tropo.combine.south_deg": {
+        "help": "Southern border of the area [deg]."
+    },
+    "tropo.combine.west_deg": {
+        "help": "Western border of the area [deg], negative = west of Greenwich."
+    },
+    "tropo.combine.east_deg": {
+        "help": "Eastern border of the area [deg]."
+    },
+    "tropo.combine.variant": {
+        "help": "How GNSS and ERA5 are joined. A = wet delay only from GNSS, B = GNSS 5 mm and ERA5 10 mm, C = GNSS by its distance and ERA5 10 mm, D = both 10 mm, E = only ERA5, F = ERA5 plus the differences of GNSS. The protocol compares all of them.",
+        "options": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+        ]
+    },
+    "tropo.combine.map_step_deg": {
+        "help": "Distance of points of the map [deg]. ERA5 has 0.25."
+    },
+    "tropo.combine.map_interval_h": {
+        "help": "Time between two maps [h]."
+    },
+    "tropo.combine.map_height_m": {
+        "help": "Height of the map over the sea level [m]. null = the terrain of ERA5."
+    },
+    "tropo.combine.network_file": {
+        "help": "Weekly troposphere of EUREF (SINEX_TRO). Empty = the downloaded file; the button Download gets it."
+    },
+    "tropo.combine.era5_file": {
+        "help": "ERA5 on pressure levels for the area (GRIB). Empty = the downloaded file. The button Download gets it when your key is in the file .cdsapirc in your home folder."
+    },
+    "tropo.combine.terrain_file": {
+        "help": "Geopotential of the ground of ERA5 (GRIB). Empty = the downloaded file."
+    },
+    "tropo.combine.points_file": {
+        "help": "CSV with the columns name, lat_deg, lon_deg, height_m (over the sea level): the delay is computed at these points. Empty = only maps."
+    },
+    "tropo.combine.exclude": {
+        "help": "Stations that are not used, e.g. [\"PENC\"]. Wrong stations are also found by the program."
     }
 }

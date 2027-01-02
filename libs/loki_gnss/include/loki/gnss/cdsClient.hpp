@@ -28,6 +28,13 @@ CdsAccess findCdsAccess();
 /// @brief The same from a given file.
 CdsAccess readCdsAccess(const std::filesystem::path& file);
 
+/// @brief One request for the Climate Data Store.
+struct CdsRequest {
+    std::string dataset;
+    std::string body;           ///< JSON.
+    std::string extension;      ///< Of the wanted file, when it comes in a ZIP.
+};
+
 /// @brief Days and place of a profile of ERA5.
 struct Era5Request {
     double      latDeg{0.0}, lonDeg{0.0};
@@ -38,24 +45,46 @@ struct Era5Request {
 
     /// @brief Name of the local file; places with the same grid point share it.
     [[nodiscard]] std::string fileName() const;
+
+    /// @brief Data set reanalysis-era5-pressure-levels-timeseries.
+    [[nodiscard]] CdsRequest request() const;
 };
 
 /**
- * @brief Downloads profiles of ERA5 for one point from the Copernicus Climate Data Store.
+ * @brief Area of ERA5: 13 pressure levels every 3 hours and the heights of the terrain, both GRIB.
  *
- * Data set reanalysis-era5-pressure-levels-timeseries: 13 levels, every 6
- * hours, the nearest point of the grid of 0.25 degrees, CSV. The request is put in a queue, so
- * the program asks for its state until it is ready.
+ * The borders are moved outwards to the grid of 0.25 degrees.
+ */
+struct Era5AreaRequest {
+    double      northDeg{0.0}, westDeg{0.0}, southDeg{0.0}, eastDeg{0.0};
+    ProductDate first, last;        ///< Both days are included.
+
+    /// @brief Data set reanalysis-era5-pressure-levels.
+    [[nodiscard]] CdsRequest levels() const;
+
+    /// @brief Geopotential of the ground from reanalysis-era5-single-levels, it does not change in time.
+    [[nodiscard]] CdsRequest terrain() const;
+
+    [[nodiscard]] std::string levelsFileName() const;
+    [[nodiscard]] std::string terrainFileName() const;
+};
+
+/**
+ * @brief Downloads ERA5 from the Copernicus Climate Data Store.
+ *
+ * One point comes as CSV (13 levels, every 6 hours, the nearest point of the grid of
+ * 0.25 degrees), an area as GRIB. The request is put in a queue, so the program asks
+ * for its state until it is ready.
  */
 class CdsClient {
 public:
     explicit CdsClient(CdsAccess access) : m_access(std::move(access)) {}
 
     /**
-     * @brief Downloads a profile.
+     * @brief Downloads one file.
      * @throws IoException with the reason given by the server, e.g. a licence that was not accepted.
      */
-    void download(const Era5Request& request, const std::filesystem::path& dest) const;
+    void download(const CdsRequest& request, const std::filesystem::path& dest) const;
 
 private:
     CdsAccess m_access;

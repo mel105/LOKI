@@ -174,6 +174,15 @@ TEST_CASE("Climate Data Store: key file and request", "[gnss][weather]")
     r.latDeg = -33.1;
     r.lonDeg = -0.3;
     CHECK(r.fileName() == "ERA5_S3300W00025_20240315_20240316.csv");
+
+    // The borders of an area go outwards to the grid.
+    const Era5AreaRequest area{51.1, -0.1, 47.0, 22.9, ProductDate::fromYearDoy(2024, 75), ProductDate::fromYearDoy(2024, 76)};
+    CHECK(area.levelsFileName() == "ERA5_N5125W00025_N4700E02300_20240315_20240316.grib");
+    CHECK(area.terrainFileName() == "ERA5_N5125W00025_N4700E02300_terrain.grib");
+    CHECK(area.levels().dataset == "reanalysis-era5-pressure-levels");
+    CHECK_THAT(area.levels().body, ContainsSubstring("\"area\":[51.25,-0.25,47.0,23.0]"));
+    CHECK_THAT(area.levels().body, ContainsSubstring("\"data_format\":\"grib\""));
+    CHECK(area.terrain().dataset == "reanalysis-era5-single-levels");
 }
 
 // Hidden: runs under cds_server.py, which plays the Climate Data Store.
@@ -186,7 +195,7 @@ TEST_CASE("Climate Data Store: download from a pretended server", "[.cds]")
     const Era5Request r{49.9, 14.8, ProductDate::fromYearDoy(2024, 75), ProductDate::fromYearDoy(2024, 76)};
     std::string       message;
     try {
-        CdsClient(findCdsAccess()).download(r, dest);
+        CdsClient(findCdsAccess()).download(r.request(), dest);
     } catch (const IoException& e) {
         message = e.what();
     }

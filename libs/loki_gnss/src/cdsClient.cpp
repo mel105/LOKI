@@ -24,15 +24,12 @@ using namespace curltools;
 
 namespace {
 
-constexpr const char* DATASET = "reanalysis-era5-pressure-levels-timeseries";
-constexpr const char* DATASET_PAGE =
-    "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-pressure-levels-timeseries?tab=download";
+constexpr double GRID_DEG = 0.25;
 
 /// Nearest point of the grid; the service takes the same one.
 double onGrid(double degrees)
 {
-    constexpr double STEP_DEG = 0.25;
-    return STEP_DEG * std::round(degrees / STEP_DEG);
+    return GRID_DEG * std::round(degrees / GRID_DEG);
 }
 
 std::string isoDate(const ProductDate& d)
@@ -40,6 +37,33 @@ std::string isoDate(const ProductDate& d)
     std::ostringstream o;
     o << std::setfill('0') << std::setw(4) << d.year << "-" << std::setw(2) << d.month << "-" << std::setw(2) << d.day;
     return o.str();
+}
+
+/// "N5000" or "E01475" from degrees.
+std::string placePart(double value, char plus, char minus, int width)
+{
+    constexpr double   HUNDREDTHS = 100.0;
+    std::ostringstream o;
+    o << (value < 0.0 ? minus : plus) << std::setfill('0') << std::setw(width) << std::lround(std::abs(value) * HUNDREDTHS);
+    return o.str();
+}
+
+/// Borders of an area on the grid.
+struct Borders { double north, west, south, east; };
+
+Borders bordersOf(const Era5AreaRequest& r)
+{
+    constexpr double ROUNDING = 1.0e-6;
+    const auto       up   = [](double v) { return GRID_DEG * std::ceil(v / GRID_DEG - ROUNDING); };
+    const auto       down = [](double v) { return GRID_DEG * std::floor(v / GRID_DEG + ROUNDING); };
+    return {up(r.northDeg), down(r.westDeg), down(r.southDeg), up(r.eastDeg)};
+}
+
+std::string areaPart(const Era5AreaRequest& r)
+{
+    const Borders b = bordersOf(r);
+    return placePart(b.north, 'N', 'S', 4) + placePart(b.west, 'E', 'W', 5) + "_" + placePart(b.south, 'N', 'S', 4)
+         + placePart(b.east, 'E', 'W', 5);
 }
 
 std::string trimmed(const std::string& s)
@@ -96,7 +120,8 @@ std::string reasonIn(const Answer& a)
     return out;
 }
 
-nlohmann::json askJson(const CdsAccess& access, const std::string& path, const std::string& post = {})
+nlohmann::json askJson(const CdsAccess& access, const std::string& path, const std::string& dataset,
+                       const std::string& post = {})
 {
     constexpr long HTTP_ERRORS = 400, HTTP_UNAUTHORIZED = 401, HTTP_FORBIDDEN = 403, HTTP_OK = 200, HTTP_REDIRECT = 300;
     const Answer   a = ask(access, path, post);
@@ -104,7 +129,8 @@ nlohmann::json askJson(const CdsAccess& access, const std::string& path, const s
         std::string text = "Climate Data Store, HTTP " + std::to_string(a.status);
         if (const std::string reason = reasonIn(a); !reason.empty()) text += ": " + reason;
         if (a.status == HTTP_UNAUTHORIZED) text += ". Check the key in " + access.file;
-        if (a.status == HTTP_FORBIDDEN) text += std::string(". Accept the licence at the bottom of ") + DATASET_PAGE;
+        if (a.status == HTTP_FORBIDDEN) text += ". Accept the licence at the bottom of https://cds.climate.copernicus.eu/datasets/"
+                                            + dataset + "?tab=download";
         throw IoException(text);
     }
     nlohmann::json j = nlohmann::json::parse(a.text, nullptr, false);
@@ -179,26 +205,62 @@ std::string Era5Request::body() const
 
 std::string Era5Request::fileName() const
 {
-    const auto part = [](double value, char plus, char minus, int width) {
-        constexpr double   HUNDREDTHS = 100.0;
-        std::ostringstream o;
-        o << (value < 0.0 ? minus : plus) << std::setfill('0') << std::setw(width)
-          << std::lround(std::abs(value) * HUNDREDTHS);
-        return o.str();
-    };
     std::string days = isoDate(first) + "_" + isoDate(last);
     std::erase(days, '-');
-    return "ERA5_" + part(onGrid(latDeg), 'N', 'S', 4) + part(onGrid(lonDeg), 'E', 'W', 5) + "_" + days + ".csv";
+    return "ERA5_" + placePart(onGrid(latDeg), 'N', 'S', 4) + placePart(onGrid(lonDeg), 'E', 'W', 5) + "_" + days + ".csv";
 }
+
+CdsRequest Era5Request::request() const
+{
+    return {"reanalysis-era5-pressure-levels-timeseries", body(), ".csv"};
+}
+
+CdsRequest Era5AreaRequest::levels() const
+{
+    const Borders        b = bordersOf(*this);
+    const nlohmann::json j = {{"inputs",
+        {{"product_type", {"reanalysis"}},
+         {"variable", {"geopotential", "specific_humidity", "temperature"}},
+         {"date", nlohmann::json::array({isoDate(first) + "/" + isoDate(last)})},
+         {"time", {"00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00"}},
+         {"pressure_level", {"50", "100", "150", "200", "250", "300", "400", "500", "600", "700", "850", "925", "1000"}},
+         {"area", {b.north, b.west, b.south, b.east}},
+         {"data_format", "grib"},
+         {"download_format", "unarchived"}}}};
+    return {"reanalysis-era5-pressure-levels", j.dump(), ".grib"};
+}
+
+CdsRequest Era5AreaRequest::terrain() const
+{
+    const Borders        b = bordersOf(*this);
+    const nlohmann::json j = {{"inputs",
+        {{"product_type", {"reanalysis"}},
+         {"variable", {"geopotential"}},
+         {"date", nlohmann::json::array({"2024-01-01/2024-01-01"})},
+         {"time", {"00:00"}},
+         {"area", {b.north, b.west, b.south, b.east}},
+         {"data_format", "grib"},
+         {"download_format", "unarchived"}}}};
+    return {"reanalysis-era5-single-levels", j.dump(), ".grib"};
+}
+
+std::string Era5AreaRequest::levelsFileName() const
+{
+    std::string days = isoDate(first) + "_" + isoDate(last);
+    std::erase(days, '-');
+    return "ERA5_" + areaPart(*this) + "_" + days + ".grib";
+}
+
+std::string Era5AreaRequest::terrainFileName() const { return "ERA5_" + areaPart(*this) + "_terrain.grib"; }
 
 #ifdef LOKI_GNSS_HAVE_CURL
 
-void CdsClient::download(const Era5Request& request, const std::filesystem::path& dest) const
+void CdsClient::download(const CdsRequest& request, const std::filesystem::path& dest) const
 {
     const auto text = [](const nlohmann::json& j, const char* key) {
         return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : std::string{};
     };
-    const std::string job = text(askJson(m_access, std::string("processes/") + DATASET + "/execution", request.body()), "jobID");
+    const std::string job = text(askJson(m_access, "processes/" + request.dataset + "/execution", request.dataset, request.body), "jobID");
     if (job.empty()) throw IoException("Climate Data Store: the request got no number.");
     LOKI_INFO("Climate Data Store: request " + job + " is in the queue.");
 
@@ -206,7 +268,7 @@ void CdsClient::download(const Era5Request& request, const std::filesystem::path
     constexpr double FIRST_WAIT_S = 1.0, GROWTH = 1.5, LONGEST_WAIT_S = 30.0, GIVE_UP_S = 1200.0;
     double           wait = FIRST_WAIT_S, waited = 0.0;
     for (;;) {
-        const std::string state = text(askJson(m_access, "jobs/" + job), "status");
+        const std::string state = text(askJson(m_access, "jobs/" + job, request.dataset), "status");
         if (state == "successful") break;
         if (state != "accepted" && state != "running") {
             std::string reason;
@@ -222,7 +284,7 @@ void CdsClient::download(const Era5Request& request, const std::filesystem::path
         waited += wait;
         wait = std::min(GROWTH * wait, LONGEST_WAIT_S);
     }
-    const nlohmann::json results = askJson(m_access, "jobs/" + job + "/results");
+    const nlohmann::json results = askJson(m_access, "jobs/" + job + "/results", request.dataset);
     const nlohmann::json asset   = results.value("asset", nlohmann::json::object()).value("value", nlohmann::json::object());
     const std::string    url     = text(asset, "href");
     if (url.empty()) throw IoException("Climate Data Store: the answer has no file.");
@@ -230,9 +292,9 @@ void CdsClient::download(const Era5Request& request, const std::filesystem::path
     std::string content = fetchResult(url);
     if (content.rfind("PK", 0) == 0) {
         auto files = readZip(content);
-        std::erase_if(files, [](const auto& f) { return !f.first.ends_with(".csv"); });
+        std::erase_if(files, [&request](const auto& f) { return !f.first.ends_with(request.extension); });
         if (files.size() != 1)
-            throw IoException("Climate Data Store: expected one CSV file, got " + std::to_string(files.size()));
+            throw IoException("Climate Data Store: expected one file " + request.extension + ", got " + std::to_string(files.size()));
         content = std::move(files.front().second);
     }
     std::error_code ec;
@@ -250,7 +312,7 @@ void CdsClient::download(const Era5Request& request, const std::filesystem::path
 
 #else
 
-void CdsClient::download(const Era5Request& /*request*/, const std::filesystem::path& /*dest*/) const
+void CdsClient::download(const CdsRequest& /*request*/, const std::filesystem::path& /*dest*/) const
 {
     throw IoException("loki_gnss was built without libcurl, ERA5 cannot be downloaded.");
 }

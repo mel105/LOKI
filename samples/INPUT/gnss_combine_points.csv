@@ -1,0 +1,4 @@
+name,lat_deg,lon_deg,height_m
+VALLEY,48.60,15.20,200
+HILL,48.60,15.20,1500
+EAST,47.90,16.60,400
