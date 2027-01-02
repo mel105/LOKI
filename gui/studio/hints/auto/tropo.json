@@ -1,0 +1,83 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "gnss.station": {
+        "help": "Name in the output files, the station to look for, and its name in the official solutions (first 4 letters)."
+    },
+    "gnss.year": {
+        "help": "Year, only to find files. The day of an own file is read from it."
+    },
+    "gnss.doy": {
+        "help": "Day of the year, only to find files."
+    },
+    "gnss.crx2rnx_path": {
+        "help": "Program that unpacks .crx files, see section 24."
+    },
+    "gnss.obs_file": {
+        "help": "RINEX 3 observations of a fixed antenna on two frequencies, a list of files or a name with *. Empty = looked up in download.data_dir."
+    },
+    "gnss.ppp.sp3_file": {
+        "help": "Precise orbits. Empty = looked up."
+    },
+    "gnss.ppp.clk_file": {
+        "help": "Precise clocks of the same product as the orbits. Empty = looked up."
+    },
+    "gnss.ppp.osb_file": {
+        "help": "Biases of signals. Empty = looked up. Without the file the codes are less accurate."
+    },
+    "gnss.ppp.antex_file": {
+        "help": "Antennas of satellites and receivers, e.g. igs20.atx. Empty = looked up. Without the file the delay is wrong by centimetres."
+    },
+    "gnss.download.data_dir": {
+        "help": "Folder of the downloaded files."
+    },
+    "gnss.download.station_id": {
+        "help": "Full name of the station, e.g. GOPE00CZE, when the short one is not enough."
+    },
+    "gnss.download.overwrite": {
+        "help": "Download again files that exist."
+    },
+    "gnss.constellations": {
+        "help": "Constellations used: \"GPS\", \"GALILEO\"."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Only satellites over this elevation are used [deg]. Low satellites are needed to separate the delay from the height and for the gradients."
+    },
+    "gnss.corrections.solid_tides": {
+        "help": "Tides of the solid Earth."
+    },
+    "gnss.corrections.phase_windup": {
+        "help": "Turning of the phase with the antenna of the satellite."
+    },
+    "gnss.corrections.pco_pcv": {
+        "help": "Centres of antennas from the ANTEX file."
+    },
+    "tropo.interval_min": {
+        "help": "Length of one mean value [min]. Intervals start at midnight of GPS time."
+    },
+    "tropo.gradients": {
+        "help": "Estimate the horizontal gradients."
+    },
+    "tropo.zenith_noise_mm": {
+        "help": "How fast the zenith delay can change [mm per square root of an hour]. Larger follows fast changes of weather, but with more noise."
+    },
+    "tropo.gradient_noise_mm": {
+        "help": "How fast a gradient can change [mm per square root of an hour]."
+    },
+    "tropo.meteo.file": {
+        "help": "CSV file with the actual pressure. Empty = only ZTD and gradients."
+    },
+    "tropo.meteo.antenna_above_m": {
+        "help": "Height of the antenna over the place where the pressure is valid [m]. Negative = the antenna is lower."
+    },
+    "tropo.reference_file": {
+        "help": "Official solution in the format SINEX_TRO, or a list of files. Empty = EUREF and CODE are looked up in download.data_dir."
+    }
+}

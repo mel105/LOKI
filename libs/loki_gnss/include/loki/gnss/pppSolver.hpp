@@ -39,6 +39,10 @@ struct PppResult {
     double  ztdTotalM{0.0};
     double  sigmaZtdM{0.0};
 
+    // Gradients of the troposphere to the north and east [m], zero when not estimated.
+    Eigen::Vector2d gradientM{Eigen::Vector2d::Zero()};
+    Eigen::Vector2d sigmaGradientM{Eigen::Vector2d::Zero()};
+
     double  isbGalM{0.0};
     double  pdop{0.0};
     int     nSats{0};
@@ -78,6 +82,12 @@ struct PppSolverConfig {
     bool   kinematic{false};     ///< Moving antenna: position estimated per epoch.
     bool   combined{true};       ///< Kinematic: combine forward and backward runs.
     double maxGapS{5.0};         ///< Kinematic: longer data gap restarts position and ambiguities [s].
+
+    /// Static: the position of the whole session is found first and held, then a forward and a
+    /// backward run are combined. Every epoch then knows all data, for the troposphere.
+    bool   smoothed{false};
+    /// Mean pressure at the antenna [hPa] for the hydrostatic delay, 0 = standard atmosphere.
+    double pressureHpa{0.0};
 
     PppFilterConfig filter{};
 
@@ -155,7 +165,19 @@ private:
                       double zwd, const SessionContext& ctx) const;
 
     /// @brief Updates height-dependent troposphere inputs of ctx for a position.
-    static void updateContext(SessionContext& ctx, const std::array<double, 3>& rcv);
+    void updateContext(SessionContext& ctx, const std::array<double, 3>& rcv) const;
+
+    /// @brief Zenith hydrostatic delay [m] used in the observations.
+    double zenithHydrostatic(double latRad, double hM) const;
+
+    /**
+     * @brief One filter run with a fixed antenna.
+     * @param arp          Start position of the antenna reference point, ECEF [m].
+     * @param heldSigmaM   > 0: the start position is known with this accuracy.
+     * @return             Results in the order of epochs, positions of the antenna reference point.
+     */
+    std::vector<PppResult> runStatic(const ObsFile& obs, const Eigen::Vector3d& arp,
+                                     bool backward, double heldSigmaM) const;
 
     /// @brief Processes all epochs with a moving antenna.
     std::vector<PppResult> solveKinematic(const ObsFile& obs) const;

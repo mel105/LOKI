@@ -56,3 +56,11 @@ loki_add_test_exe(
 )
 target_compile_definitions(test_productQuality PRIVATE
     LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")
+
+loki_add_test_exe(
+    NAME    test_troposphere
+    SOURCES test_troposphere.cpp
+    LIBS    loki_gnss loki_geodesy loki_core
+)
+target_compile_definitions(test_troposphere PRIVATE
+    LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")

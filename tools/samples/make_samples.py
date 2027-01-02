@@ -935,6 +935,143 @@ def gnss_products(rng: random.Random) -> None:
         label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")], rows)
 
 
+def gnss_troposphere(rng: random.Random) -> None:
+    """Six hours of an invented station under 24 invented satellites and its weather.
+
+    The pressure falls from 965 to 962 hPa, the wet delay grows from 100 to 160 mm between 04:00 and
+    05:00 GPS time, and there is 1 mm more delay to the north and 0.5 mm less to the east.
+    The official solution (gnss_tropo.tro) is the truth with an error of 2 mm.
+    """
+    light, turn, gm = 299792458.0, 7.2921151467e-5, 3.986004418e14
+    f1, f2 = 1575.42e6, 1227.60e6
+    first, hours, step = 2 * 3600, 6, 120                                       # observations 02:00 - 08:00
+    epoch0, doy = dt.datetime(2024, 3, 1), 61                                   # GPS time
+    lat, lon, height = math.radians(45.0), math.radians(15.0), 400.0
+    station = geod2ecef(45.0, 15.0, height)
+    radius, incl = 26560e3, math.radians(55)
+    satellites = {f"G{i + 1:02d}": (2 * math.pi * (i // 4) / 6, 2 * math.pi * (i % 4 / 4 + i // 4 / 24),
+                                    round(rng.uniform(-2e-4, 2e-4), 12)) for i in range(24)}
+    rate = math.sqrt(gm / radius ** 3)
+
+    def position(name, t):
+        node, u = satellites[name][0] - turn * t, satellites[name][1] + rate * t
+        x, y = radius * math.cos(u), radius * math.sin(u)
+        return (x * math.cos(node) - y * math.cos(incl) * math.sin(node),
+                x * math.sin(node) + y * math.cos(incl) * math.cos(node), y * math.sin(incl))
+
+    def pressure(t):
+        return 965.0 - 0.5 * t / 3600
+
+    def hydrostatic(t):
+        return 0.0022768 * pressure(t) / (1.0 - 0.00266 * math.cos(2 * lat) - 2.8e-7 * height)
+
+    def wet(t):
+        return 0.100 + 0.060 * min(max(t / 3600 - 4, 0), 1)
+
+    # -- Mapping functions of Niell 1996 at the latitude of 45 degrees
+    def mapping(a, b, c, s):
+        return (1 + a / (1 + b / (1 + c))) / (s + a / (s + b / (s + c)))
+
+    season = math.cos(2 * math.pi * (doy - 28) / 365.25)
+    dry = [v - season * w for v, w in ((1.2465397e-3, 2.6523662e-5), (2.9288445e-3, 3.0515550e-5),
+                                       (63.721774e-3, 4.3497037e-5))]
+
+    def troposphere(t, elevation, azimuth):
+        s = math.sin(elevation)
+        mh = mapping(*dry, s) + height / 1000 * (1 / s - mapping(2.53e-5, 5.49e-3, 1.14e-3, s))
+        mg = 1 / (s * math.tan(elevation) + 0.0032)
+        return (hydrostatic(t) * mh + wet(t) * mapping(5.8118019e-4, 1.4572752e-3, 4.3908931e-2, s)
+                + mg * (0.0010 * math.cos(azimuth) - 0.0005 * math.sin(azimuth)))
+
+    # -- Precise orbits and clocks 00:00 - 10:00
+    rows = []
+    for k in range(41):
+        when = epoch0 + dt.timedelta(minutes=15 * k)
+        rows.append(f"*  {when:%Y} {when.month:2d} {when.day:2d} {when.hour:2d} {when.minute:2d}  0.00000000")
+        rows += [f"P{name}" + "".join(f"{c / 1000:14.6f}" for c in position(name, 900.0 * k))
+                 + f"{satellites[name][2] * 1e6:14.6f}" for name in satellites]
+    write("gnss_tropo.sp3", [
+        "#dP2024  3  1  0  0  0.00000000      41 ORBIT IGS20 FIT LOKI",
+        "## 2303 432000.00000000   900.00000000 60370 0.0000000000000",
+        "+   24   " + "".join(list(satellites)[:17]), "+        " + "".join(list(satellites)[17:]) + "  0" * 10,
+        "%c G  cc GPS ccc cccc cccc cccc cccc ccccc ccccc ccccc ccccc",
+        "/* LOKI sample data, invented satellites"], rows + ["EOF"])
+    label = lambda content, name: f"{content:<60}{name}"
+    write("gnss_tropo.clk", [
+        label("     3.00           C                   G", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")],
+        [f"AS {name:<9} {epoch0 + dt.timedelta(minutes=10 * k):%Y %m %d %H %M} {0:9.6f}  1   {satellites[name][2]:19.12E}"
+         for k in range(61) for name in satellites])
+
+    # -- Observations
+    ambiguity = {name: (rng.randrange(-10 ** 6, 10 ** 6), rng.randrange(-10 ** 6, 10 ** 6)) for name in satellites}
+    rows = []
+    for k in range(hours * 3600 // step):
+        t = first + k * step                                                    # by the clock of the receiver
+        clock = 1.5e-5
+        lines = []
+        for name in satellites:
+            travel = 0.075
+            for _ in range(4):
+                x, y, z = position(name, t - clock - travel)
+                angle = turn * travel
+                d = [x * math.cos(angle) + y * math.sin(angle) - station[0],
+                     -x * math.sin(angle) + y * math.cos(angle) - station[1], z - station[2]]
+                travel = math.hypot(*d) / light
+            e = -math.sin(lon) * d[0] + math.cos(lon) * d[1]
+            n = -math.sin(lat) * (math.cos(lon) * d[0] + math.sin(lon) * d[1]) + math.cos(lat) * d[2]
+            u = math.cos(lat) * (math.cos(lon) * d[0] + math.sin(lon) * d[1]) + math.sin(lat) * d[2]
+            elevation, azimuth = math.atan2(u, math.hypot(e, n)), math.atan2(e, n)
+            if elevation < math.radians(4):
+                continue
+            low = 1 / math.sin(elevation)
+            rho = math.hypot(*d) + (clock - satellites[name][2]) * light + troposphere(t, elevation, azimuth)
+            line = name
+            for band, f in enumerate((f1, f2)):
+                iono = 2.0 * min(low, 3.0) * (f1 / f) ** 2
+                code = rho + iono + rng.gauss(0, 0.15 * low ** 0.5)
+                phase = (rho - iono + rng.gauss(0, 0.001 * low ** 0.5)) * f / light + ambiguity[name][band]
+                line += f"{code:14.3f}  {phase:14.3f}  "
+            lines.append(line.rstrip())
+        when = epoch0 + dt.timedelta(seconds=t)
+        rows.append(f"> {when:%Y %m %d %H %M} {when.second:10.7f}  0{len(lines):3d}")
+        rows += lines
+    write("gnss_tropo.rnx", [
+        label("     3.04           OBSERVATION DATA    G: GPS", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented station", "COMMENT"), label("DEMO", "MARKER NAME"),
+        label(f"{'1':<20}{'INVENTED RECEIVER':<20}{'1':<20}", "REC # / TYPE / VERS"),
+        label(f"{'1':<20}{'INVENTED ANTENNA':<20}", "ANT # / TYPE"),
+        # The header knows the position only to several metres.
+        label("".join(f"{v + s:14.4f}" for v, s in zip(station, (4, -3, 5))), "APPROX POSITION XYZ"),
+        label("".join(f"{v:14.4f}" for v in (0, 0, 0)), "ANTENNA: DELTA H/E/N"),
+        label("G    4 C1C L1C C2W L2W", "SYS / # / OBS TYPES"), label(f"{step:10.3f}", "INTERVAL"),
+        label("  2024    03    01    02    00    0.0000000     GPS", "TIME OF FIRST OBS"),
+        label("", "END OF HEADER")], rows)
+
+    # -- Weather: a barometer 10 m under the antenna, times in UTC
+    rows = []
+    for k in range(-1, 11):
+        t = k * 3600 + GPS_UTC_LEAP_S
+        kelvin = 273.15 + 8 + 0.5 * k
+        below = pressure(t) * (1 - 0.0065 * 10 / kelvin) ** -5.2558
+        rows.append(f"{epoch0 + dt.timedelta(hours=k):%Y-%m-%d %H:%M};{below:.2f};{kelvin - 273.15:.1f}")
+    write("gnss_tropo_weather.csv", ["time;pressure_hpa;temperature_c"], rows)
+
+    rows = []
+    for k in range(0, 10):
+        t = 1800 + 3600 * k
+        # Mean of the wet delay over the hour
+        mean = hydrostatic(t) + sum(wet(t + 60 * (m - 29.5)) for m in range(60)) / 60
+        rows.append(f" DEMO00XXX 2024:061:{t:05d} {1000 * mean + rng.gauss(0, 2):7.1f}    2.0   1.000  0.100  -0.500  0.100")
+    write("gnss_tropo.tro", [
+        "%=TRO 2.00 LOK 2024:061:00000 LOK 2024:061:00000 2024:061:36000 P  MIX", "+FILE/REFERENCE",
+        " DESCRIPTION        LOKI sample data, invented station", "-FILE/REFERENCE", "+TROP/DESCRIPTION",
+        " TROPO PARAMETER NAMES         TROTOT STDDEV TGNTOT STDDEV TGETOT STDDEV",
+        " TROPO PARAMETER UNITS          1e+03  1e+03  1e+03  1e+03  1e+03  1e+03", "-TROP/DESCRIPTION",
+        "+TROP/SOLUTION", "*STATION__ _____EPOCH____ TROTOT STDDEV  TGNTOT STDDEV  TGETOT STDDEV"],
+        rows + ["-TROP/SOLUTION", "%=ENDTRO"])
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -961,6 +1098,7 @@ def main() -> None:
     plan_of_network()
     gnss_observations(random.Random(SEED))
     gnss_products(random.Random(SEED))
+    gnss_troposphere(random.Random(SEED))
 
 
 if __name__ == "__main__":

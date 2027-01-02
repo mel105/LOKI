@@ -43,6 +43,13 @@ add_library(loki_gnss STATIC
     src/gnssQcAnalyzer.cpp
     src/gnssQcReport.cpp
     src/gnssQcProducts.cpp
+    # Troposphere (loki_tropo)
+    src/gpt3.cpp
+    src/troposphereFile.cpp
+    src/meteoSeries.cpp
+    src/tropoConfigLoader.cpp
+    src/tropoAnalyzer.cpp
+    src/tropoReport.cpp
 )
 
 target_include_directories(loki_gnss

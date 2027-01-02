@@ -221,4 +221,14 @@ double IwvConverter::surfaceTempToMeanTemp(double T_surface_K)
     return 70.2 + 0.72 * T_surface_K;
 }
 
+// =============================================================================
+//  gradientMapping
+// =============================================================================
+
+double gradientMapping(double elevationRad)
+{
+    constexpr double C = 0.0032;        // whole troposphere
+    return 1.0 / (std::sin(elevationRad) * std::tan(elevationRad) + C);
+}
+
 } // namespace loki::gnss

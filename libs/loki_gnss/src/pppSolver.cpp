@@ -481,6 +481,12 @@ std::vector<PppObservation> PppSolver::buildObservations(
         o.tropoZhdM = ctx.zhdZen * NiellMappingFunction::hydrostatic(
             ctx.latRad, ctx.hM, ctx.doy, o.elevation);
         o.mfWet = NiellMappingFunction::wet(ctx.latRad, o.elevation);
+        if (m_cfg.filter.gradients) {
+            const double mf = gradientMapping(o.elevation);
+            const double az = azDeg * (std::numbers::pi / 180.0);
+            o.mfNorth = mf * std::cos(az);
+            o.mfEast  = mf * std::sin(az);
+        }
 
         // Receiver PCO: ARP -> APC.
         if (m_cfg.pcoPcv) {
@@ -536,31 +542,49 @@ std::vector<PppResult> PppSolver::solveAll(
         throw DataException("PppSolver: the OBS file has no epochs.");
     if (m_cfg.kinematic) return solveKinematic(obs);
 
-    std::vector<PppResult> results;
-    results.reserve(obs.epochs.size());
-
     const loki::math::Ellipsoid wgs84 =
         loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
-
-    // Approximate marker position from OBS header.
-    const double markerX = obs.receiver.approxX;
-    const double markerY = obs.receiver.approxY;
-    const double markerZ = obs.receiver.approxZ;
 
     // The filter estimates the Antenna Reference Point (ARP). The OBS header
     // gives the ARP eccentricity w.r.t. the marker as H/E/N [m] in the local
     // geodetic frame; results are reported back at the marker.
-    Eigen::Vector3d arpEcc = Eigen::Vector3d::Zero();
-    {
-        const auto gMkr = loki::geodesy::ecef2geod({markerX, markerY, markerZ}, wgs84);
-        const Eigen::Matrix3d Rm = loki::geodesy::ecefEnuRotMat(gMkr.lat, gMkr.lon);
-        arpEcc = Rm.transpose() * Eigen::Vector3d{obs.receiver.antDeltaE,
-                                                  obs.receiver.antDeltaN,
-                                                  obs.receiver.antDeltaH};
+    const Eigen::Vector3d marker{obs.receiver.approxX, obs.receiver.approxY, obs.receiver.approxZ};
+    const auto            gMkr = loki::geodesy::ecef2geod({marker.x(), marker.y(), marker.z()}, wgs84);
+    const Eigen::Vector3d arpEcc = loki::geodesy::ecefEnuRotMat(gMkr.lat, gMkr.lon).transpose()
+        * Eigen::Vector3d{obs.receiver.antDeltaE, obs.receiver.antDeltaN, obs.receiver.antDeltaH};
+
+    std::vector<PppResult> results = runStatic(obs, marker + arpEcc, false, 0.0);
+    if (m_cfg.smoothed) {
+        // Position known by all data of the session.
+        const auto last = std::find_if(results.rbegin(), results.rend(), [](const PppResult& r) { return r.valid; });
+        if (last == results.rend()) throw DataException("PppSolver: no epoch has enough satellites.");
+        const Eigen::Vector3d arp{last->x, last->y, last->z};
+        constexpr double      HELD_SIGMA_M = 0.005;
+        results = combineRuns(runStatic(obs, arp, false, HELD_SIGMA_M), runStatic(obs, arp, true, HELD_SIGMA_M));
     }
-    const double approxX = markerX + arpEcc[0];
-    const double approxY = markerY + arpEcc[1];
-    const double approxZ = markerZ + arpEcc[2];
+    for (PppResult& r : results) {
+        if (!r.valid) continue;
+        r.x -= arpEcc.x();
+        r.y -= arpEcc.y();
+        r.z -= arpEcc.z();
+    }
+    LOKI_INFO("PppSolver: processed " + std::to_string(obs.epochs.size()) + " epochs, "
+              + std::to_string(results.size()) + " results.");
+    return results;
+}
+
+std::vector<PppResult> PppSolver::runStatic(const ObsFile& obs, const Eigen::Vector3d& arp,
+                                            bool backward, double heldSigmaM) const
+{
+    using SatKey = std::pair<GnssSystem, int>;
+    const std::size_t      nEp = obs.epochs.size();
+    std::vector<PppResult> results(nEp);
+
+    const double approxX = arp.x();
+    const double approxY = arp.y();
+    const double approxZ = arp.z();
+    const loki::math::Ellipsoid wgs84 =
+        loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84);
 
     const loki::geodesy::EcefPoint ep0{approxX, approxY, approxZ};
     const auto   geod0  = loki::geodesy::ecef2geod(ep0, wgs84);
@@ -570,7 +594,7 @@ std::vector<PppResult> PppSolver::solveAll(
     // Day of year from first epoch.
     const int doy = dayOfYear(obs.epochs.front().time);
 
-    const double zhd_zen    = SaastamoinenModel::zhd(latRad, hM);
+    const double zhd_zen    = zenithHydrostatic(latRad, hM);
     const double zwet_prior = SaastamoinenModel::zwd(hM);
 
     LOKI_INFO("PppSolver: lat=" + std::to_string(geod0.lat)
@@ -590,7 +614,7 @@ std::vector<PppResult> PppSolver::solveAll(
     {
         // Robust median clock bootstrap from first epoch.
         // Position held at approxXYZ -- WLS was corrupted by G16/G26 outliers.
-        const auto& epoch0 = obs.epochs.front();
+        const auto& epoch0 = backward ? obs.epochs.back() : obs.epochs.front();
         // The receiver clock refers to GPS; without GPS it refers to Galileo.
         const GnssSystem clkRefSys = isEnabled(GnssSystem::GPS) ? GnssSystem::GPS
                                                                 : GnssSystem::GALILEO;
@@ -639,17 +663,21 @@ std::vector<PppResult> PppSolver::solveAll(
     PppFilter filter(m_cfg.filter);
     filter.init(bsX, bsY, bsZ, zwet_prior);
     filter.initClock(bsClk);
+    if (heldSigmaM > 0.0) filter.constrainPosition(heldSigmaM);
 
     PhaseWindup phaseWindup;
     double prevEpochSec = -1.0;
+    std::set<SatKey> slipCarry;     // backward run: slips flagged at the epoch before
 
-    for (const auto& epoch : obs.epochs) {
-        PppResult result;
+    for (std::size_t n = 0; n < nEp; ++n) {
+        const std::size_t k = backward ? nEp - 1 - n : n;
+        const ObsEpoch& epoch  = obs.epochs[k];
+        PppResult&      result = results[k];
         result.time = epoch.time;
 
         const double epochSec = epoch.time.totalSeconds();
         const double dt = (prevEpochSec > 0.0)
-            ? (epochSec - prevEpochSec) : obs.interval;
+            ? std::abs(epochSec - prevEpochSec) : obs.interval;
         prevEpochSec = epochSec;
 
         if (dt > 0.0 && dt < 3600.0)
@@ -658,22 +686,26 @@ std::vector<PppResult> PppSolver::solveAll(
         double rx, ry, rz;
         filter.position(rx, ry, rz);
 
-        const std::vector<PppObservation> pppObs =
+        std::vector<PppObservation> pppObs =
             buildObservations(epoch, {rx, ry, rz}, ctx, &phaseWindup);
-
-        if (static_cast<int>(pppObs.size()) < 4) {
-            results.push_back(result);
-            continue;
+        if (backward) {
+            // Loss-of-lock flags refer to the interval before the epoch, so the
+            // backward run applies the flags of epoch k at epoch k-1.
+            std::set<SatKey> slips;
+            slips.swap(slipCarry);
+            for (auto& o : pppObs) {
+                if (o.lliSlip) slipCarry.insert({o.system, o.prn});
+                o.lliSlip = slips.count({o.system, o.prn}) > 0;
+            }
         }
+
+        if (static_cast<int>(pppObs.size()) < 4) continue;
 
         // Kalman update: pass residuals collector into filter.
         std::vector<PppSatResidual> resVec;
         const bool converged = filter.measurementUpdate(pppObs, &resVec);
 
         filter.position(result.x, result.y, result.z);
-        result.x -= arpEcc[0];
-        result.y -= arpEcc[1];
-        result.z -= arpEcc[2];
         filter.positionSigma(result.sigmaXm, result.sigmaYm, result.sigmaZm);
         result.posCov = filter.positionCovariance();
 
@@ -682,21 +714,17 @@ std::vector<PppResult> PppSolver::solveAll(
         result.ztdWetM   = filter.ztdWetM();
         result.sigmaZtdM = filter.ztdSigmaM();
         result.ztdTotalM = zhd_zen + result.ztdWetM;
+        result.gradientM      = filter.gradients();
+        result.sigmaGradientM = filter.gradientSigmas();
         result.isbGalM   = filter.isbGalM();
         result.nSats     = static_cast<int>(pppObs.size());
         result.valid     = true;
         result.converged = converged;
         result.satResiduals = std::move(resVec);
-
-        results.push_back(result);
     }
 
     LOKI_INFO("PppSolver: outlier screening rejected "
               + std::to_string(filter.rejectedCount()) + " observation rows");
-    LOKI_INFO("PppSolver: processed "
-              + std::to_string(obs.epochs.size()) + " epochs, "
-              + std::to_string(results.size()) + " results.");
-
     return results;
 }
 
@@ -704,14 +732,20 @@ std::vector<PppResult> PppSolver::solveAll(
 //  Kinematic mode
 // =============================================================================
 
-void PppSolver::updateContext(SessionContext& ctx, const std::array<double, 3>& rcv)
+void PppSolver::updateContext(SessionContext& ctx, const std::array<double, 3>& rcv) const
 {
     const auto g = loki::geodesy::ecef2geod(
         {rcv[0], rcv[1], rcv[2]},
         loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84));
     ctx.latRad = g.lat * (std::numbers::pi / 180.0);
     ctx.hM     = g.h;
-    ctx.zhdZen = SaastamoinenModel::zhd(ctx.latRad, ctx.hM);
+    ctx.zhdZen = zenithHydrostatic(ctx.latRad, ctx.hM);
+}
+
+double PppSolver::zenithHydrostatic(double latRad, double hM) const
+{
+    return m_cfg.pressureHpa > 0.0 ? SaastamoinenModel::zhdFromPressure(m_cfg.pressureHpa, latRad, hM)
+                                   : SaastamoinenModel::zhd(latRad, hM);
 }
 
 PppSolver::CodeFix PppSolver::solveCode(const ObsEpoch&              epoch,
@@ -1025,14 +1059,20 @@ std::vector<PppResult> PppSolver::combineRuns(const std::vector<PppResult>& fwd,
             return (a * wa + c * wc) / (wa + wc);
         };
         double sv = 0.0;
-        r.velE = merge(f.velE, f.sigmaVelMs, b.velE, b.sigmaVelMs, sv);
-        r.velN = merge(f.velN, f.sigmaVelMs, b.velN, b.sigmaVelMs, sv);
-        r.velU = merge(f.velU, f.sigmaVelMs, b.velU, b.sigmaVelMs, sv);
+        if (f.hasVelocity && b.hasVelocity) {
+            r.velE = merge(f.velE, f.sigmaVelMs, b.velE, b.sigmaVelMs, sv);
+            r.velN = merge(f.velN, f.sigmaVelMs, b.velN, b.sigmaVelMs, sv);
+            r.velU = merge(f.velU, f.sigmaVelMs, b.velU, b.sigmaVelMs, sv);
+        }
         r.sigmaVelMs = sv;
         const double zhd = f.ztdTotalM - f.ztdWetM;
         r.clkBiasM  = merge(f.clkBiasM, f.sigmaClkM, b.clkBiasM, b.sigmaClkM, r.sigmaClkM);
         r.ztdWetM   = merge(f.ztdWetM, f.sigmaZtdM, b.ztdWetM, b.sigmaZtdM, r.sigmaZtdM);
         r.ztdTotalM = zhd + r.ztdWetM;
+        if (f.sigmaGradientM.minCoeff() > 0.0 && b.sigmaGradientM.minCoeff() > 0.0)
+            for (Eigen::Index k = 0; k < 2; ++k)
+                r.gradientM(k) = merge(f.gradientM(k), f.sigmaGradientM(k), b.gradientM(k), b.sigmaGradientM(k),
+                                       r.sigmaGradientM(k));
         r.converged = f.converged || b.converged;
         if (b.posCov.trace() < f.posCov.trace()) r.satResiduals = b.satResiduals;
         r.fwdBwdDiffM = (Eigen::Vector3d{f.x, f.y, f.z}

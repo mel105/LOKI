@@ -50,7 +50,8 @@ const std::array COMMANDS{
     Command{"spline", "loki_spline", "B-spline approximation", &loki::cmd::spline},
     Command{"ssa", "loki_ssa", "singular spectrum analysis", &loki::cmd::ssa},
     Command{"stationarity", "loki_stationarity", "stationarity tests (ADF, KPSS, PP)", &loki::cmd::stationarity},
-    Command{"transform", "loki_transform", "coordinate transformations with accuracy", &loki::cmd::transform}
+    Command{"transform", "loki_transform", "coordinate transformations with accuracy", &loki::cmd::transform},
+    Command{"tropo", "loki_tropo", "delay in the troposphere and water vapour from GNSS", &loki::cmd::tropo}
 };
 
 const Command* findCommand(std::string_view name)

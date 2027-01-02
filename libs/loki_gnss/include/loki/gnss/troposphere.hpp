@@ -211,4 +211,12 @@ private:
     static constexpr double RHO_W    = 1000.0;         // [kg/m^3]
 };
 
+/**
+ * @brief Mapping function of horizontal gradients (Chen and Herring 1997).
+ *
+ * Delay of a gradient G to the azimuth A0 in the direction (el, az):
+ * G * gradientMapping(el) * cos(az - A0).
+ */
+double gradientMapping(double elevationRad);
+
 } // namespace loki::gnss

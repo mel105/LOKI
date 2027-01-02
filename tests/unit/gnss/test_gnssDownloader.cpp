@@ -119,6 +119,13 @@ TEST_CASE("GnssProductCatalog: file names, directories and URLs", "[gnss][downlo
     CHECK(vmf.front().candidates.front().fileName == "VMF3_20240315.H00");
     CHECK(vmf.front().destDir == data / "vmf3" / "2024");
 
+    const auto tro = cat.requests(GnssProduct::TRO);
+    REQUIRE(tro.size() == 2);
+    CHECK(tro[0].candidates.front().url == "https://igs.bkg.bund.de/root_ftp/EUREF/products/2305/"
+                                           "EUR0OPSFIN_20240700000_07D_01H_TRO.TRO.gz");
+    CHECK(tro[1].candidates.front().url == "https://www.aiub.unibe.ch/download/CODE/2024/"
+                                           "COD0OPSFIN_20240750000_01D_01H_TRO.TRO.gz");
+
     CHECK(cat.requests(GnssProduct::ANTEX).front().candidates.front().fileName == "igs20.atx");
 }
 

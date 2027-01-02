@@ -55,6 +55,7 @@ switch them off in the `plots` block if gnuplot is not installed.
 | `positions.csv` | Computed positions of a navigation satellite with random errors of 0.1 m, one gross error | orbit_fit |
 | `gnss_demo.rnx`, `gnss_demo_nav.rnx` | RINEX files of an invented station and satellites, 100 min, with faults: 5 missing epochs, a slip of G10, E04 never recorded, a jump of the codes by 1 ms, strong multipath in the west | gnss_qc |
 | `gnss_demo.sp3`, `gnss_demo.clk`, `gnss_demo_glonass.rnx` | Precise orbits, clocks and messages of 16 invented GLONASS satellites, 12 hours, with faults: R05 is 0.5 m off at 04:00, R09 and R03 are missing for about an hour, the clock of R12 jumps by 8 ns, one message of R14 is 40 m off | gnss_qc (`gnss_qc_products.json`) |
+| `gnss_tropo.rnx`, `gnss_tropo.sp3`, `gnss_tropo.clk`, `gnss_tropo_weather.csv`, `gnss_tropo.tro` | 6 hours of an invented station under invented GPS satellites with a known troposphere: pressure falls from 964 to 961 hPa, wet delay grows from 100 to 160 mm between 04:00 and 05:00, gradients +1.0 mm north, -0.5 mm east; the "official" solution is the truth with errors of 2 mm | tropo |
 | `polygon_vertices.csv` | Synthetic parcel of about 9 ha with accuracy | geodesy (`geodesy_polygon.json`) |
 
 `loki_gnss` has no sample: it needs real RINEX/SP3/CLK products

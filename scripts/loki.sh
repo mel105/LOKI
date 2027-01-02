@@ -39,6 +39,7 @@
 #   multivariate     apps/loki_multivariate/loki_multivariate.exe
 #   gnss             apps/loki_gnss/loki_gnss.exe
 #   gnss_qc          apps/loki_gnss_qc/loki_gnss_qc.exe
+#   tropo            apps/loki_tropo/loki_tropo.exe
 #
 #   demo_sampling    tests/demo/demo_sampling.exe
 #   demo_bootstrap   tests/demo/demo_bootstrap.exe
@@ -126,6 +127,7 @@ declare -A APP_EXE=(
     [multivariate]="apps/loki_multivariate/loki_multivariate.exe"     
     [gnss]="apps/loki_gnss/loki_gnss.exe"      
     [gnss_qc]="apps/loki_gnss_qc/loki_gnss_qc.exe"
+    [tropo]="apps/loki_tropo/loki_tropo.exe"
     [demo_sampling]="tests/demo/demo_sampling.exe"
     [demo_bootstrap]="tests/demo/demo_bootstrap.exe"
     [demo_permutation]="tests/demo/demo_permutation.exe"
@@ -157,6 +159,7 @@ declare -A APP_CONFIG=(
     [multivariate]="config/multivariate.json"
     [gnss]="config/gnss.json"
     [gnss_qc]="config/gnss_qc.json"
+    [tropo]="config/tropo.json"
     [demo_sampling]=""
     [demo_bootstrap]=""
     [demo_permutation]=""
@@ -189,7 +192,7 @@ ARGS=("$@")
 for (( i=0; i<${#ARGS[@]}; i++ )); do
     arg="${ARGS[$i]}"
     case "${arg}" in
-        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|transform|helmert|network|deformation|multivariate|gnss|gnss_qc|all|demo_sampling|demo_bootstrap|demo_permutation)
+        loki|homogenization|outlier|filter|regression|stationarity|arima|ssa|decomposition|spectral|kalman|qc|clustering|simulate|evt|kriging|spline|spatial|geodesy|transform|helmert|network|deformation|multivariate|gnss|gnss_qc|tropo|all|demo_sampling|demo_bootstrap|demo_permutation)
             APP="${arg}" ;;
         debug|release)
             PRESET="${arg}" ;;

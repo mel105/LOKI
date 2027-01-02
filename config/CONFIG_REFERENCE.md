@@ -8200,7 +8200,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 |-----|---------|-------------|
 | `data_dir` | `"INPUT/GNSS/gnss_data"` | GNSS data directory, relative to `workspace`. Downloads go here and empty input paths are looked up here. |
 | `station_id` | `""` | 9-character RINEX 3 station ID, e.g. `GOPE00CZE`. Empty: taken from `station` when it has 9 characters, otherwise found in the BKG / EPN directory listing. |
-| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`. Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
+| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`, `tro` (official troposphere of EUREF and CODE). Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
 | `orbit_products` | `["COD0MGXFIN","COD0OPSFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `COD0OPSFIN` = CODE final (GPS, GLONASS, Galileo), `IGS0OPSFIN` = IGS final (GPS only). |
 | `overwrite` | `false` | Download again files that already exist. |
 | `stall_timeout_s` | `60` | Abort a transfer when no data arrives for this many seconds. |
@@ -8215,6 +8215,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 <data_dir>/bias/                  COD0MGXFIN_20240750000_01D_01D_OSB.BIA.gz
 <data_dir>/antex/                 igs20.atx
 <data_dir>/vmf3/YYYY/             VMF3_20240315.H00 ... H18
+<data_dir>/tro/YYYY/              EUR0OPSFIN_20240700000_07D_01H_TRO.TRO.gz, COD0OPSFIN_...
 ```
 
 ### Sources (tried in this order)
@@ -9771,3 +9772,122 @@ Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RI
   The part of the clock common to a constellation is removed, a receiver computes it anyway. GLONASS has different
   delays of codes in every satellite, which cannot be separated from the error of the clock.
 - **Satellites marked as unhealthy** in their messages are counted but not compared.
+
+---
+
+# 32. loki_tropo
+
+`loki_tropo` computes how much the troposphere delays GNSS signals over a fixed station, and how much
+water vapour is in the air over it:
+
+- **ZTD**, total zenith delay, and its **gradients** to the north and east, from precise point positioning (PPP).
+- **ZHD**, hydrostatic delay, from the actual pressure; **ZWD = ZTD - ZHD**, wet delay; **IWV**, water vapour.
+  They are computed only with a file of pressure.
+- **Comparison** with the official solutions of EUREF (weekly) and CODE (daily), when the station is in them.
+
+The plots are drawn by LOKI Studio, the program has no gnuplot plots.
+
+---
+
+## 32.1 Minimal working configuration
+
+```json
+{
+    "workspace": "C:/data/project",
+
+    "gnss": {
+        "station": "GOPE",
+        "year": 2024,
+        "doy": 75
+    },
+    "tropo": {
+        "meteo": { "file": "INPUT/GNSS/gope_weather.csv" }
+    }
+}
+```
+
+The same options as in `loki_gnss` work: `--download`, `--download-only`, `--station`, `--date`. They get
+the observations, SP3, CLK, biases, ANTEX and both official solutions. The pressure is not downloaded.
+
+The file of pressure, times in UTC:
+
+```
+time;pressure_hpa;temperature_c
+2024-03-15 00:00;949.86;7.3
+2024-03-15 03:00;948.80;5.8
+```
+
+Instead of `time` there can be `mjd`. `temperature_c` is optional, `mean_temperature_k` too. Columns are separated by
+semicolons or commas.
+
+---
+
+## 32.2 Keys of the section gnss
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `gnss.station` | string | `""` | Name in the output files, the station to look for, and its name in the official solutions (first 4 letters). |
+| `gnss.year` | int | `0` | Year, only to find files. The day of an own file is read from it. |
+| `gnss.doy` | int | `0` | Day of the year, only to find files. |
+| `gnss.obs_file` | string | `""` | RINEX 3 observations of a fixed antenna on two frequencies, a list of files or a name with `*`. Empty = looked up in `download.data_dir`. |
+| `gnss.ppp.sp3_file` | string | `""` | Precise orbits. Empty = looked up. |
+| `gnss.ppp.clk_file` | string | `""` | Precise clocks of the same product as the orbits. Empty = looked up. |
+| `gnss.ppp.osb_file` | string | `""` | Biases of signals. Empty = looked up. Without the file the codes are less accurate. |
+| `gnss.ppp.antex_file` | string | `""` | Antennas of satellites and receivers, e.g. igs20.atx. Empty = looked up. Without the file the delay is wrong by centimetres. |
+| `gnss.crx2rnx_path` | string | `"tools/hatanaka/CRX2RNX"` | Program that unpacks .crx files, see section 24. |
+| `gnss.constellations` | array | `["GPS", "GALILEO"]` | Constellations used: `"GPS"`, `"GALILEO"`. |
+| `gnss.elevation_mask_deg` | double | `5.0` | Only satellites over this elevation are used [deg]. Low satellites are needed to separate the delay from the height and for the gradients. |
+| `gnss.corrections.solid_tides` | bool | `true` | Tides of the solid Earth. |
+| `gnss.corrections.phase_windup` | bool | `true` | Turning of the phase with the antenna of the satellite. |
+| `gnss.corrections.pco_pcv` | bool | `true` | Centres of antennas from the ANTEX file. |
+| `gnss.download.data_dir` | string | `"INPUT/GNSS/gnss_data"` | Folder of the downloaded files. |
+| `gnss.download.station_id` | string | `""` | Full name of the station, e.g. `GOPE00CZE`, when the short one is not enough. |
+| `gnss.download.overwrite` | bool | `false` | Download again files that exist. |
+
+---
+
+## 32.3 Keys of the section tropo
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `tropo.interval_min` | double | `60.0` | Length of one mean value [min]. Intervals start at midnight of GPS time. |
+| `tropo.gradients` | bool | `true` | Estimate the horizontal gradients. |
+| `tropo.zenith_noise_mm` | double | `5.0` | How fast the zenith delay can change [mm per square root of an hour]. Larger follows fast changes of weather, but with more noise. |
+| `tropo.gradient_noise_mm` | double | `0.05` | How fast a gradient can change [mm per square root of an hour]. |
+| `tropo.meteo.file` | string | `""` | CSV file with the actual pressure. Empty = only ZTD and gradients. |
+| `tropo.meteo.antenna_above_m` | double | `0.0` | Height of the antenna over the place where the pressure is valid [m]. Negative = the antenna is lower. |
+| `tropo.reference_file` | string | `""` | Official solution in the format SINEX_TRO, or a list of files. Empty = EUREF and CODE are looked up in `download.data_dir`. |
+
+---
+
+## 32.4 Output files
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `tropo_[station]_protocol.txt` | `PROTOCOLS/` | Inputs, position, table of means, comparison with the official solutions. |
+| `tropo_[station]_epochs.csv` | `CSV/` | ZTD and gradients in every epoch, values of the official solutions. |
+| `tropo_[station]_intervals.csv` | `CSV/` | Means: ZTD, gradients, pressure, ZHD, ZWD, IWV, and differences from the official solutions. |
+
+Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RINEX file.
+
+---
+
+## 32.5 How it is computed
+
+- **Position first**: the antenna does not move, so its position is found from all observations and held.
+  Then the day is computed forwards and backwards and both results are joined, every epoch uses the whole day.
+- **Start pressure**: PPP needs an approximate hydrostatic delay. It comes from the file of pressure, without it
+  from the model GPT3 (usual pressure of the place and day, a grid that CMake downloads). Its error moves into
+  the estimated rest, so ZTD hardly depends on it.
+- **GPT3 is not used for water vapour**: it does not know the weather of the day. An error of 1 hPa is 2.3 mm of
+  ZHD and about 0.35 kg/m2 of IWV.
+- **ZHD** is the formula of Saastamoinen with the pressure at the antenna. The pressure is moved by the height difference
+  with the temperature from the file, GPT3 or the standard atmosphere, in this order.
+- **IWV** is ZWD times a factor that depends on the mean temperature of the vapour. That is `mean_temperature_k`, e.g. from a weather
+  model; otherwise it is computed from `temperature_c` (Bevis 1992), otherwise it is from GPT3.
+- **Gaps**: pressure is interpolated over at most 6 hours. An interval with observations in less than half of its length is left out.
+- **Mapping functions**: Niell 1996 for the delay, Chen and Herring 1997 for the gradients.
+
+Accuracy on one day (GOPE and WTZR, 15 March 2024, orbits of CODE): ZTD minus EUREF has the mean -0.7 and +0.4 mm and the standard
+deviation 4.3 and 4.4 mm. IWV with the pressure from the weather model ERA5 has the mean 0.3 and 0.1 and the standard deviation
+0.7 kg/m2. The formal accuracy in the protocol (about 1 mm) is too optimistic.

@@ -77,6 +77,7 @@ add_subdirectory(apps/loki_orbit)
 add_subdirectory(apps/loki_multivariate)
 add_subdirectory(apps/loki_gnss)
 add_subdirectory(apps/loki_gnss_qc)
+add_subdirectory(apps/loki_tropo)
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 if(LOKI_BUILD_TESTS)

@@ -1,0 +1,45 @@
+{
+    "workspace": "..",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "GOPE",
+        "year": 2024,
+        "doy": 75,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "obs_file": "",
+        "ppp": {
+            "sp3_file": "",
+            "clk_file": "",
+            "osb_file": "",
+            "antex_file": ""
+        },
+        "download": {
+            "data_dir": "INPUT/GNSS/gnss_data",
+            "station_id": "",
+            "overwrite": false
+        },
+        "constellations": [
+            "GPS",
+            "GALILEO"
+        ],
+        "elevation_mask_deg": 5.0,
+        "corrections": {
+            "solid_tides": true,
+            "phase_windup": true,
+            "pco_pcv": true
+        }
+    },
+    "tropo": {
+        "interval_min": 60.0,
+        "gradients": true,
+        "zenith_noise_mm": 5.0,
+        "gradient_noise_mm": 0.05,
+        "meteo": {
+            "file": "",
+            "antenna_above_m": 0.0
+        },
+        "reference_file": ""
+    }
+}

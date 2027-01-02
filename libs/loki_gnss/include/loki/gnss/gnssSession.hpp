@@ -3,8 +3,12 @@
 #include <loki/gnss/gnssConfig.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/gnssTypes.hpp>
+#include <loki/gnss/obsBiasParser.hpp>
+#include <loki/gnss/pppSolver.hpp>
+#include <loki/gnss/sp3Orbit.hpp>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -57,6 +61,24 @@ Sp3File loadOrbits(const GnssConfig& cfg);
 
 /// @brief Parses the CLK files of all days of the session; days without a file are skipped.
 ClkFile loadClocks(const GnssConfig& cfg);
+
+/// @brief Precise products of a session, prepared for PPP.
+struct PreciseProducts {
+    std::shared_ptr<Sp3Orbit> orbit;
+    OsbFile                   osb;      ///< Empty when there is no file.
+    AntexFile                 antex;    ///< Empty when there is no file.
+};
+
+/**
+ * @brief Loads SP3, CLK, biases of signals and antennas of the session.
+ *
+ * Without biases or antennas the result is only less accurate, so a problem
+ * with these two files is a warning.
+ */
+PreciseProducts loadPreciseProducts(const GnssConfig& cfg);
+
+/// @brief Settings of PPP given by the constellations, the elevation mask and the corrections.
+PppSolverConfig pppSolverConfig(const GnssConfig& cfg, const PreciseProducts& products);
 
 /**
  * @brief Sets cfg.year and cfg.doy from the observations.
