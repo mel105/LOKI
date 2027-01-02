@@ -35,6 +35,7 @@ const std::array COMMANDS{
     Command{"gnss_qc", "loki_gnss_qc", "quality control of GNSS observations", &loki::cmd::gnssQc},
     Command{"helmert", "loki_helmert", "Helmert transformation from identical points", &loki::cmd::helmert},
     Command{"homogeneity", "homogenization", "homogeneity analysis (change points)", &loki::cmd::homogeneity},
+    Command{"iono", "loki_iono", "electrons in the ionosphere (TEC) over a GNSS station", &loki::cmd::iono},
     Command{"kalman", "loki_kalman", "Kalman filter and RTS smoother", &loki::cmd::kalman},
     Command{"kriging", "loki_kriging", "kriging interpolation for time series", &loki::cmd::kriging},
     Command{"multivariate", "loki_multivariate", "multivariate analysis (PCA, VAR, ...)", &loki::cmd::multivariate},

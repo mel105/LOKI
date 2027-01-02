@@ -640,20 +640,15 @@ def orbits() -> None:
         ("GEOSTATIONARY", "42164.17;0.0002;0.05;80;0;203"))])
 
 
-def gnss_observations(rng: random.Random) -> None:
-    """RINEX files of an invented station and invented satellites, with several faults.
+GNSS_LIGHT, GNSS_TURN = 299792458.0, 7.2921151467e-5
 
-    5 epochs are missing, E04 is never recorded, the phase of G10 slips, the codes jump
-    by 1 ms against the phases and there is strong multipath in the west.
+
+def broadcast_satellites(rng: random.Random, name: str, day: dt.datetime, hour: int, week: int, toe: float):
+    """Writes a navigation file of invented GPS and Galileo satellites with circular orbits.
+
+    Returns their elements with the clock in the last place, and a function of name and time for the position.
     """
-    light, turn = 299792458.0, 7.2921151467e-5
     gm = {"G": 3.986005e14, "E": 3.986004418e14}
-    f1, f2 = 1575.42e6, {"G": 1227.60e6, "E": 1176.45e6}
-    codes = {"G": ("C1C", "L1C", "S1C", "C2W", "L2W", "S2W"), "E": ("C1C", "L1C", "S1C", "C5Q", "L5Q", "S5Q")}
-    week, sow0, toe, step, n_epochs = 2303, 432000.0, 435600.0, 60, 100     # 2024-03-01 00:00 GPS time
-    epoch0 = dt.datetime(2024, 3, 1)
-    lat, lon = math.radians(48.7), math.radians(19.1)
-    station = geod2ecef(48.7, 19.1, 400.0)
     satellites = {}
     for system, sqrt_a, planes, per_plane in (("G", 5153.7, 6, 4), ("E", 5440.6, 3, 8)):
         for i in range(planes * per_plane):
@@ -666,25 +661,58 @@ def gnss_observations(rng: random.Random) -> None:
         sqrt_a, incl, node0, m0, _ = satellites[name]
         a = sqrt_a ** 2
         u = m0 + math.sqrt(gm[name[0]] / a ** 3) * (sow - toe)
-        node = node0 - turn * (sow - toe) - turn * toe
+        node = node0 - GNSS_TURN * (sow - toe) - GNSS_TURN * toe
         x, y = a * math.cos(u), a * math.sin(u)
         return (x * math.cos(node) - y * math.cos(incl) * math.sin(node),
                 x * math.sin(node) + y * math.cos(incl) * math.cos(node), y * math.sin(incl))
 
+    nav = []
+    for sat, (sqrt_a, incl, node0, m0, clock) in satellites.items():
+        number = lambda v: f"{v:19.12E}"
+        nav.append(f"{sat} {day:%Y %m %d} {hour:02d} 00 00" + number(clock) + number(0) + number(0))
+        for line in ((1, 0, 0, m0), (0, 0, 0, sqrt_a), (toe, 0, node0, 0), (incl, 0, 0, 0),
+                     (0, 517 if sat[0] == "E" else 1, week, 0), (2, 0, 0, 0 if sat[0] == "E" else 1), (toe - 3600, 0)):
+            nav.append("    " + "".join(number(v) for v in line))
+    write(name, [
+        f"{'     3.04           N: GNSS NAV DATA    M: MIXED':<60}RINEX VERSION / TYPE",
+        f"{'LOKI sample data, invented satellites':<60}COMMENT", f"{'':<60}END OF HEADER"], nav)
+    return satellites, position
+
+
+def seen_from(satellites, position, name: str, sow: float, station, lat: float, lon: float):
+    """Distance with the travel time, elevation and azimuth [rad] of a satellite."""
+    travel = 0.075
+    for _ in range(3):
+        x, y, z = position(name, sow - travel)
+        angle = GNSS_TURN * travel
+        x, y = x * math.cos(angle) + y * math.sin(angle), -x * math.sin(angle) + y * math.cos(angle)
+        d = [x - station[0], y - station[1], z - station[2]]
+        travel = math.hypot(*d) / GNSS_LIGHT
+    e = -math.sin(lon) * d[0] + math.cos(lon) * d[1]
+    n = (-math.sin(lat) * math.cos(lon) * d[0] - math.sin(lat) * math.sin(lon) * d[1]
+         + math.cos(lat) * d[2])
+    u = (math.cos(lat) * math.cos(lon) * d[0] + math.cos(lat) * math.sin(lon) * d[1]
+         + math.sin(lat) * d[2])
+    return math.hypot(*d), math.atan2(u, math.hypot(e, n)), math.atan2(e, n) % (2 * math.pi)
+
+
+def gnss_observations(rng: random.Random) -> None:
+    """RINEX files of an invented station and invented satellites, with several faults.
+
+    5 epochs are missing, E04 is never recorded, the phase of G10 slips, the codes jump
+    by 1 ms against the phases and there is strong multipath in the west.
+    """
+    light = GNSS_LIGHT
+    f1, f2 = 1575.42e6, {"G": 1227.60e6, "E": 1176.45e6}
+    codes = {"G": ("C1C", "L1C", "S1C", "C2W", "L2W", "S2W"), "E": ("C1C", "L1C", "S1C", "C5Q", "L5Q", "S5Q")}
+    week, sow0, toe, step, n_epochs = 2303, 432000.0, 435600.0, 60, 100     # 2024-03-01 00:00 GPS time
+    epoch0 = dt.datetime(2024, 3, 1)
+    lat, lon = math.radians(48.7), math.radians(19.1)
+    station = geod2ecef(48.7, 19.1, 400.0)
+    satellites, position = broadcast_satellites(rng, "gnss_demo_nav.rnx", epoch0, 1, week, toe)
+
     def label(content, name):
         return f"{content:<60}{name}"
-
-    # -- Navigation file
-    nav = []
-    for name, (sqrt_a, incl, node0, m0, clock) in satellites.items():
-        number = lambda v: f"{v:19.12E}"
-        nav.append(f"{name} 2024 03 01 01 00 00" + number(clock) + number(0) + number(0))
-        for line in ((1, 0, 0, m0), (0, 0, 0, sqrt_a), (toe, 0, node0, 0), (incl, 0, 0, 0),
-                     (0, 517 if name[0] == "E" else 1, week, 0), (2, 0, 0, 0 if name[0] == "E" else 1), (toe - 3600, 0)):
-            nav.append("    " + "".join(number(v) for v in line))
-    write("gnss_demo_nav.rnx", [
-        label("     3.04           N: GNSS NAV DATA    M: MIXED", "RINEX VERSION / TYPE"),
-        label("LOKI sample data, invented satellites", "COMMENT"), label("", "END OF HEADER")], nav)
 
     # -- Observations
     ambiguity = {name: (rng.randrange(-10 ** 6, 10 ** 6), rng.randrange(-10 ** 6, 10 ** 6)) for name in satellites}
@@ -697,23 +725,11 @@ def gnss_observations(rng: random.Random) -> None:
         lines = []
         for name in satellites:
             system = name[0]
-            travel = 0.075
-            for _ in range(3):
-                x, y, z = position(name, sow - travel)
-                angle = turn * travel
-                x, y = x * math.cos(angle) + y * math.sin(angle), -x * math.sin(angle) + y * math.cos(angle)
-                d = [x - station[0], y - station[1], z - station[2]]
-                travel = math.hypot(*d) / light
-            e = -math.sin(lon) * d[0] + math.cos(lon) * d[1]
-            n = (-math.sin(lat) * math.cos(lon) * d[0] - math.sin(lat) * math.sin(lon) * d[1]
-                 + math.cos(lat) * d[2])
-            u = (math.cos(lat) * math.cos(lon) * d[0] + math.cos(lat) * math.sin(lon) * d[1]
-                 + math.sin(lat) * d[2])
-            elevation, azimuth = math.atan2(u, math.hypot(e, n)), math.atan2(e, n) % (2 * math.pi)
+            distance, elevation, azimuth = seen_from(satellites, position, name, sow, station, lat, lon)
             if elevation < math.radians(7) or name == "E04":
                 continue
             low = 1 / math.sin(elevation)
-            rho = math.hypot(*d) + (clock - satellites[name][4]) * light + 2.4 * low
+            rho = distance + (clock - satellites[name][4]) * light + 2.4 * low
             jump = 0.001 * light if k >= 70 else 0.0
             noise = 0.15 * low ** 0.5
             wave = 1.5 if math.radians(240) < azimuth < math.radians(300) else 0.1
@@ -740,6 +756,106 @@ def gnss_observations(rng: random.Random) -> None:
         label(f"{step:10.3f}", "INTERVAL"),
         label("  2024    03    01    00    00    0.0000000     GPS", "TIME OF FIRST OBS"),
         label("", "END OF HEADER")], rows)
+
+
+def gnss_ionosphere(rng: random.Random) -> None:
+    """Six hours of an invented station under an ionosphere that is known exactly.
+
+    Vertical TEC on the layer is vtec(); the receiver delays C1C against C2W by 5 ns and C1C
+    against C5Q by -3 ns. The phase of G17 on L2 slips at 11:00, the TEC on signals of E12 waves from 10:00 to
+    10:30. gnss_iono.inx has the same ionosphere, gnss_iono.bia the biases of the satellites.
+    """
+    light, f1, f2 = GNSS_LIGHT, 1575.42e6, {"G": 1227.60e6, "E": 1176.45e6}
+    codes = {"G": ("C1C", "L1C", "C2W", "L2W"), "E": ("C1C", "L1C", "C5Q", "L5Q")}
+    receiver = {"G": 5.0, "E": -3.0}
+    week, day, sow0, step, hours = 2303, dt.datetime(2024, 3, 1), 432000.0 + 8 * 3600, 60, 6
+    lat, lon = math.radians(48.7), math.radians(19.1)
+    station = geod2ecef(48.7, 19.1, 400.0)
+    satellites, position = broadcast_satellites(rng, "gnss_iono_nav.rnx", day, 11, week, 432000.0 + 11 * 3600)
+    biases = {name: (round(rng.uniform(-8, 8), 4), round(rng.uniform(-8, 8), 4)) for name in satellites}
+    ambiguity = {name: (rng.randrange(-10 ** 6, 10 ** 6), rng.randrange(-10 ** 6, 10 ** 6)) for name in satellites}
+
+    def vtec(lat_deg, lon_deg, hour):
+        """TECU; moves with the Sun, highest at 14 h of local time, more electrons in the south."""
+        sun = math.cos(2 * math.pi * (hour + lon_deg / 15 - 14) / 24)
+        return 22 + 12 * sun - 0.15 * (lat_deg - 48)
+
+    geocentric = math.atan2(station[2], math.hypot(station[0], station[1]))
+    rows = []
+    for k in range(hours * 3600 // step):
+        sow = sow0 + k * step
+        hour = 8 + k * step / 3600
+        clock = -2e-5 + 1e-9 * k * step
+        lines = []
+        for name in satellites:
+            system = name[0]
+            distance, elevation, azimuth = seen_from(satellites, position, name, sow, station, lat, lon)
+            if elevation < math.radians(8):
+                continue
+            zenith = math.pi / 2 - elevation
+            angle = zenith - math.asin(6371 / 6821 * math.sin(zenith))
+            pierce_lat = math.asin(math.sin(geocentric) * math.cos(angle)
+                                   + math.cos(geocentric) * math.sin(angle) * math.cos(azimuth))
+            pierce_lon = lon + math.asin(math.sin(angle) * math.sin(azimuth) / math.cos(pierce_lat))
+            tec = vtec(math.degrees(pierce_lat), math.degrees(pierce_lon), hour)
+            if name == "E12" and 10 <= hour < 10.5:
+                tec += 2.0 * math.sin(2 * math.pi * k * step / 240)
+            tec /= math.sqrt(1 - (6371 / (6371 + 506.7) * math.sin(0.9782 * zenith)) ** 2)
+            low = 1 / math.sin(elevation)
+            rho = distance + (clock - satellites[name][4]) * light + 2.4 * low
+            line = name
+            for band, f in enumerate((f1, f2[system])):
+                iono = 40.308e16 / f ** 2 * tec
+                bias = (biases[name][band] + (receiver[system] if band == 0 else 0.0)) * 1e-9 * light
+                code = rho + iono + bias + rng.gauss(0, 0.15 * low ** 0.5)
+                phase = (rho - iono + rng.gauss(0, 0.001)) * f / light + ambiguity[name][band]
+                if name == "G17" and band == 1 and hour >= 11:
+                    phase += 7
+                line += f"{code:14.3f}  {phase:14.3f}  "
+            lines.append(line.rstrip())
+        when = day + dt.timedelta(hours=8, seconds=k * step)
+        rows.append(f"> {when:%Y %m %d %H %M} {when.second:10.7f}  0{len(lines):3d}")
+        rows += lines
+    label = lambda content, name: f"{content:<60}{name}"
+    write("gnss_iono.rnx", [
+        label("     3.04           OBSERVATION DATA    M: MIXED", "RINEX VERSION / TYPE"),
+        label("LOKI sample data, invented station", "COMMENT"), label("DEMO", "MARKER NAME"),
+        label(f"{'1':<20}{'INVENTED RECEIVER':<20}{'1':<20}", "REC # / TYPE / VERS"),
+        label(f"{'1':<20}{'INVENTED ANTENNA':<20}", "ANT # / TYPE"),
+        label("".join(f"{v:14.4f}" for v in station), "APPROX POSITION XYZ"),
+        label("".join(f"{v:14.4f}" for v in (0, 0, 0)), "ANTENNA: DELTA H/E/N"),
+        *(label(f"{s}  {len(c):3d} " + " ".join(c), "SYS / # / OBS TYPES") for s, c in codes.items()),
+        label(f"{step:10.3f}", "INTERVAL"),
+        label("  2024    03    01    08    00    0.0000000     GPS", "TIME OF FIRST OBS"),
+        label("", "END OF HEADER")], rows)
+    write("gnss_iono.bia", ["%=BIA 1.00 LOK 2024:061:00000 LOK 2024:061:00000 2024:062:00000 A 00000000", "+BIAS/SOLUTION",
+          "*BIAS SVN_ PRN STATION__ OBS1 OBS2 BIAS_START____ BIAS_END______ UNIT __ESTIMATED_VALUE____ _STD_DEV___"],
+          [f" OSB  {name[0]}0{name[1:]} {name}           {code}       2024:061:00000 2024:062:00000 ns   {value:21.4f} {0:11.4f}"
+           for name, pair in biases.items() for code, value in zip(codes[name[0]][0::2], pair)]
+          + ["-BIAS/SOLUTION", "%=ENDBIA"])
+    maps = []
+    lats, lons = [87.5 - 5 * i for i in range(36)], [-180 + 10 * i for i in range(37)]
+    for m in range(hours + 1):
+        maps += [label(f"{m + 1:6d}", "START OF TEC MAP"),
+                 label("".join(f"{v:6d}" for v in (2024, 3, 1, 8 + m, 0, 0)), "EPOCH OF CURRENT MAP")]
+        for la in lats:
+            maps.append(label(f"  {la:6.1f}{-180:6.1f}{180:6.1f}{10:6.1f}{450:6.1f}", "LAT/LON1/LON2/DLON/H"))
+            values = [round(10 * vtec(la, lo, 8 + m)) for lo in lons]
+            maps += ["".join(f"{v:5d}" for v in values[i:i + 16]) for i in range(0, len(values), 16)]
+        maps.append(label(f"{m + 1:6d}", "END OF TEC MAP"))
+    write("gnss_iono.inx", [
+        label("     1.0            IONOSPHERE MAPS     GNSS", "IONEX VERSION / TYPE"),
+        label("LOKI sample data, invented ionosphere", "COMMENT"),
+        label("".join(f"{v:6d}" for v in (2024, 3, 1, 8, 0, 0)), "EPOCH OF FIRST MAP"),
+        label("".join(f"{v:6d}" for v in (2024, 3, 1, 14, 0, 0)), "EPOCH OF LAST MAP"),
+        label(f"{3600:6d}", "INTERVAL"), label(f"{hours + 1:6d}", "# OF MAPS IN FILE"), label("  NONE", "MAPPING FUNCTION"),
+        label(f"{6371:8.1f}", "BASE RADIUS"), label(f"{2:6d}", "MAP DIMENSION"),
+        label(f"  {450:6.1f}{450:6.1f}{0:6.1f}", "HGT1 / HGT2 / DHGT"), label(f"  {87.5:6.1f}{-87.5:6.1f}{-5:6.1f}", "LAT1 / LAT2 / DLAT"),
+        label(f"  {-180:6.1f}{180:6.1f}{10:6.1f}", "LON1 / LON2 / DLON"), label(f"{-1:6d}", "EXPONENT"),
+        label("DIFFERENTIAL CODE BIASES", "START OF AUX DATA"),
+        *(label(f"   {s}  DEMO                {receiver[s]:10.3f}{0.1:10.3f}", "STATION / BIAS / RMS") for s in "GE"),
+        label("DIFFERENTIAL CODE BIASES", "END OF AUX DATA"), label("", "END OF HEADER")],
+        maps + [label("", "END OF FILE")])
 
 
 def gnss_products(rng: random.Random) -> None:
@@ -1238,6 +1354,7 @@ def main() -> None:
     gnss_products(random.Random(SEED))
     gnss_troposphere(random.Random(SEED))
     gnss_combine()
+    gnss_ionosphere(random.Random(SEED))
 
 
 if __name__ == "__main__":

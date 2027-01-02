@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` | `gnss_qc` | `tropo` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` | `gnss_qc` | `tropo` | `iono` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -447,6 +447,7 @@ loki/
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_gnss_qc/                <- library loki_gnss
 |   +-- loki_tropo/                  <- library loki_gnss
+|   +-- loki_iono/                   <- library loki_gnss
 |   +-- loki_climatology/            <- PLANNED
 |   +-- loki_gnss_rail/              <- PLANNED
 |   +-- loki_gravity/                <- PLANNED
@@ -687,6 +688,17 @@ for a point from Copernicus CDS with the model Dousa-Elias 2014 (done), 3. combi
   are one place, otherwise twins on one roof make the errors 2 times smaller. Default C: with the sparse EUREF network A is worse than ERA5 alone (9.3 and 6.3 mm).
   Eq. (3) of the article has an inverted exponent. Heights over the sea level in EUREF files can be wrong: `correctSeaLevels()`.
 
+### loki_iono -- electrons in the ionosphere
+Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/iono.py`. Parts: 1. TEC from a station (done), 2. TEC map from
+several stations (IDW, TPS, kriging), 3. IONEX in the SPP of loki_gnss.
+- `StationTec` is the computation, `IonoAnalyzer` the program (report in `ionoReport.cpp`), `readIonex()` / `ionexVtec()` read the maps (they turn with
+  the Sun between epochs). Layer 450 km, mapping MSLM as CODE. Product `ion` = COD0OPSFIN GIM.
+- Only GPS and Galileo: CODE OSB has zeros for BeiDou and values that depend on the receiver for GLONASS.
+- The receiver bias has the sign of the IONEX header (first minus second code). Signals and bias of one pair per constellation.
+- Slips come from `ObsQuality` run only on the used signals (another mode of L2 can go on while the used one slips). In a storm most of them are changes of
+  TEC: `isSlip()` confirms them by the wide lane (GOPE 10 May 2024: 267 of 280 were the ionosphere, max ROTI 0.7 -> 3.6).
+- Against CODE, VTEC over the station, RMS: GOPE and WTZR DOY 075/2024 0.6 and 0.5 TECU; GOPE 11 May 2024 (storm) 3.4, with `receiver_bias` = "maps" 1.2.
+
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
   `resolveProductPaths()` fills empty nav/obs/sp3/clk/osb/antex paths from
@@ -915,6 +927,9 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 1 | loki_tropo: ZTD, gradients, IWV from GNSS | COMPLETE |
 | Faza 1 | loki_tropo: ERA5 from CDS, model Dousa-Elias 2014 | COMPLETE |
 | Faza 1 | loki_tropo: combination of NWM with GNSS | COMPLETE |
+| Faza 1 | loki_iono: TEC from a station | COMPLETE |
+| Faza 1 | loki_iono: TEC map from stations | NEXT |
+| Faza 1 | loki_gnss: IONEX maps in SPP | PLANNED |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

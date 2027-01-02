@@ -1,0 +1,58 @@
+{
+    "output.log_level": {
+        "help": "Minimum severity to write to log.",
+        "options": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+        ]
+    },
+    "gnss.nav_file": {
+        "help": "Navigation messages, for directions to satellites. Empty = looked up."
+    },
+    "gnss.obs_file": {
+        "help": "RINEX 3 file with code and phase on two frequencies. Empty = looked up by station and day."
+    },
+    "gnss.ppp.osb_file": {
+        "help": "Biases of the signals of satellites (BIAS-SINEX). Empty = looked up. The program cannot work without it."
+    },
+    "gnss.constellations": {
+        "help": "Only these two. Biases of GLONASS depend on the receiver and CODE gives zeros for BeiDou."
+    },
+    "gnss.elevation_mask_deg": {
+        "help": "Lowest elevation [deg]; 15 in config/iono.json. Low signals see far, but the thin layer is less exact for them."
+    },
+    "iono.shell_height_km": {
+        "help": "Height of the thin layer where a signal crosses the ionosphere [km]. The maps of CODE have 450."
+    },
+    "iono.mapping": {
+        "help": "Conversion of slant to vertical TEC. mslm = the function of CODE, slm = plain thin layer.",
+        "options": [
+            "mslm",
+            "slm"
+        ]
+    },
+    "iono.receiver_bias": {
+        "help": "Bias of the receiver: estimate from the data, maps = from the header of the IONEX file (only stations that CODE used).",
+        "options": [
+            "estimate",
+            "maps"
+        ]
+    },
+    "iono.sample_s": {
+        "help": "Step of the results of every satellite and the window of ROTI [s]."
+    },
+    "iono.node_min": {
+        "help": "Step of the vertical TEC over the station [min]."
+    },
+    "iono.min_arc_min": {
+        "help": "Shorter parts without an interruption of the phase are left out [min]."
+    },
+    "iono.roti_limit": {
+        "help": "A larger ROTI is a disturbed ionosphere [TECU/min]."
+    },
+    "iono.ionex_files": {
+        "help": "Global maps to compare with (IONEX), one file a day. Empty = looked up. The program works also without them."
+    }
+}

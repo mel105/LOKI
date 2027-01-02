@@ -39,7 +39,7 @@ SECTION = {
     "clustering": 16, "simulate": 17, "evt": 18, "kriging": 19, "spline": 20,
     "spatial": 21, "geodesy": 22, "multivariate": 23, "gnss": 24,
     "transform": 25, "helmert": 26, "network": 27, "deformation": 28, "sky": 29, "orbit": 30,
-    "gnss_qc": 31, "tropo": 32,
+    "gnss_qc": 31, "tropo": 32, "iono": 33,
 }
 COMMON_SECTIONS = {1: "input", 2: "output", 3: "plots", 4: "stats"}
 

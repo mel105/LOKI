@@ -8200,7 +8200,7 @@ and clear `nav_file`, `obs_file`, `ppp.sp3_file`, `ppp.clk_file` and
 |-----|---------|-------------|
 | `data_dir` | `"INPUT/GNSS/gnss_data"` | GNSS data directory, relative to `workspace`. Downloads go here and empty input paths are looked up here. |
 | `station_id` | `""` | 9-character RINEX 3 station ID, e.g. `GOPE00CZE`. Empty: taken from `station` when it has 9 characters, otherwise found in the BKG / EPN directory listing. |
-| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`, `tro` (official troposphere of EUREF and CODE). Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
+| `products` | `[]` | Products to download: `obs`, `nav`, `sp3`, `clk`, `osb`, `antex`, `vmf3`, `tro` (official troposphere of EUREF and CODE), `ion` (global maps of the ionosphere of CODE). Empty: `obs`, `nav` for parse/spp; plus `sp3`, `clk`, `osb`, `antex` for ppp. |
 | `orbit_products` | `["COD0MGXFIN","COD0OPSFIN","IGS0OPSFIN"]` | Precise orbit + clock products in priority order. SP3 and CLK always come from the same product. `COD0MGXFIN` = CODE MGEX final (multi-GNSS), `COD0OPSFIN` = CODE final (GPS, GLONASS, Galileo), `IGS0OPSFIN` = IGS final (GPS only). |
 | `overwrite` | `false` | Download again files that already exist. |
 | `stall_timeout_s` | `60` | Abort a transfer when no data arrives for this many seconds. |
@@ -9994,3 +9994,88 @@ EUREF has only about 25 places there, 100 km and more from each other, so ERA5 h
 | `tropo_combine_[date]_times.csv` | `CSV/` | The same errors at every time over all stations. |
 | `tropo_combine_[date]_check.csv` | `CSV/` | Accuracy of all variants. |
 | `tropo_combine_[date]_points.csv` | `CSV/` | ZTD, ZHD, ZWD and IWV at the points of `points_file`. |
+
+---
+
+# 33. loki_iono
+
+`loki_iono` computes how many electrons are in the ionosphere (TEC) over a GNSS station. 1 TECU = 10^16 electrons over 1 m2 and it
+delays a vertical signal on L1 by 16 cm. The program needs code and phase on two frequencies, GPS and Galileo.
+
+```bash
+loki_iono config/iono.json --station GOPE --date 2024-03-15 --download
+```
+
+Downloaded files have together about 5 MB for one day, all without a login.
+
+## 33.1 Minimal working configuration
+
+```json
+{
+    "workspace": "..",
+    "gnss": {
+        "station": "GOPE", "year": 2024, "doy": 75,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "constellations": ["GPS", "GALILEO"],
+        "elevation_mask_deg": 15.0
+    },
+    "iono": { "shell_height_km": 450.0 }
+}
+```
+
+## 33.2 Keys of the section gnss
+
+The same as in loki_gnss (section 24). Used here:
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `gnss.obs_file` | string | `""` | RINEX 3 file with code and phase on two frequencies. Empty = looked up by station and day. |
+| `gnss.nav_file` | string | `""` | Navigation messages, for directions to satellites. Empty = looked up. |
+| `gnss.ppp.osb_file` | string | `""` | Biases of the signals of satellites (BIAS-SINEX). Empty = looked up. The program cannot work without it. |
+| `gnss.constellations` | array | `["GPS", "GALILEO"]` | Only these two. Biases of GLONASS depend on the receiver and CODE gives zeros for BeiDou. |
+| `gnss.elevation_mask_deg` | double | `10` | Lowest elevation [deg]; 15 in `config/iono.json`. Low signals see far, but the thin layer is less exact for them. |
+
+## 33.3 Keys of the section iono
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `iono.shell_height_km` | double | `450` | Height of the thin layer where a signal crosses the ionosphere [km]. The maps of CODE have 450. |
+| `iono.mapping` | string | `"mslm"` | Conversion of slant to vertical TEC. `mslm` = the function of CODE, `slm` = plain thin layer. |
+| `iono.receiver_bias` | string | `"estimate"` | Bias of the receiver: `estimate` from the data, `maps` = from the header of the IONEX file (only stations that CODE used). |
+| `iono.sample_s` | double | `300` | Step of the results of every satellite and the window of ROTI [s]. |
+| `iono.node_min` | double | `30` | Step of the vertical TEC over the station [min]. |
+| `iono.min_arc_min` | double | `30` | Shorter parts without an interruption of the phase are left out [min]. |
+| `iono.roti_limit` | double | `0.5` | A larger ROTI is a disturbed ionosphere [TECU/min]. |
+| `iono.ionex_files` | array | `[]` | Global maps to compare with (IONEX), one file a day. Empty = looked up. The program works also without them. |
+
+## 33.4 Output files
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `iono_[station]_protocol.txt` | `PROTOCOLS/` | Bias of the receiver, comparison with the maps, disturbances, vertical TEC in time, all satellites. |
+| `iono_[station]_vertical.csv` | `CSV/` | Vertical TEC over the station, its change to the north and east, TEC of the maps, biases of the receiver. |
+| `iono_[station]_signals.csv` | `CSV/` | Every satellite: elevation, azimuth, where it crosses the layer, slant and vertical TEC, TEC of the maps, ROTI. |
+
+## 33.5 How it is computed
+
+- The difference of two phases shows exact changes of TEC, but not its level. The difference of two codes has the level with noise. The mean of the codes
+  over a part without an interruption gives the level to the phases.
+- Biases of satellites are removed by the OSB file. The bias of the receiver is estimated: a low signal goes through 2 to 3 times more electrons than
+  a high one, the bias is the same for both.
+- Together with it the vertical TEC around the station is estimated as a quadratic surface that changes every `node_min`, and a small correction of
+  every level.
+- **ROTI** = standard deviation of the change of TEC in 30 s steps over `sample_s`, in TECU/min. It needs observations with a step of 60 s or less.
+  In a storm TEC can change by several TECU between two observations, which looks like a cycle slip. The program tells them apart by the wide-lane
+  combination of phases and codes: a slip moves it by whole cycles, the ionosphere does not. Near a gap this cannot be checked and the jump is taken as a slip.
+
+**Accuracy**, vertical TEC over the station against the maps of CODE, mask 15 deg:
+
+| Station, day | Mean | RMS | Bias GPS, LOKI and CODE | Bias Galileo |
+|--------------|------|-----|--------------------------|--------------|
+| GOPE, 15 March 2024, calm | -0.2 | 0.6 TECU | -21.65, -21.16 ns | -7.21, -6.79 ns |
+| WTZR, 15 March 2024, calm | 0.3 | 0.5 TECU | 7.36, 7.56 ns | -1.48, -1.21 ns |
+| GOPE, 10 May 2024, storm begins | 0.8 | 1.2 TECU | -21.23, -21.04 ns | -7.25, -7.38 ns |
+| GOPE, 11 May 2024, storm | 3.3 | 3.4 TECU | -20.70, -21.52 ns | -6.54, -7.93 ns |
+
+On a stormy day the surface does not describe the ionosphere well and the error goes to the bias of the receiver, which shifts all TEC of the day. The bias does
+not change that much from day to day, so a jump against other days shows it; then use `receiver_bias` = `maps`: the RMS of 11 May falls from 3.4 to 1.2 TECU.

@@ -19,7 +19,8 @@ enum class GnssProduct {
     OSB,    ///< Observable-specific signal biases (.BIA.gz)
     ANTEX,  ///< Antenna phase centre model (igs20.atx)
     VMF3,   ///< VMF3 troposphere grids, 4 files per day
-    TRO     ///< Official troposphere of EUREF (a week) and CODE (a day), SINEX_TRO
+    TRO,    ///< Official troposphere of EUREF (a week) and CODE (a day), SINEX_TRO
+    ION     ///< Global maps of the ionosphere of CODE, IONEX
 };
 
 /// Tags of the two sources of GnssProduct::TRO.
@@ -171,6 +172,7 @@ private:
     [[nodiscard]] ProductRequest _antex() const;
     [[nodiscard]] std::vector<ProductRequest> _vmf3() const;
     [[nodiscard]] std::vector<ProductRequest> _tro()  const;
+    [[nodiscard]] ProductRequest _ion() const;
 };
 
 /**

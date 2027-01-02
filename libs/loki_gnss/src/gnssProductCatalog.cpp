@@ -100,6 +100,7 @@ std::string productName(GnssProduct product)
         case GnssProduct::ANTEX: return "antex";
         case GnssProduct::VMF3:  return "vmf3";
         case GnssProduct::TRO:   return "tro";
+        case GnssProduct::ION:   return "ion";
     }
     return "unknown";
 }
@@ -115,8 +116,9 @@ GnssProduct productFromName(const std::string& name)
     if (n == "antex") return GnssProduct::ANTEX;
     if (n == "vmf3")  return GnssProduct::VMF3;
     if (n == "tro")   return GnssProduct::TRO;
+    if (n == "ion" || n == "ionex") return GnssProduct::ION;
     throw ConfigException("GNSS download: unknown product '" + name
-                          + "'. Valid: obs, nav, sp3, clk, osb, antex, vmf3, tro.");
+                          + "'. Valid: obs, nav, sp3, clk, osb, antex, vmf3, tro, ion.");
 }
 
 std::vector<GnssProduct> productsForTask(const std::string& task)
@@ -367,6 +369,16 @@ std::vector<ProductRequest> GnssProductCatalog::_tro() const
     return out;
 }
 
+ProductRequest GnssProductCatalog::_ion() const
+{
+    ProductRequest    r{GnssProduct::ION, m_dataDir / "ionex" / _yyyy(), {}};
+    const std::string f = std::string(FAMILY_CODE_FINAL) + "_" + _longNameDay() + "_01D_01H_GIM.INX.gz";
+    r.candidates.push_back({f, std::string(CODE_ROOT) + "/" + _yyyy() + "/" + f, FAMILY_CODE_FINAL});
+    r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/products/ionex/" + _yyyy() + "/" + _ddd() + "/" + f,
+                            FAMILY_CODE_FINAL});
+    return r;
+}
+
 std::vector<ProductRequest> GnssProductCatalog::requests(GnssProduct product) const
 {
     switch (product) {
@@ -378,6 +390,7 @@ std::vector<ProductRequest> GnssProductCatalog::requests(GnssProduct product) co
         case GnssProduct::ANTEX: return {_antex()};
         case GnssProduct::VMF3:  return _vmf3();
         case GnssProduct::TRO:   return _tro();
+        case GnssProduct::ION:   return {_ion()};
     }
     return {};
 }
