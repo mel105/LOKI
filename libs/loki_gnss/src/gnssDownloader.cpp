@@ -155,6 +155,7 @@ GnssDownloader::GnssDownloader(const GnssConfig& cfg)
 {
     if (cfg.download.products.empty()) {
         m_products = productsForTask(cfg.task);
+        if (needsIonexMaps(cfg)) m_products.push_back(GnssProduct::ION);
     } else {
         for (const auto& name : cfg.download.products) {
             const GnssProduct p = productFromName(name);

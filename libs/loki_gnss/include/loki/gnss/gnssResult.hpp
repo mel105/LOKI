@@ -150,6 +150,7 @@ struct GnssResult {
 
     std::vector<SppResult>   spp;
     SppSummary               sppSummary;
+    std::string              sppIonosphere;     ///< What corrected the ionosphere, for the protocol.
     bool                     hasSpp{false};
 
     std::vector<PppResult>   ppp;

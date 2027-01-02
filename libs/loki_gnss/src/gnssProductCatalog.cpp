@@ -25,6 +25,8 @@ constexpr const char* CODE_MGEX  = "https://www.aiub.unibe.ch/download/CODE_MGEX
 constexpr const char* CODE_ROOT  = "https://www.aiub.unibe.ch/download/CODE";
 // SOPAC / CSRC San Diego (IGS global data centre), HTTPS without login.
 constexpr const char* SOPAC_ROOT = "https://garner.ucsd.edu/pub/products";
+/// Daily files of the same names as at BKG, for days when BKG does not answer.
+constexpr const char* SOPAC_RINEX = "https://garner.ucsd.edu/pub/rinex";
 // NASA CDDIS, HTTPS with NASA Earthdata login (~/.netrc).
 constexpr const char* CDDIS_ROOT = "https://cddis.nasa.gov/archive/gnss";
 // IGS antenna model.
@@ -127,6 +129,11 @@ std::vector<GnssProduct> productsForTask(const std::string& task)
         return {GnssProduct::OBS, GnssProduct::NAV};
     return {GnssProduct::OBS, GnssProduct::NAV, GnssProduct::SP3,
             GnssProduct::CLK, GnssProduct::OSB, GnssProduct::ANTEX};
+}
+
+bool needsIonexMaps(const GnssConfig& cfg)
+{
+    return cfg.spp.enabled && cfg.corrections.ionosphere == "ionex" && cfg.corrections.ionexFiles.empty();
 }
 
 // =============================================================================
@@ -251,7 +258,8 @@ std::vector<std::string> GnssProductCatalog::obsListingUrls() const
     const std::string sub = "/obs/" + _yyyy() + "/" + _ddd() + "/";
     return {std::string(BKG_ROOT) + "/IGS"   + sub,
             std::string(BKG_ROOT) + "/EUREF" + sub,
-            std::string(EPN_ROOT) + "/" + _yyyy() + "/" + _ddd() + "/"};
+            std::string(EPN_ROOT) + "/" + _yyyy() + "/" + _ddd() + "/",
+            std::string(SOPAC_RINEX) + "/" + _yyyy() + "/" + _ddd() + "/"};
 }
 
 ProductRequest GnssProductCatalog::_obs() const
@@ -269,6 +277,7 @@ ProductRequest GnssProductCatalog::_obs() const
         r.candidates.push_back({f, std::string(EPN_ROOT) + sub + f, "EPNCB"});
         r.candidates.push_back({f, std::string(BKG_ROOT) + "/EUREF/obs" + sub + f, "BKG-EUREF"});
         r.candidates.push_back({f, std::string(BKG_ROOT) + "/IGS/obs"   + sub + f, "BKG-IGS"});
+        r.candidates.push_back({f, std::string(SOPAC_RINEX) + sub + f, "SOPAC"});
         r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/data/daily" + sub + yy + "d/" + f,
                                 "CDDIS"});
     }
@@ -281,6 +290,7 @@ ProductRequest GnssProductCatalog::_nav() const
     const std::string f = "BRDC00IGS_R_" + _longNameDay() + "_01D_MN.rnx.gz";
     r.candidates.push_back({f, std::string(BKG_ROOT) + "/IGS/BRDC/" + _yyyy() + "/" + _ddd() + "/" + f,
                             "BKG"});
+    r.candidates.push_back({f, std::string(SOPAC_RINEX) + "/" + _yyyy() + "/" + _ddd() + "/" + f, "SOPAC"});
     r.candidates.push_back({f, std::string(CDDIS_ROOT) + "/data/daily/" + _yyyy() + "/brdc/" + f,
                             "CDDIS"});
     return r;

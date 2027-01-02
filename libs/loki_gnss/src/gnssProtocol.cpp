@@ -89,7 +89,7 @@ void GnssProtocol::_writeHeader(std::ostream& f) const
 //  _writeAppliedCorrections
 // =============================================================================
 
-void GnssProtocol::_writeAppliedCorrections(std::ostream& f) const
+void GnssProtocol::_writeAppliedCorrections(std::ostream& f, const GnssResult& result) const
 {
     const GnssConfig& gcfg = m_cfg.gnss;
     auto yn = [](bool b) -> const char* { return b ? "yes" : "no"; };
@@ -98,10 +98,14 @@ void GnssProtocol::_writeAppliedCorrections(std::ostream& f) const
     f << "\n";
     f << "  Satellite clock (relativistic dtr) : always active (KeplerOrbit)\n";
     f << "  Sagnac (Earth rotation)            : " << yn(gcfg.corrections.sagnac)     << "\n";
-    f << "  Ionosphere                         : " << gcfg.corrections.ionosphere
-      << (gcfg.corrections.ionosphere == "ionex"
-              ? " (not implemented: PPP uses the IF combination, SPP no correction)" : "")
-      << "\n";
+    f << "  Ionosphere                         : "
+      << (result.hasSpp ? "SPP: " + result.sppIonosphere : "")
+      << (result.hasSpp && result.hasPpp ? "; " : "")
+      << (result.hasPpp ? "PPP: removed by two frequencies" : "")
+      << (!result.hasSpp && !result.hasPpp ? gcfg.corrections.ionosphere : "") << "\n";
+    if (result.hasSpp && gcfg.corrections.ionosphere == "ionex")
+        for (const auto& file : gcfg.corrections.ionexFiles)
+            f << "    maps                             : " << file << "\n";
     f << "  Troposphere                        : " << gcfg.corrections.troposphere
       << (gcfg.corrections.troposphere == "vmf3"
               ? " (not implemented: PPP uses Saastamoinen + Niell, SPP no correction)" : "")
@@ -408,7 +412,7 @@ void GnssProtocol::write(const GnssResult& result) const
         throw IoException("GnssProtocol: cannot open " + path);
 
     _writeHeader(f);
-    _writeAppliedCorrections(f);
+    _writeAppliedCorrections(f, result);
     _writeParseSummary(f, result.parse);
 
     if (result.hasSpp)

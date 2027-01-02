@@ -2,6 +2,9 @@
 
 namespace loki::gnss {
 
+/// @brief Carrier frequency of GPS L1 and Galileo E1 [Hz].
+inline constexpr double L1_FREQUENCY_HZ = 1575.42e6;
+
 /**
  * @brief Input data passed to every correction model.
  *
@@ -33,6 +36,9 @@ struct CorrectionInput {
 
     // Full GPS time (needed by time-dependent models like solid tides)
     int    gpsWeek{0};      ///< GPS week number.
+
+    /// Carrier frequency of the corrected signal [Hz], needed by the ionosphere.
+    double frequencyHz{L1_FREQUENCY_HZ};
 };
 
 /**
@@ -55,6 +61,7 @@ public:
      *
      * @param in  Geometry, timing, and ECEF positions at the observation epoch.
      * @return    Delay [m]. Positive value increases the apparent pseudorange.
+     *            NaN when the model knows nothing there; the solver then leaves the satellite out.
      */
     virtual double delay(const CorrectionInput& in) const = 0;
 };

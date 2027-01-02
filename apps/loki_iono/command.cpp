@@ -49,30 +49,8 @@ std::optional<loki::gnss::IonexFile> loadMaps(loki::IonoAppConfig& cfg,
 {
     using namespace loki::gnss;
     auto& files = cfg.iono.ionexFiles;
-    if (files.empty()) {
-        const auto take = [&files](const loki::GnssConfig& g) {
-            const auto found = makeCatalog(g).findLocal(GnssProduct::ION);
-            if (!found.empty()) files.push_back(found.generic_string());
-        };
-        loki::GnssConfig day = cfg.gnss;
-        try {
-            take(day);
-            for (const auto& d : extraDays) {
-                day.year = d.year;
-                day.doy  = d.doy;
-                take(day);
-            }
-        } catch (const loki::ConfigException& ex) {
-            LOKI_WARNING(std::string("Lookup of maps skipped: ") + ex.what());
-        }
-    }
-    std::optional<IonexFile> maps;
-    for (const auto& file : files) {
-        LOKI_INFO("Parsing IONEX: " + file);
-        IonexFile next = readIonex(file);
-        if (maps) appendIonex(*maps, next);
-        else maps = std::move(next);
-    }
+    if (files.empty()) files = findIonexFiles(cfg.gnss, extraDays);
+    auto maps = readIonexFiles(files);
     if (!maps) LOKI_WARNING("No global maps, TEC is not compared. Run with --download.");
     return maps;
 }

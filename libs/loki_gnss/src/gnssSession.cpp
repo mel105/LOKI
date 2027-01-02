@@ -5,6 +5,7 @@
 #include <loki/gnss/antexParser.hpp>
 #include <loki/gnss/clkParser.hpp>
 #include <loki/gnss/gnssDownloader.hpp>
+#include <loki/gnss/ionexFile.hpp>
 #include <loki/gnss/rinexNavParser.hpp>
 #include <loki/gnss/rinexObsParser.hpp>
 #include <loki/gnss/sessionMerge.hpp>
@@ -117,6 +118,7 @@ void applySessionOptions(const SessionOptions& options, GnssConfig& cfg)
     cfg.ppp.sp3File.clear();
     cfg.ppp.clkFile.clear();
     cfg.ppp.osbFile.clear();
+    cfg.corrections.ionexFiles.clear();
 }
 
 // =============================================================================
@@ -176,6 +178,39 @@ NavFile loadNavigation(const GnssConfig& cfg)
               + " GLO=" + std::to_string(nav.gloEph.size())
               + " BDS=" + std::to_string(nav.bdsEph.size()));
     return nav;
+}
+
+std::vector<std::string> findIonexFiles(const GnssConfig& cfg, const std::vector<ProductDate>& extraDays)
+{
+    std::vector<std::string> files;
+    const auto take = [&files](const GnssConfig& g) {
+        const auto found = makeCatalog(g).findLocal(GnssProduct::ION);
+        if (!found.empty()) files.push_back(found.generic_string());
+    };
+    GnssConfig day = cfg;
+    try {
+        take(day);
+        for (const auto& d : extraDays) {
+            day.year = d.year;
+            day.doy  = d.doy;
+            take(day);
+        }
+    } catch (const ConfigException& ex) {
+        LOKI_WARNING(std::string("Lookup of maps skipped: ") + ex.what());
+    }
+    return files;
+}
+
+std::optional<IonexFile> readIonexFiles(const std::vector<std::string>& files)
+{
+    std::optional<IonexFile> maps;
+    for (const auto& file : files) {
+        LOKI_INFO("Parsing IONEX: " + file);
+        IonexFile next = readIonex(file);
+        if (maps) appendIonex(*maps, next);
+        else maps = std::move(next);
+    }
+    return maps;
 }
 
 Sp3File loadOrbits(const GnssConfig& cfg)
@@ -285,6 +320,7 @@ bool downloadInputs(const GnssConfig& cfg, const std::vector<ProductDate>& extra
         if (c.download.products.empty())
             c.download.products = c.ppp.enabled ? std::vector<std::string>{"nav", "sp3", "clk"}
                                                 : std::vector<std::string>{"nav"};
+        if (cfg.download.products.empty() && needsIonexMaps(c)) c.download.products.push_back("ion");
         days.push_back(std::move(c));
     }
     std::size_t total = 0, failed = 0;

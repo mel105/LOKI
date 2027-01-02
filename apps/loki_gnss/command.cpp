@@ -191,6 +191,10 @@ int loki::cmd::gnss(int argc, char* argv[])
         // Not fatal by itself: checkInputs() reports the inputs that are missing.
         LOKI_WARNING(std::string("Input lookup in data directory skipped: ") + ex.what());
     }
+    if (loki::gnss::needsIonexMaps(cfg.gnss)) {
+        cfg.gnss.corrections.ionexFiles = loki::gnss::findIonexFiles(cfg.gnss, extraDays);
+        for (const auto& file : cfg.gnss.corrections.ionexFiles) LOKI_INFO("Input:   corrections.ionex_files = " + file);
+    }
     if (!checkInputs(cfg)) return EXIT_FAILURE;
 
     // Log which pipeline stages are active.

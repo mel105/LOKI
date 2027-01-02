@@ -207,4 +207,7 @@ GnssProductCatalog makeCatalog(const GnssConfig& cfg);
  */
 std::vector<GnssProduct> productsForTask(const std::string& task);
 
+/// @brief True when the SPP of this config corrects the ionosphere by maps and no files are given.
+bool needsIonexMaps(const GnssConfig& cfg);
+
 } // namespace loki::gnss

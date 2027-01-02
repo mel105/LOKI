@@ -5,6 +5,7 @@
 #include "loki/gnss/gnssConfig.hpp"
 #include "loki/core/exceptions.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -81,6 +82,16 @@ TEST_CASE("GnssProductCatalog: file names, directories and URLs", "[gnss][downlo
     CHECK(nav.candidates.front().url
           == "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2024/075/"
              "BRDC00IGS_R_20240750000_01D_MN.rnx.gz");
+
+    // Another server goes second when the first one does not answer.
+    const auto fromSopac = [](const ProductRequest& r) {
+        return std::any_of(r.candidates.begin(), r.candidates.end(), [&r](const auto& c) {
+            return c.url == "https://garner.ucsd.edu/pub/rinex/2024/075/" + r.candidates.front().fileName;
+        });
+    };
+    CHECK(fromSopac(obs));
+    CHECK(fromSopac(nav));
+    CHECK(cat.obsListingUrls().back() == "https://garner.ucsd.edu/pub/rinex/2024/075/");
 
     const auto sp3 = cat.requests(GnssProduct::SP3).front();
     CHECK(sp3.candidates.front().fileName == "COD0MGXFIN_20240750000_01D_05M_ORB.SP3.gz");

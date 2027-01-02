@@ -56,6 +56,19 @@ ObsFile loadObservations(GnssConfig& cfg, const std::filesystem::path& workspace
 /// @brief Parses the NAV files of all days of the session.
 NavFile loadNavigation(const GnssConfig& cfg);
 
+/**
+ * @brief Maps of the ionosphere of CODE for the first day and for extraDays found in the data directory.
+ *
+ * Days without a file are skipped; a problem with the date or the station is a warning.
+ */
+std::vector<std::string> findIonexFiles(const GnssConfig& cfg, const std::vector<ProductDate>& extraDays);
+
+/**
+ * @brief Reads IONEX files in time order and joins them.
+ * @return Nothing when there are no files.
+ */
+std::optional<IonexFile> readIonexFiles(const std::vector<std::string>& files);
+
 /// @brief Parses the SP3 files of all days of the session; days without a file are skipped.
 Sp3File loadOrbits(const GnssConfig& cfg);
 

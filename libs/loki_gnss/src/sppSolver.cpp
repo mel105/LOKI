@@ -1,6 +1,7 @@
 #include <loki/gnss/sppSolver.hpp>
 #include <loki/gnss/gnssUtils.hpp>
 #include <loki/gnss/relativity.hpp>
+#include <loki/gnss/signalBands.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/math/ellipsoid.hpp>
 #include <loki/core/exceptions.hpp>
@@ -122,7 +123,8 @@ SppResult SppSolver::solve(
         for (const auto& satObs : epoch.satellites) {
             if (!isEnabled(satObs.system)) continue;
 
-            const double pr = selectPseudorange(satObs, satObs.system);
+            const ChosenCode chosen = chooseCode(satObs, satObs.system);
+            const double     pr     = chosen.rangeM;
             if (pr == 0.0) continue;
 
             // Approximate signal time of flight.
@@ -170,9 +172,13 @@ SppResult SppSolver::solve(
                 ci.satX = xs;  ci.satY = ys;  ci.satZ = zs;
                 ci.staX = rx;  ci.staY = ry;  ci.staZ = rz;
 
+                const double frequency = bandFrequency(satObs.system, chosen.code[1]);
+                if (frequency > 0.0) ci.frequencyHz = frequency;
+
                 for (const auto& model : m_corrections) {
                     prCorr -= model->delay(ci);
                 }
+                if (!std::isfinite(prCorr)) continue;
             }
 
             // Elevation-dependent weight.

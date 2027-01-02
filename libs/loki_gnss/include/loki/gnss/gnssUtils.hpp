@@ -6,19 +6,29 @@
 
 namespace loki::gnss {
 
+/// @brief One code observation chosen from those of a satellite.
+struct ChosenCode {
+    double      rangeM{0.0};    ///< Pseudorange [m], 0 when there is none.
+    std::string code;           ///< RINEX 3 name, e.g. "C1C".
+};
+
 /**
- * @brief Selects the best available pseudorange from a satellite observation.
+ * @brief Selects the best available code observation of a satellite.
+ *
+ * The first frequency goes first: group delays in the messages belong to it.
  *
  * Priority order (per constellation):
  *   GPS / QZSS : C1C > C1W > C2W > C2C > C1X > C5X
- *   Galileo    : C1X > C5X > C7X > C8X > C1C
+ *   Galileo    : C1C > C1X > C5X > C7X > C8X
  *   GLONASS    : C1C > C1P > C2C > C2P
  *   BeiDou     : C2I > C6I > C7I > C1X > C5X
  *
  * @param sat     Satellite observation record.
  * @param system  GNSS constellation of the satellite.
- * @return        Best pseudorange [m], or 0.0 if no valid code found.
  */
+ChosenCode chooseCode(const SatObs& sat, GnssSystem system);
+
+/// @brief Pseudorange of chooseCode() [m], 0 when there is none.
 double selectPseudorange(const SatObs& sat, GnssSystem system);
 
 /**

@@ -27,6 +27,7 @@ struct GnssSppConfig {
  */
 struct GnssCorrectionsConfig {
     std::string ionosphere   {"klobuchar"};    ///< "klobuchar" | "ionex" | "none"
+    std::vector<std::string> ionexFiles {};    ///< Maps for "ionex", one file per day; empty = looked up.
     std::string troposphere  {"saastamoinen"}; ///< "saastamoinen" | "vmf3" | "none"
     bool        sagnac       {true};
     bool        solidTides   {false};

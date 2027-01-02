@@ -6,6 +6,8 @@ loki_add_test_exe(
     SOURCES test_gnssCorrections.cpp
     LIBS    loki_gnss loki_geodesy loki_core
 )
+target_compile_definitions(test_gnssCorrections PRIVATE
+    LOKI_SAMPLES_INPUT="${PROJECT_SOURCE_DIR}/samples/INPUT/")
 
 loki_add_test_exe(
     NAME    test_keplerOrbit
