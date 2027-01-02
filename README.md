@@ -18,7 +18,7 @@ to a structured output directory.
 
 **Supported data domains:**
 - Climatological time series (6-hour IWV, temperature, precipitation)
-- GNSS station coordinates, tropospheric delays and electrons in the ionosphere (TEC)
+- GNSS station coordinates, tropospheric delays and electrons in the ionosphere (TEC, regional maps)
 - Train and vehicle sensor data (1 Hz to millisecond resolution)
 
 ---

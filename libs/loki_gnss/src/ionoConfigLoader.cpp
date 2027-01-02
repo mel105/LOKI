@@ -5,6 +5,8 @@
 #include <loki/core/exceptions.hpp>
 #include <loki/gnss/gnssConfigLoader.hpp>
 
+#include <cmath>
+
 using namespace loki;
 
 namespace loki {
@@ -32,6 +34,9 @@ IonoAppConfig IonoConfigLoader::load(const std::filesystem::path& jsonPath)
 IonoConfig IonoConfigLoader::parse(const nlohmann::json& j, const std::filesystem::path& workspace)
 {
     IonoConfig cfg;
+    cfg.task          = j.value("task", cfg.task);
+    if (cfg.task != "station" && cfg.task != "map")
+        throw ConfigException("ConfigLoader: iono.task must be 'station' or 'map', got '" + cfg.task + "'.");
     cfg.shellHeightKm = j.value("shell_height_km", cfg.shellHeightKm);
     cfg.mapping       = j.value("mapping", cfg.mapping);
     cfg.receiverBias  = j.value("receiver_bias", cfg.receiverBias);
@@ -60,6 +65,46 @@ IonoConfig IonoConfigLoader::parse(const nlohmann::json& j, const std::filesyste
         if (j["ionex_files"].is_array()) for (const auto& f : j["ionex_files"]) add(f);
         else add(j["ionex_files"]);
     }
+    if (j.contains("map")) cfg.map = parseMap(j["map"], workspace);
+    return cfg;
+}
+
+IonoMapConfig IonoConfigLoader::parseMap(const nlohmann::json& j, const std::filesystem::path& workspace)
+{
+    IonoMapConfig cfg;
+    cfg.stations = j.value("stations", cfg.stations);
+    for (const auto& file : j.value("obs_files", std::vector<std::string>{}))
+        if (!file.empty()) cfg.obsFiles.push_back(configutil::resolvePath(file, workspace).string());
+    cfg.southDeg      = j.value("south_deg", cfg.southDeg);
+    cfg.northDeg      = j.value("north_deg", cfg.northDeg);
+    cfg.westDeg       = j.value("west_deg", cfg.westDeg);
+    cfg.eastDeg       = j.value("east_deg", cfg.eastDeg);
+    cfg.latStepDeg    = j.value("lat_step_deg", cfg.latStepDeg);
+    cfg.lonStepDeg    = j.value("lon_step_deg", cfg.lonStepDeg);
+    cfg.stepMin       = j.value("step_min", cfg.stepMin);
+    cfg.method        = j.value("method", cfg.method);
+    cfg.idwPower      = j.value("idw_power", cfg.idwPower);
+    cfg.idwPoints     = j.value("idw_points", cfg.idwPoints);
+    cfg.filter        = j.value("filter", cfg.filter);
+    cfg.maxDistanceKm = j.value("max_distance_km", cfg.maxDistanceKm);
+    const auto fits = [](double size, double step) {
+        constexpr double TOLERANCE = 1.0e-6, TENTH = 0.1;
+        // IONEX writes coordinates with one decimal.
+        return step >= TENTH - TOLERANCE && std::abs(step / TENTH - std::round(step / TENTH)) < TOLERANCE && size >= step
+            && std::abs(size / step - std::round(size / step)) < TOLERANCE;
+    };
+    if (cfg.southDeg < -87.5 || cfg.northDeg > 87.5 || cfg.westDeg < -180.0 || cfg.eastDeg > 180.0
+        || !fits(cfg.northDeg - cfg.southDeg, cfg.latStepDeg) || !fits(cfg.eastDeg - cfg.westDeg, cfg.lonStepDeg))
+        throw ConfigException("ConfigLoader: the area of iono.map must be from the south to the north and from the west to the "
+                              "east, its size a multiple of lat_step_deg and lon_step_deg, and the steps multiples of 0.1.");
+    if (cfg.stepMin < 1.0 || cfg.stepMin > 360.0)
+        throw ConfigException("ConfigLoader: iono.map.step_min must be in [1, 360].");
+    if (cfg.method != "idw" && cfg.method != "tps" && cfg.method != "kriging")
+        throw ConfigException("ConfigLoader: iono.map.method must be 'idw', 'tps' or 'kriging', got '" + cfg.method + "'.");
+    if (cfg.filter != "robust" && cfg.filter != "quantile" && cfg.filter != "none")
+        throw ConfigException("ConfigLoader: iono.map.filter must be 'robust', 'quantile' or 'none', got '" + cfg.filter + "'.");
+    if (cfg.idwPower <= 0.0 || cfg.idwPoints < 1 || cfg.maxDistanceKm <= 0.0)
+        throw ConfigException("ConfigLoader: iono.map.idw_power, idw_points and max_distance_km must be > 0.");
     return cfg;
 }
 

@@ -10039,6 +10039,7 @@ The same as in loki_gnss (section 24). Used here:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `iono.task` | string | `"station"` | `station` = TEC over one station, `map` = maps of TEC from several stations (33.6). |
 | `iono.shell_height_km` | double | `450` | Height of the thin layer where a signal crosses the ionosphere [km]. The maps of CODE have 450. |
 | `iono.mapping` | string | `"mslm"` | Conversion of slant to vertical TEC. `mslm` = the function of CODE, `slm` = plain thin layer. |
 | `iono.receiver_bias` | string | `"estimate"` | Bias of the receiver: `estimate` from the data, `maps` = from the header of the IONEX file (only stations that CODE used). |
@@ -10079,3 +10080,50 @@ The same as in loki_gnss (section 24). Used here:
 
 On a stormy day the surface does not describe the ionosphere well and the error goes to the bias of the receiver, which shifts all TEC of the day. The bias does
 not change that much from day to day, so a jump against other days shows it; then use `receiver_bias` = `maps`: the RMS of 11 May falls from 3.4 to 1.2 TECU.
+
+## 33.6 Task map: TEC over an area
+
+`iono.task` = `map` computes TEC of several stations and interpolates it between the places where their signals cross the ionosphere. The name
+of the output is `iono_map_[date]`.
+
+```bash
+loki_iono config/iono.json --date 2024-03-15 --download
+```
+
+The OBS file of one station and day has 2 to 4 MB. Files are downloaded one after another; a station without data is left out and the protocol
+says why. Option `--station` is only for the task `station`.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `iono.map.stations` | array | `[]` | Stations as 9-letter names (`GOPE00CZE`), at least 3. Names with 4 letters work too, but the download must read the list of files first. |
+| `iono.map.obs_files` | array | `[]` | Own OBS files instead of `stations`, one for a station. |
+| `iono.map.south_deg`, `north_deg` | double | `35`, `65` | Area [deg]. Its size must be a multiple of the step. |
+| `iono.map.west_deg`, `east_deg` | double | `-10`, `35` | Area [deg], east is positive. |
+| `iono.map.lat_step_deg`, `lon_step_deg` | double | `1`, `1` | Step of the grid [deg], multiples of 0.1. |
+| `iono.map.step_min` | double | `60` | Time between maps [min], from the midnight. |
+| `iono.map.method` | string | `"kriging"` | `kriging` with a slope, `tps` = smoothing thin-plate spline, `idw` = mean of the nearest signals with weights 1 / distance^power. The protocol compares all of them. |
+| `iono.map.idw_power` | double | `2` | Power of the distance for `idw`. |
+| `iono.map.idw_points` | int | `10` | Number of the nearest signals for `idw`. |
+| `iono.map.filter` | string | `"robust"` | Extreme values: `robust` = differ from the map without their station by more than 5 sigma and 3 TECU, `quantile` = 2.5 % of the differences on each side, `none`. |
+| `iono.map.max_distance_km` | double | `500` | Farther from all signals the map has no value, and a signal farther from the other stations is not used for the accuracy [km]. |
+
+| File | Directory | Description |
+|------|-----------|-------------|
+| `iono_map_[date]_protocol.txt` | `PROTOCOLS/` | Accuracy of all methods, variogram, comparison with global maps, errors and biases of stations. |
+| `iono_map_[date]_grid.csv` | `CSV/` | Maps: TEC, its sigma (only kriging) and TEC of the global maps. |
+| `iono_map_[date]_points.csv` | `CSV/` | All signals: TEC, TEC from the map without their station, TEC interpolated back from the grid, TEC of the global maps. |
+| `iono_map_[date]_check.csv` | `CSV/` | Accuracy of all methods. |
+| `iono_map_[date].inx` | `CSV/` | The maps in the format IONEX, times are GPS times. |
+
+**How accurate it is.** One station after another is left out and TEC at its signals is computed from the others. Differences in TECU on 15 March 2024,
+stations GOPE, WTZR, BRUX, ONSA, KIRU, HERS and MATE, 1932 signals:
+
+| Method | RMS | Median |
+|--------|-----|--------|
+| kriging | 1.21 | 0.62 |
+| tps | 1.26 | 0.61 |
+| global maps of CODE | 1.27 | 0.71 |
+| idw, power 2 | 1.47 | 0.78 |
+
+The extreme values (16) were found with kriging, which helps it a little: without the filter kriging has 1.34 and CODE 1.31 TECU. The sigma of kriging does not contain errors of receiver biases, which are common for all
+signals of a station: in the south MATE differs from its neighbours by 2 TECU.

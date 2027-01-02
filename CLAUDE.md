@@ -471,7 +471,7 @@ loki/
 |   |                          simpleKriging, ordinaryKriging, universalKriging,
 |   |                          krigingFactory, bspline, bsplineFit,
 |   |                          spatialTypes, spatialVariogram, rbf, naturalNeighbor,
-|   |                          ellipsoid, errorEllipse, graph, interpolation,
+|   |                          ellipsoid, errorEllipse, graph, scatterSurface, interpolation,
 |   |                          keplerOrbit, sphericalHarmonics, legendrePolynomials,
 |   |                          stokesIntegral)
 |   +-- loki_outlier/
@@ -690,7 +690,7 @@ for a point from Copernicus CDS with the model Dousa-Elias 2014 (done), 3. combi
 
 ### loki_iono -- electrons in the ionosphere
 Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/iono.py`. Parts: 1. TEC from a station (done), 2. TEC map from
-several stations (IDW, TPS, kriging), 3. IONEX in the SPP of loki_gnss.
+several stations (IDW, TPS, kriging; done), 3. IONEX in the SPP of loki_gnss.
 - `StationTec` is the computation, `IonoAnalyzer` the program (report in `ionoReport.cpp`), `readIonex()` / `ionexVtec()` read the maps (they turn with
   the Sun between epochs). Layer 450 km, mapping MSLM as CODE. Product `ion` = COD0OPSFIN GIM.
 - Only GPS and Galileo: CODE OSB has zeros for BeiDou and values that depend on the receiver for GLONASS.
@@ -698,6 +698,13 @@ several stations (IDW, TPS, kriging), 3. IONEX in the SPP of loki_gnss.
 - Slips come from `ObsQuality` run only on the used signals (another mode of L2 can go on while the used one slips). In a storm most of them are changes of
   TEC: `isSlip()` confirms them by the wide lane (GOPE 10 May 2024: 267 of 280 were the ionosphere, max ROTI 0.7 -> 3.6).
 - Against CODE, VTEC over the station, RMS: GOPE and WTZR DOY 075/2024 0.6 and 0.5 TECU; GOPE 11 May 2024 (storm) 3.4, with `receiver_bias` = "maps" 1.2.
+
+- `iono.task` = "map": `TecMapAnalyzer` (plots in `plots/iono_map.py`), pure computation in `TecMapper`. The surfaces are `loki::math::ScatterSurface` (kriging with
+  a slope or smoothing TPS); `withoutGroups()` leaves out whole stations from one inversion. Always check by whole stations: signals of one station share the bias.
+- 15 March 2024, 7 stations, stations left out, RMS: kriging 1.21, TPS 1.26, CODE 1.27, IDW 1.47 TECU; without the filter kriging 1.34, CODE 1.31. A common error of a
+  station in kriging made it worse. Receiver biases from the maps make it worse too (1.37).
+- `writeIonex()` writes regional maps. `ionexVtec()` turns maps with the Sun between epochs, so near the edges of a regional map it gives NaN.
+- BKG drops connections when asked often: stations are downloaded one after another, `_fetchFile()` tries 3 times.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -928,8 +935,8 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 1 | loki_tropo: ERA5 from CDS, model Dousa-Elias 2014 | COMPLETE |
 | Faza 1 | loki_tropo: combination of NWM with GNSS | COMPLETE |
 | Faza 1 | loki_iono: TEC from a station | COMPLETE |
-| Faza 1 | loki_iono: TEC map from stations | NEXT |
-| Faza 1 | loki_gnss: IONEX maps in SPP | PLANNED |
+| Faza 1 | loki_iono: TEC map from stations | COMPLETE |
+| Faza 1 | loki_gnss: IONEX maps in SPP | NEXT |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

@@ -118,6 +118,7 @@ loki_add_e2e(gnss_qc_products loki_gnss_qc_app)
 loki_add_e2e(tropo            loki_tropo_app)
 loki_add_e2e(tropo_combine    loki_tropo_app)
 loki_add_e2e(iono             loki_iono_app)
+loki_add_e2e(iono_map         loki_iono_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".

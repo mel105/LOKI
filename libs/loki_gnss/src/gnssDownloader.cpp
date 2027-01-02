@@ -6,11 +6,14 @@
 #include <loki/core/logger.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <regex>
 #include <system_error>
+#include <thread>
 
 using namespace loki;
 
@@ -336,6 +339,22 @@ std::vector<DownloadOutcome> GnssDownloader::_obtainOrbits(bool dryRun)
 
 #ifdef LOKI_GNSS_HAVE_CURL
 
+namespace {
+
+constexpr std::array<int, 2> RETRY_PAUSES_S{3, 10};
+
+/// A server with many users drops some connections; the next attempt often succeeds.
+bool connectionDropped(CURL* h, CURLcode rc)
+{
+    long proxyAnswer = 0;
+    curl_easy_getinfo(h, CURLINFO_HTTP_CONNECTCODE, &proxyAnswer);
+    constexpr long REFUSED = 400;
+    return proxyAnswer < REFUSED
+        && (rc == CURLE_GOT_NOTHING || rc == CURLE_RECV_ERROR || rc == CURLE_PARTIAL_FILE || rc == CURLE_SSL_CONNECT_ERROR);
+}
+
+} // namespace
+
 bool GnssDownloader::_fetchFile(const std::string& url, const std::filesystem::path& dest,
                                 std::string& error) const
 {
@@ -347,7 +366,7 @@ bool GnssDownloader::_fetchFile(const std::string& url, const std::filesystem::p
     const std::filesystem::path part = dest.string() + ".part";
     CURLcode rc = CURLE_OK;
     std::string failure;
-    {
+    for (std::size_t attempt = 0; ; ++attempt) {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);
         if (!out) { error = "cannot write " + part.string(); return false; }
         CurlHandle h = makeHandle(url, m_stallTimeoutS, m_netrcFile);
@@ -356,6 +375,9 @@ bool GnssDownloader::_fetchFile(const std::string& url, const std::filesystem::p
         rc = curl_easy_perform(h.get());
         if (rc != CURLE_OK) failure = transferError(h.get(), rc);
         out.close();
+        if (rc == CURLE_OK || attempt == RETRY_PAUSES_S.size() || !connectionDropped(h.get(), rc)) break;
+        LOKI_WARNING("Download: " + failure + ", next attempt in " + std::to_string(RETRY_PAUSES_S[attempt]) + " s");
+        std::this_thread::sleep_for(std::chrono::seconds(RETRY_PAUSES_S[attempt]));
     }
     if (rc != CURLE_OK) {
         error = failure;

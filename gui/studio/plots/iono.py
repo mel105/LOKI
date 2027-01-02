@@ -7,6 +7,17 @@ signals:
     signals         vertical TEC where every signal crosses the ionosphere, differences from the maps
     pierce_points   the same on a map, by parts of the day
     roti            disturbances of the ionosphere (only when they could be computed)
+
+Task map (TEC over an area, see iono_map.py):
+grid:
+    tec_map         vertical TEC at the times of the maps, dots are the stations
+    tec_sigma       its accuracy from kriging
+    global_maps     the map minus global maps
+points:
+    map_errors      errors in time at stations that were left out
+    map_stations    errors of every station
+check:
+    methods         errors of all methods
 """
 
 from __future__ import annotations
@@ -19,7 +30,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.dates import date2num
 from matplotlib.figure import Figure
 
-from . import series, style
+from . import iono_map, series, style
 from .gnss import _broken
 from .names import series_name, table_kind
 from .table import Table
@@ -30,6 +41,9 @@ MAX_PANELS = 6
 
 def figures(csv_path: str) -> Iterator[Tuple[str, Figure]]:
     name = series_name("iono", csv_path)
+    if table_kind("iono", csv_path) in iono_map.KINDS:
+        yield from iono_map.figures(csv_path, table_kind("iono", csv_path), name)
+        return
     if table_kind("iono", csv_path) == "_vertical":
         yield "vtec", vtec(name, Table(csv_path, ("mjd_gps", "vtec_tecu", "north_tecu_deg", "map_tecu"), PROGRAM))
         return

@@ -25,6 +25,7 @@
         "elevation_mask_deg": 15.0
     },
     "iono": {
+        "task": "station",
         "shell_height_km": 450.0,
         "mapping": "mslm",
         "receiver_bias": "estimate",
@@ -32,6 +33,30 @@
         "node_min": 30.0,
         "min_arc_min": 30.0,
         "roti_limit": 0.5,
-        "ionex_files": []
+        "ionex_files": [],
+        "map": {
+            "stations": [
+                "GOPE00CZE",
+                "WTZR00DEU",
+                "BRUX00BEL",
+                "ONSA00SWE",
+                "KIRU00SWE",
+                "HERS00GBR",
+                "MATE00ITA"
+            ],
+            "obs_files": [],
+            "south_deg": 35.0,
+            "north_deg": 65.0,
+            "west_deg": -10.0,
+            "east_deg": 35.0,
+            "lat_step_deg": 1.0,
+            "lon_step_deg": 1.0,
+            "step_min": 60.0,
+            "method": "kriging",
+            "idw_power": 2.0,
+            "idw_points": 10,
+            "filter": "robust",
+            "max_distance_km": 500.0
+        }
     }
 }

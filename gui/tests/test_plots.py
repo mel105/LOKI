@@ -601,7 +601,21 @@ def program_tables() -> dict:
         "iono": [
             ("iono_T_vertical.csv", {"mjd_gps": MJD, "vtec_tecu": a, "sigma_tecu": one, "north_tecu_deg": a,
                                      "east_tecu_deg": a, "map_tecu": a}, ["vtec"]),
-            ("iono_T_signals.csv", iono_signals(), ["signals", "pierce_points", "roti"])],
+            ("iono_T_signals.csv", iono_signals(), ["signals", "pierce_points", "roti"]),
+            ("iono_T_grid.csv", {
+                "mjd_gps": [60384.0] * 6 + [60384.25] * 6, "lat_deg": [48, 48, 48, 49, 49, 49] * 2,
+                "lon_deg": [14, 15, 16] * 4, "vtec_tecu": ["nan"] + [20 + i for i in range(11)],
+                "sigma_tecu": ["nan"] + [0.5 + i / 10 for i in range(11)], "global_tecu": [21 + i % 3 for i in range(12)]},
+             ["tec_map", "tec_sigma", "global_maps"]),
+            ("iono_T_points.csv", {
+                "mjd_gps": [60384.0] * 3 + [60384.25] * 3, "station": ["AAAA", "BBBB", "BBBB"] * 2, "satellite": ["G01"] * 6,
+                "lat_deg": [48] * 6, "lon_deg": [15] * 6, "vtec_tecu": [20, 21, 50, 30, 31, 32], "used": [1, 1, 0, 1, 1, 1],
+                "without_station_tecu": [20.5, 20, 21, "nan", 32, 33], "back_tecu": [20] * 6, "global_tecu": [21] * 6,
+                "name": ["AAAA", "BBBB"], "name_lat_deg": [48, 50], "name_lon_deg": [15, 16]},
+             ["map_errors", "map_stations"]),
+            ("iono_T_check.csv", {
+                "method": ["IDW, power 2.0", "global maps"], "count": [5, 5], "mean_tecu": [0, 1], "rms_tecu": [1.5, 1.2],
+                "median_tecu": [0.8, 0.7]}, ["methods"])],
         "tropo": [
             ("tropo_T_epochs.csv", {
                 "mjd_gps": MJD, "ztd_mm": [2250 + v for v in a], "sigma_ztd_mm": one, "gradient_n_mm": a,
@@ -884,6 +898,19 @@ class AllProgramsTest(unittest.TestCase):
             path = os.path.join(tmp, "iono_T_signals.csv")
             write_table(path, iono_signals("nan", "nan"))
             self.assertEqual([k for k, _ in iono.figures(path)], ["signals", "pierce_points"])
+
+    def test_iono_map_without_global_maps(self):
+        from studio.plots import iono, iono_map
+        with tempfile.TemporaryDirectory() as tmp, plots.style.context():
+            path = os.path.join(tmp, "iono_map_20240315_grid.csv")
+            times = [60384 + k / 24 for k in range(25)]
+            write_table(path, {"mjd_gps": [t for t in times for _ in range(4)], "lat_deg": [48, 48, 49, 49] * 25,
+                               "lon_deg": [14, 15] * 50, "vtec_tecu": [20 + i % 7 for i in range(100)],
+                               "sigma_tecu": ["nan"] * 100, "global_tecu": ["nan"] * 100})
+            drawn = dict(iono.figures(path))
+            self.assertEqual(list(drawn), ["tec_map"])
+            shown = [ax for ax in drawn["tec_map"].axes if ax.get_visible() and "GPS time" in ax.get_title(loc="left") + ax.get_title()]
+            self.assertEqual(len(shown), iono_map.MAX_MAPS)
 
     def test_tropo_without_pressure_and_official_solution(self):
         from studio.plots import tropo

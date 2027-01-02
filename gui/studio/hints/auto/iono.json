@@ -23,6 +23,9 @@
     "gnss.elevation_mask_deg": {
         "help": "Lowest elevation [deg]; 15 in config/iono.json. Low signals see far, but the thin layer is less exact for them."
     },
+    "iono.task": {
+        "help": "station = TEC over one station, map = maps of TEC from several stations (33.6)."
+    },
     "iono.shell_height_km": {
         "help": "Height of the thin layer where a signal crosses the ionosphere [km]. The maps of CODE have 450."
     },
@@ -54,5 +57,57 @@
     },
     "iono.ionex_files": {
         "help": "Global maps to compare with (IONEX), one file a day. Empty = looked up. The program works also without them."
+    },
+    "iono.map.stations": {
+        "help": "Stations as 9-letter names (GOPE00CZE), at least 3. Names with 4 letters work too, but the download must read the list of files first."
+    },
+    "iono.map.obs_files": {
+        "help": "Own OBS files instead of stations, one for a station."
+    },
+    "iono.map.south_deg": {
+        "help": "Area [deg]. Its size must be a multiple of the step."
+    },
+    "iono.map.north_deg": {
+        "help": "Area [deg]. Its size must be a multiple of the step."
+    },
+    "iono.map.west_deg": {
+        "help": "Area [deg], east is positive."
+    },
+    "iono.map.east_deg": {
+        "help": "Area [deg], east is positive."
+    },
+    "iono.map.lat_step_deg": {
+        "help": "Step of the grid [deg], multiples of 0.1."
+    },
+    "iono.map.lon_step_deg": {
+        "help": "Step of the grid [deg], multiples of 0.1."
+    },
+    "iono.map.step_min": {
+        "help": "Time between maps [min], from the midnight."
+    },
+    "iono.map.method": {
+        "help": "kriging with a slope, tps = smoothing thin-plate spline, idw = mean of the nearest signals with weights 1 / distance^power. The protocol compares all of them.",
+        "options": [
+            "kriging",
+            "tps",
+            "idw"
+        ]
+    },
+    "iono.map.idw_power": {
+        "help": "Power of the distance for idw."
+    },
+    "iono.map.idw_points": {
+        "help": "Number of the nearest signals for idw."
+    },
+    "iono.map.filter": {
+        "help": "Extreme values: robust = differ from the map without their station by more than 5 sigma and 3 TECU, quantile = 2.5 % of the differences on each side, none.",
+        "options": [
+            "robust",
+            "quantile",
+            "none"
+        ]
+    },
+    "iono.map.max_distance_km": {
+        "help": "Farther from all signals the map has no value, and a signal farther from the other stations is not used for the accuracy [km]."
     }
 }

@@ -40,6 +40,7 @@ target_sources(loki_core
         src/math/krigingVariogram.cpp
         src/math/spatialVariogram.cpp
         src/math/rbf.cpp
+        src/math/scatterSurface.cpp
         src/math/naturalNeighbor.cpp 
         src/math/krigingBase.cpp
         src/math/simpleKriging.cpp

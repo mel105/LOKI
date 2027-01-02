@@ -1,0 +1,62 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "DEMO",
+        "year": 2024,
+        "doy": 61,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "nav_file": "INPUT/gnss_iono_nav.rnx",
+        "obs_file": "",
+        "ppp": {
+            "osb_file": "INPUT/gnss_iono.bia"
+        },
+        "download": {
+            "data_dir": "INPUT/GNSS/gnss_data",
+            "station_id": "",
+            "overwrite": false
+        },
+        "constellations": [
+            "GPS",
+            "GALILEO"
+        ],
+        "elevation_mask_deg": 15.0
+    },
+    "iono": {
+        "task": "map",
+        "shell_height_km": 450.0,
+        "mapping": "mslm",
+        "receiver_bias": "estimate",
+        "sample_s": 300.0,
+        "node_min": 30.0,
+        "min_arc_min": 30.0,
+        "roti_limit": 0.5,
+        "ionex_files": [
+            "INPUT/gnss_iono.inx"
+        ],
+        "map": {
+            "stations": [],
+            "obs_files": [
+                "INPUT/gnss_iono.rnx",
+                "INPUT/gnss_iono_zapa.rnx",
+                "INPUT/gnss_iono_seve.rnx",
+                "INPUT/gnss_iono_juho.rnx",
+                "INPUT/gnss_iono_vych.rnx"
+            ],
+            "south_deg": 40.0,
+            "north_deg": 58.0,
+            "west_deg": 4.0,
+            "east_deg": 32.0,
+            "lat_step_deg": 1.0,
+            "lon_step_deg": 1.0,
+            "step_min": 60.0,
+            "method": "kriging",
+            "idw_power": 2.0,
+            "idw_points": 10,
+            "filter": "robust",
+            "max_distance_km": 500.0
+        }
+    }
+}

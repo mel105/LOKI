@@ -6,6 +6,7 @@
 #include <loki/gnss/ionexFile.hpp>
 #include <loki/gnss/ionoAnalyzer.hpp>
 #include <loki/gnss/ionoConfigLoader.hpp>
+#include <loki/gnss/tecMapAnalyzer.hpp>
 
 #include <cstdlib>
 #include <optional>
@@ -14,6 +15,8 @@
 #include <vector>
 
 namespace {
+
+constexpr std::size_t STATION_LETTERS = 4, STATION_ID_LETTERS = 9;
 
 const loki::app::AppSpec SPEC{
     .name          = "loki_iono",
@@ -30,6 +33,8 @@ const loki::app::AppSpec SPEC{
         "  NAV    gnss.nav_file       directions to satellites\n"
         "  OSB    gnss.ppp.osb_file   biases of the signals of satellites\n"
         "  IONEX  iono.ionex_files    global maps to compare with, not needed\n"
+        "\niono.task = map: maps of TEC over an area from the stations in iono.map.stations. --download\n"
+        "gets their OBS files one after another.\n"
 };
 
 bool exists(const std::string& path)
@@ -70,6 +75,93 @@ std::optional<loki::gnss::IonexFile> loadMaps(loki::IonoAppConfig& cfg,
     }
     if (!maps) LOKI_WARNING("No global maps, TEC is not compared. Run with --download.");
     return maps;
+}
+
+/// Task "map": TEC of several stations and maps over an area.
+int computeMap(loki::IonoAppConfig& cfg, const loki::gnss::SessionOptions& options)
+{
+    using namespace loki::gnss;
+    loki::GnssConfig&          g = cfg.gnss;
+    const loki::IonoMapConfig& c = cfg.iono.map;
+    if (options.date) cfg.iono.ionexFiles.clear();
+    if (options.station)
+        throw loki::ConfigException("--station is for iono.task = station; stations of the map are in iono.map.stations.");
+    applySessionOptions(options, g);
+    if (c.stations.empty() && c.obsFiles.empty())
+        throw loki::ConfigException("iono.map needs stations or obs_files.");
+
+    // -- Inputs of every station --------------------------------------------------------
+    std::vector<loki::GnssConfig> sessions;
+    if (!c.obsFiles.empty()) {
+        for (const auto& file : c.obsFiles) {
+            loki::GnssConfig s = g;
+            s.station          = std::filesystem::path(file).filename().string().substr(0, STATION_LETTERS);
+            s.obsFile          = file;
+            s.obsFiles         = {file};
+            sessions.push_back(std::move(s));
+        }
+    } else {
+        for (const auto& name : c.stations) {
+            if (name.size() != STATION_LETTERS && name.size() != STATION_ID_LETTERS)
+                throw loki::ConfigException("iono.map.stations: '" + name + "' must have 4 or 9 characters.");
+            loki::GnssConfig s   = g;
+            s.station            = name.substr(0, STATION_LETTERS);
+            s.obsFile.clear();
+            s.obsFiles.clear();
+            s.download.stationId = name.size() == STATION_ID_LETTERS ? name : std::string{};
+            s.download.products  = {"obs"};
+            sessions.push_back(std::move(s));
+        }
+    }
+    if (options.download) {
+        loki::GnssConfig common  = g;
+        common.station           = sessions.front().station;
+        common.download.products = {"nav", "osb", "ion"};
+        bool complete            = downloadInputs(common, {}, options.dryRun);
+        // One after another: servers refuse more connections at once.
+        if (c.obsFiles.empty())
+            for (const auto& s : sessions) complete = downloadInputs(s, {}, options.dryRun) && complete;
+        if (options.dryRun || options.downloadOnly) return complete ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    g.station = sessions.front().station;
+    g.obsFile.clear();
+    g.obsFiles.clear();
+    g.download.stationId = sessions.front().download.stationId;
+    const auto find = [&g](std::string& path, GnssProduct product, const std::string& what) {
+        if (path.empty()) path = makeCatalog(g).findLocal(product).generic_string();
+        if (!exists(path))
+            throw loki::FileNotFoundException(what + " not found" + (path.empty() ? "" : ": " + path)
+                                              + ". Run with --download (folder " + g.download.dataDir + ").");
+    };
+    find(g.navFile, GnssProduct::NAV, "Navigation messages");
+    find(g.ppp.osbFile, GnssProduct::OSB, "Biases of the signals");
+    const NavFile nav  = loadNavigation(g);
+    const OsbFile osb  = ObsBiasParser{}.parseGz(g.ppp.osbFile);
+    const auto    maps = loadMaps(cfg, {});
+
+    // -- TEC of every station ---------------------------------------------------------------
+    std::vector<NamedStationTec> stations;
+    std::vector<std::string>     failed;
+    for (auto& s : sessions) {
+        try {
+            if (s.obsFile.empty()) {
+                s.obsFile = makeCatalog(s).findLocal(GnssProduct::OBS).generic_string();
+                if (s.obsFile.empty()) throw loki::FileNotFoundException("no observations, run with --download");
+                s.obsFiles = {s.obsFile};
+            }
+            const ObsFile obs = loadObservations(s, cfg.workspace);
+            if (!c.obsFiles.empty() && obs.receiver.markerName.size() >= STATION_LETTERS)
+                s.station = obs.receiver.markerName.substr(0, STATION_LETTERS);
+            stations.push_back({s.station, StationTec(cfg.iono, g.constellations, g.elevationMaskDeg)
+                .compute(obs, nav, osb, knownReceiverBiases(cfg.iono, maps ? &*maps : nullptr, s.station))});
+            LOKI_INFO("TEC of " + s.station + ": " + std::to_string(stations.back().tec.arcs.size()) + " parts of satellites");
+        } catch (const loki::LOKIException& ex) {
+            LOKI_WARNING("Station " + s.station + " left out: " + ex.what());
+            failed.push_back(s.station + ": " + ex.what());
+        }
+    }
+    TecMapAnalyzer(cfg).run(stations, failed, maps ? &*maps : nullptr);
+    return EXIT_SUCCESS;
 }
 
 int compute(loki::IonoAppConfig& cfg, const loki::gnss::SessionOptions& options)
@@ -120,5 +212,5 @@ int loki::cmd::iono(int argc, char* argv[])
     const auto               options = loki::gnss::takeSessionOptions(args);
     if (options.bad) return EXIT_FAILURE;
     return loki::app::run(static_cast<int>(args.size()), args.data(), SPEC, loki::IonoConfigLoader::load,
-        [&options](loki::IonoAppConfig& cfg) { return compute(cfg, options); });
+        [&options](loki::IonoAppConfig& cfg) { return cfg.iono.task == "map" ? computeMap(cfg, options) : compute(cfg, options); });
 }
