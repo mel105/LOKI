@@ -18,8 +18,13 @@ enum class GnssProduct {
     CLK,    ///< Precise clocks (.CLK.gz)
     OSB,    ///< Observable-specific signal biases (.BIA.gz)
     ANTEX,  ///< Antenna phase centre model (igs20.atx)
-    VMF3    ///< VMF3 troposphere grids, 4 files per day
+    VMF3,   ///< VMF3 troposphere grids, 4 files per day
+    TRO     ///< Official troposphere of EUREF (a week) and CODE (a day), SINEX_TRO
 };
+
+/// Tags of the two sources of GnssProduct::TRO.
+inline constexpr const char* TRO_EUREF = "EUREF";
+inline constexpr const char* TRO_CODE  = "CODE";
 
 /**
  * @brief Converts a product to its config / CLI name ("obs", "nav", ...).
@@ -108,7 +113,7 @@ public:
     /**
      * @brief Returns the local files needed for a product and their sources.
      *
-     * VMF3 yields four requests (H00, H06, H12, H18); all other products one.
+     * VMF3 yields four requests (H00, H06, H12, H18), TRO two (EUREF, CODE); all other products one.
      * OBS needs a known station ID; without one the request has no candidates.
      */
     [[nodiscard]] std::vector<ProductRequest> requests(GnssProduct product) const;
@@ -165,6 +170,7 @@ private:
     [[nodiscard]] ProductRequest _osb()   const;
     [[nodiscard]] ProductRequest _antex() const;
     [[nodiscard]] std::vector<ProductRequest> _vmf3() const;
+    [[nodiscard]] std::vector<ProductRequest> _tro()  const;
 };
 
 /**

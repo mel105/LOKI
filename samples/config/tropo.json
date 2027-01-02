@@ -1,0 +1,44 @@
+{
+    "workspace": "../samples",
+    "output": {
+        "log_level": "info"
+    },
+    "gnss": {
+        "station": "DEMO",
+        "year": 2024,
+        "doy": 61,
+        "crx2rnx_path": "tools/hatanaka/CRX2RNX",
+        "obs_file": "INPUT/gnss_tropo.rnx",
+        "ppp": {
+            "sp3_file": "INPUT/gnss_tropo.sp3",
+            "clk_file": "INPUT/gnss_tropo.clk",
+            "osb_file": "",
+            "antex_file": ""
+        },
+        "download": {
+            "data_dir": "INPUT/GNSS/gnss_data",
+            "station_id": "",
+            "overwrite": false
+        },
+        "constellations": [
+            "GPS"
+        ],
+        "elevation_mask_deg": 5.0,
+        "corrections": {
+            "solid_tides": false,
+            "phase_windup": false,
+            "pco_pcv": false
+        }
+    },
+    "tropo": {
+        "interval_min": 60.0,
+        "gradients": true,
+        "zenith_noise_mm": 20.0,
+        "gradient_noise_mm": 0.05,
+        "meteo": {
+            "file": "INPUT/gnss_tropo_weather.csv",
+            "antenna_above_m": 10.0
+        },
+        "reference_file": "INPUT/gnss_tropo.tro"
+    }
+}

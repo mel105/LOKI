@@ -119,6 +119,10 @@ MODULES: List[Module] = [
            "Are the files good enough? Observations (missing data, interruptions, multipath), precise "
            "orbits and clocks (SP3, CLK), and messages of satellites (NAV) against them.", input_key="gnss.obs_file", input_base="",
            input_start="GNSS/campaign", rinex_input=True),
+    Module("tropo", "Troposphere", "gnss", "loki_tropo", "loki_tropo", "tropo.json",
+           "Delay of GNSS signals in the troposphere over a fixed station (ZTD, gradients), water vapour "
+           "from it and the pressure, comparison with EUREF and CODE.", input_key="gnss.obs_file", input_base="",
+           input_start="GNSS/campaign", rinex_input=True),
 ]
 
 BY_ID: Dict[str, Module] = {m.id: m for m in MODULES}

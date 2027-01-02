@@ -44,6 +44,8 @@ void PppFilter::init(double approxX, double approxY, double approxZ,
     m_P(4,4) = m_cfg.p0Ztd;
     if (m_cfg.kinematic)
         for (int i = VEL_IDX; i < VEL_IDX + 3; ++i) m_P(i,i) = m_cfg.p0Vel;
+    if (m_cfg.gradients)
+        for (int i = gradIdx(); i < gradIdx() + 2; ++i) m_P(i,i) = m_cfg.p0Grad;
     m_lastDt = 0.0;
 
     m_isbGalIdx        = -1;
@@ -100,6 +102,12 @@ void PppFilter::restartPosition(double x, double y, double z)
     }
     m_converged         = false;
     m_convergenceStreak = 0;
+}
+
+void PppFilter::constrainPosition(double sigmaM)
+{
+    if (!m_initialised) return;
+    for (int i = 0; i < 3; ++i) decorrelate(i, sigmaM * sigmaM);
 }
 
 void PppFilter::restartClock(double clkM)
@@ -172,6 +180,8 @@ void PppFilter::timeUpdate(double dtSigned)
 
     m_P(3,3) += m_cfg.qClk * dt;
     m_P(4,4) += m_cfg.qZtd * dt;
+    if (m_cfg.gradients)
+        for (int i = gradIdx(); i < gradIdx() + 2; ++i) m_P(i,i) += m_cfg.qGrad * dt;
 
     if (m_isbGalIdx >= 0)
         m_P(m_isbGalIdx, m_isbGalIdx) += 1.0e-8 * dt;
@@ -250,7 +260,7 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
             const double rho = std::sqrt(dx*dx + dy*dy + dz*dz);
             // Code prefit without clock (common to all): obs - (rho - satClk + tropo + ztd*mf)
             const double pf = o->ifCode
-                            - (rho - o->satClkM + o->tropoZhdM + m_x(4) * o->mfWet);
+                            - (rho - o->satClkM + slantTropo(*o));
             if (needsIsb(o->system)) galPf.push_back(pf);
             else                     gpsPf.push_back(pf);
         }
@@ -280,8 +290,7 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
             const double isbVal = (iIsb >= 0) ? m_x(iIsb) : 0.0;
             const double modeled = rho + m_x(3) + isbVal
                                  - o->satClkM
-                                 + o->tropoZhdM
-                                 + m_x(4) * o->mfWet;
+                                 + slantTropo(*o);
             const double bootstrapN = o->ifPhase - modeled - o->phaseWindupM;
             ensureAmbiguity(o->system, o->prn, bootstrapN);
         }
@@ -321,8 +330,7 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
                              + m_x(3)
                              + isbVal
                              - o->satClkM
-                             + o->tropoZhdM
-                             + m_x(4) * o->mfWet;
+                             + slantTropo(*o);
 
         // ---- Code row ----
         const int ic = i * rowsPerSat;
@@ -331,6 +339,10 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
         H(ic, 2) = uz;
         H(ic, 3) = 1.0;
         H(ic, 4) = o->mfWet;
+        if (m_cfg.gradients) {
+            H(ic, gradIdx())     = o->mfNorth;
+            H(ic, gradIdx() + 1) = o->mfEast;
+        }
         if (iIsb >= 0) H(ic, iIsb) = 1.0;
 
         y(ic) = o->ifCode - modeled;
@@ -348,6 +360,10 @@ bool PppFilter::measurementUpdate(const std::vector<PppObservation>& obs,
             H(ip, 2) = uz;
             H(ip, 3) = 1.0;
             H(ip, 4) = o->mfWet;
+            if (m_cfg.gradients) {
+                H(ip, gradIdx())     = o->mfNorth;
+                H(ip, gradIdx() + 1) = o->mfEast;
+            }
             if (iIsb >= 0) H(ip, iIsb) = 1.0;
             H(ip, iAmb) = 1.0;
 
@@ -496,6 +512,25 @@ Eigen::Matrix3d PppFilter::velocityCovariance() const
 
 double PppFilter::clockBiasM() const { return m_x.size() > 3 ? m_x(3) : 0.0; }
 double PppFilter::ztdWetM()    const { return m_x.size() > 4 ? m_x(4) : 0.0; }
+
+double PppFilter::slantTropo(const PppObservation& o) const
+{
+    const double zenith = o.tropoZhdM + m_x(4) * o.mfWet;
+    if (!m_cfg.gradients) return zenith;
+    return zenith + m_x(gradIdx()) * o.mfNorth + m_x(gradIdx() + 1) * o.mfEast;
+}
+
+Eigen::Vector2d PppFilter::gradients() const
+{
+    if (!m_cfg.gradients || m_x.size() < baseDim()) return Eigen::Vector2d::Zero();
+    return m_x.segment<2>(gradIdx());
+}
+
+Eigen::Vector2d PppFilter::gradientSigmas() const
+{
+    if (!m_cfg.gradients || m_P.rows() < baseDim()) return Eigen::Vector2d::Zero();
+    return m_P.diagonal().segment<2>(gradIdx()).cwiseMax(0.0).cwiseSqrt();
+}
 
 double PppFilter::isbGalM() const
 {

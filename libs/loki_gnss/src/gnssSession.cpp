@@ -2,6 +2,7 @@
 
 #include <loki/core/exceptions.hpp>
 #include <loki/core/logger.hpp>
+#include <loki/gnss/antexParser.hpp>
 #include <loki/gnss/clkParser.hpp>
 #include <loki/gnss/gnssDownloader.hpp>
 #include <loki/gnss/rinexNavParser.hpp>
@@ -201,6 +202,62 @@ ClkFile loadClocks(const GnssConfig& cfg)
         appendClk(clk, parser.parseGz(d.clkFile));
     }
     return clk;
+}
+
+PreciseProducts loadPreciseProducts(const GnssConfig& cfg)
+{
+    const GnssPppConfig& pppCfg = cfg.ppp;
+
+    PreciseProducts out;
+    Sp3File sp3 = loadOrbits(cfg);
+    ClkFile clk = loadClocks(cfg);
+
+    LOKI_INFO("PPP: SP3 epochs: " + std::to_string(sp3.epochs.size())
+              + "  CLK records: " + std::to_string(clk.records.size()));
+
+    // Load OSB (Observable-Specific Biases).
+    if (!pppCfg.osbFile.empty()) {
+        try {
+            ObsBiasParser osbParser;
+            out.osb = osbParser.parseGz(pppCfg.osbFile);
+            LOKI_INFO("PPP: OSB records: " + std::to_string(out.osb.records.size()));
+        } catch (const LOKIException& ex) {
+            LOKI_WARNING("PPP: OSB load failed: " + std::string(ex.what())
+                         + " -- proceeding without bias correction.");
+        }
+    }
+
+    // Load ANTEX for satellite PCO corrections.
+    if (!pppCfg.antexFile.empty()) {
+        try {
+            AntexParser antexParser;
+            out.antex = antexParser.parse(pppCfg.antexFile);
+            // Count satellite antenna entries for diagnostics.
+            std::size_t nSat = 0;
+            for (const auto& a : out.antex.antennas)
+                if (a.satellite) ++nSat;
+            LOKI_INFO("PPP: ANTEX loaded: " + std::to_string(out.antex.antennas.size())
+                      + " entries (" + std::to_string(nSat) + " satellite).");
+        } catch (const LOKIException& ex) {
+            LOKI_WARNING("PPP: ANTEX load failed: " + std::string(ex.what())
+                         + " -- proceeding without PCO correction.");
+        }
+    }
+
+    out.orbit = std::make_shared<Sp3Orbit>(std::move(sp3), std::move(clk));
+    return out;
+}
+
+PppSolverConfig pppSolverConfig(const GnssConfig& cfg, const PreciseProducts& products)
+{
+    PppSolverConfig solverCfg;
+    solverCfg.constellations = cfg.constellations;
+    solverCfg.elevMaskDeg    = cfg.elevationMaskDeg;
+    solverCfg.phaseWindup    = cfg.corrections.phaseWindup;
+    solverCfg.pcoPcv         = cfg.corrections.pcoPcv;
+    solverCfg.solidTides     = cfg.corrections.solidTides;
+    solverCfg.applyOsb       = !products.osb.records.empty();
+    return solverCfg;
 }
 
 std::vector<ProductDate> takeDates(GnssConfig& cfg, const ObsFile& obs)

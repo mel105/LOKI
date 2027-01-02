@@ -180,7 +180,7 @@ All plot output files follow this naming convention:
 - **program** : `core` | `homogeneity` | `outlier` | `filter` | `regression` |
                 `stationarity` | `arima` | `ssa` | `decomposition` | `spectral` |
                 `kalman` | `qc` | `clustering` | `simulate` | `evt` | `kriging` |
-                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` | `gnss_qc` |
+                `spline` | `spatial` | `multivariate` | `geodesy` | `transform` | `helmert` | `network` | `deformation` | `sky` | `orbit` | `gnss` | `gnss_qc` | `tropo` |
                 `climatology` | `gnss_rail` | `gravity` | `eo` | `seismology`
 - **dataset** : input filename stem without extension
 - **parameter** : series `componentName` from metadata
@@ -446,6 +446,7 @@ loki/
 |   +-- loki_multivariate/           <- COMPLETE
 |   +-- loki_gnss/                   <- IN PROGRESS
 |   +-- loki_gnss_qc/                <- library loki_gnss
+|   +-- loki_tropo/                  <- library loki_gnss
 |   +-- loki_climatology/            <- PLANNED
 |   +-- loki_gnss_rail/              <- PLANNED
 |   +-- loki_gravity/                <- PLANNED
@@ -660,6 +661,17 @@ Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/gns
 - Messages of BeiDou describe the antenna and the clock of B3I, not of two frequencies (checked with CODE:
   height errors 1 - 2 m -> under 0.15 m, clocks 10 - 40 m -> 1 m). BeiDou-2 and -3 have different code delays.
 - The sample SP3, CLK and NAV files come from an own integration in `make_samples.py`, within 1 m of `fitOrbit()`.
+
+### loki_tropo -- troposphere from GNSS
+Program over the library `loki_gnss`, no gnuplot, plots in `gui/studio/plots/tropo.py`. Parts: 1. GNSS (done), 2. ERA5
+for a point from Copernicus CDS, 3. model Dousa-Elias 2014 and the combination of NWM with GNSS (Dousa et al. 2018).
+- `TropoAnalyzer` (report in `tropoReport.cpp`) runs `PppSolver` with `smoothed` (position of the whole session held, forward
+  and backward run combined) and `filter.gradients` (two states after the ZWD). Both are off in `loki_gnss`, its results are unchanged.
+- IWV = (ZTD - ZHD) * factor(Tm) only with the actual pressure from a CSV (`MeteoSeries`). `Gpt3` is climatology: only the start of PPP
+  and the last choice for Tm. Its grid is fetched by `cmake/GeodeticGrids.cmake`, the class agrees with the original gpt3_5.m.
+- `readTropoReference()` reads SINEX_TRO; product `tro` = EUREF weekly (BKG, with IWV) and CODE daily (with gradients).
+- Against EUREF (GOPE, WTZR, DOY 075/2024, hourly means): ZTD -0.7 / +0.4 mm, std 4.3 / 4.4 mm (before: std 8.2 mm for GOPE);
+  IWV with the pressure of ERA5: std 0.7 kg/m2. The mask of 5 deg matters: with 10 deg the std is about 1 mm larger.
 
 ### loki_gnss -- product download (`--download`)
 - `gnssProductCatalog.hpp/.cpp`: file names, local layout and remote URLs (no network).
@@ -886,6 +898,8 @@ sphericalHarmonics, legendrePolynomials, stokesIntegral -- gravity module (later
 | Faza 0 | loki_gnss SPP (GPS+Galileo, ~1.6m RMS) | COMPLETE |
 | Faza 0 | loki_gnss GLONASS+BeiDou orbits and SPP | COMPLETE |
 | Faza 0 | loki_gnss_qc: OBS, SP3, CLK, NAV | COMPLETE |
+| Faza 1 | loki_tropo: ZTD, gradients, IWV from GNSS | COMPLETE |
+| Faza 1 | loki_tropo: ERA5 from CDS, combination with NWM | PLANNED |
 | Faza 1 | loki_core interpolation (Lagrange order 9) | NEXT THREAD |
 | Faza 1 | loki_gnss sp3Parser, clkParser, antexParser | NEXT THREAD |
 | Faza 1 | loki_gnss phaseWindup, PppFilter, pppSolver | NEXT THREAD |

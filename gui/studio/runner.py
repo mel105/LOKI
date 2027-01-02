@@ -28,7 +28,7 @@ MAX_LINES = 20000
 # After the program exits, wait at most this long for the rest of its output.
 # A child it left behind (e.g. gnuplot) can keep the pipe open indefinitely.
 READER_GRACE_S = 3.0
-DOWNLOAD_MODULES = ("gnss", "gnss_qc")      # programs with a downloader
+DOWNLOAD_MODULES = ("gnss", "gnss_qc", "tropo")      # programs with a downloader
 DOWNLOAD_ARGS = ("--download-only",)
 
 

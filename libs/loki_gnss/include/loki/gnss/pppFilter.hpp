@@ -89,6 +89,11 @@ struct PppFilterConfig {
     double gfSlipRateMs{0.0};
     bool   gfSlipElevScaling{true};
 
+    // Horizontal gradients of the troposphere: two more states, NORTH and EAST.
+    bool   gradients{false};
+    double qGrad {6.9e-13};       ///< Gradient random walk [m^2/s] -- 0.05 mm/sqrt(h).
+    double p0Grad{9.0e-6};        ///< Initial gradient variance [m^2] -- sigma 3 mm.
+
     explicit PppFilterConfig() = default;
 };
 
@@ -102,9 +107,10 @@ struct PppFilterConfig {
  * Troposphere split:
  *   tropoZhdM = ZHD_zenith * mf_h(el)   [m, fixed slant ZHD]
  *   mfWet     = mf_w(el)                [dimensionless]
+ *   mfNorth, mfEast = mf_g(el) * cos(az), sin(az), used with gradients only
  *
  * Filter model:
- *   tropo_slant = tropoZhdM + state(ZTD_wet) * mfWet
+ *   tropo_slant = tropoZhdM + state(ZTD_wet) * mfWet + G_N * mfNorth + G_E * mfEast
  */
 struct PppObservation {
     GnssSystem system{GnssSystem::UNKNOWN};
@@ -120,6 +126,7 @@ struct PppObservation {
     double phaseWindupM{0.0};
     double pcoM{0.0};
     double mfWet{1.0};
+    double mfNorth{0.0}, mfEast{0.0};
 
     double gfObs{0.0};
     double elevation{0.0};
@@ -154,6 +161,7 @@ struct PppSatResidual {
  *   [3]    clk_GPS      receiver clock [m]
  *   [4]    ZTD_wet      zenith wet delay [m]
  *   [5-7]  VX, VY, VZ   ECEF velocity [m/s]  (kinematic mode only)
+ *   next   G_N, G_E     gradients of the troposphere [m]  (with gradients only)
  *   next   ISB_GAL      Galileo ISB [m]  (added on first Galileo obs)
  *   rest   N_i          float IF ambiguities [m]  (added on first appearance)
  *
@@ -188,6 +196,9 @@ public:
      * Used at the start and after a signal outage. ZWD and ISB are kept.
      */
     void restartPosition(double x, double y, double z);
+
+    /// @brief Holds the position close to the current one: sigma [m] of every coordinate.
+    void constrainPosition(double sigmaM);
 
     /// @brief Replaces the clock state, e.g. after a receiver clock jump.
     void restartClock(double clkM);
@@ -224,6 +235,10 @@ public:
     double clockBiasM()  const;
     double ztdWetM()     const;
     double isbGalM()     const;
+    /// @brief Gradients of the troposphere to the north and east [m]; zero when not estimated.
+    Eigen::Vector2d gradients() const;
+    /// @brief Formal sigmas of gradients() [m].
+    Eigen::Vector2d gradientSigmas() const;
     /// @brief Number of observation rows rejected by outlier screening so far.
     int    rejectedCount() const { return m_rejectedCount; }
 
@@ -263,7 +278,11 @@ private:
     static constexpr int VEL_IDX  = 5;  ///< First velocity state (kinematic only).
 
     /// Size of the fixed part of the state vector.
-    int baseDim() const { return m_cfg.kinematic ? BASE_DIM + 3 : BASE_DIM; }
+    int baseDim() const { return gradIdx() + (m_cfg.gradients ? 2 : 0); }
+    /// First of the two gradient states.
+    int gradIdx() const { return m_cfg.kinematic ? BASE_DIM + 3 : BASE_DIM; }
+    /// Delay of the troposphere in the direction of a satellite [m].
+    double slantTropo(const PppObservation& o) const;
     /// Zeroes row and column i of the covariance and sets its variance.
     void decorrelate(int i, double variance);
 

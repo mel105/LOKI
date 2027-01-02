@@ -598,6 +598,18 @@ def program_tables() -> dict:
                  "rms_distance_m": [0.3, "nan"], "no_message_percent": [0, 20], "unhealthy_percent": [0, 0],
                  "antennas": [1]}, unknown=("clock_m", "distance_m")),
              ["navigation", "navigation_gps", "navigation_galileo"])],
+        "tropo": [
+            ("tropo_T_epochs.csv", {
+                "mjd_gps": MJD, "ztd_mm": [2250 + v for v in a], "sigma_ztd_mm": one, "gradient_n_mm": a,
+                "gradient_e_mm": b, "sigma_gradient_n_mm": one, "sigma_gradient_e_mm": one, "satellites": one,
+                "EUR_mjd_gps": MJD[::4], "EUR_ztd_mm": [2250] * len(MJD[::4]),
+                "EUR_gradient_n_mm": ["nan"] * len(MJD[::4]), "EUR_gradient_e_mm": ["nan"] * len(MJD[::4])},
+             ["zenith", "gradients"]),
+            ("tropo_T_intervals.csv", {
+                "mjd_gps": MJD, "ztd_mm": [2250 + v for v in a], "pressure_hpa": [950 + v for v in b],
+                "zwd_mm": [100 + v for v in a], "iwv_kg_m2": [15 + v for v in a], "interval_min": [60],
+                "EUR_mjd_gps": MJD[:5], "EUR_difference_ztd_mm": a[:5], "EUR_difference_iwv_kg_m2": b[:5]},
+             ["water", "comparison"])],
         "gnss": [
             ("gnss_T_satcount.csv", {"mjd": MJD, "gps": one, "glonass": zero, "galileo": one,
                                      "beidou": zero}, ["satcount"]),
@@ -780,7 +792,7 @@ class AllProgramsTest(unittest.TestCase):
                         continue
                     series = "T" if program in ("multivariate", "geodesy", "transform", "helmert",
                                                  "network", "deformation", "sky", "orbit", "gnss",
-                                                 "gnss_qc") else "T_c"
+                                                 "gnss_qc", "tropo") else "T_c"
                     images = [os.path.basename(p) for p in plots.render(program, path, tmp)]
                     self.assertEqual(images, [f"{program}_{series}_{k}.png" for k in expected])
                     drawn += images
@@ -826,6 +838,16 @@ class AllProgramsTest(unittest.TestCase):
             arrows = [a for a in ax.texts if getattr(a, "arrowprops", None)
                       and "color" in a.arrowprops]
             self.assertEqual(len(arrows), 3)
+
+    def test_tropo_without_pressure_and_official_solution(self):
+        from studio.plots import tropo
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tropo_T_intervals.csv")
+            write_table(path, {"mjd_gps": MJD, "ztd_mm": MJD, "iwv_kg_m2": ["nan"] * len(MJD), "interval_min": [60]})
+            self.assertEqual(list(tropo.figures(path)), [])
+            path = os.path.join(tmp, "tropo_T_epochs.csv")
+            write_table(path, {"mjd_gps": MJD, "ztd_mm": MJD, "sigma_ztd_mm": MJD})
+            self.assertEqual([k for k, _ in tropo.figures(path)], ["zenith"])
 
     def test_gnss_qc_without_elevations(self):
         """With the NAV file only interruptions over the mask are counted, without it all of them."""
@@ -1179,7 +1201,7 @@ class GnuplotOffTest(unittest.TestCase):
         libs = os.path.join(os.path.dirname(GUI), "libs")
         for program in plots.PLOTTERS:
             library = "geodesy" if program in ("transform", "helmert", "network",
-                                                  "deformation", "sky", "orbit") else program.split("_")[0]
+                                                  "deformation", "sky", "orbit") else "gnss" if program == "tropo" else program.split("_")[0]
             stem = "gnssQc" if program == "gnss_qc" else program
             path = os.path.join(libs, f"loki_{library}", "src", f"{stem}ConfigLoader.cpp")
             with open(path, encoding="utf-8") as f:
@@ -1195,7 +1217,7 @@ class GnuplotOffTest(unittest.TestCase):
                 body = "".join(p.split("\n}")[0] for p in parts)
                 found = re.findall(r'contains\("(\w+)"', body)
                 self.assertTrue(found or program in ("stationarity", "transform", "helmert", "network",
-                                                   "deformation", "sky", "orbit", "gnss_qc"), program)
+                                                   "deformation", "sky", "orbit", "gnss_qc", "tropo"), program)
             self.assertEqual(set(found) - known, set(), program)
 
     def test_gnuplot_stays_without_matplotlib(self):

@@ -1,0 +1,17 @@
+{
+    "gnss.obs_file": {
+        "help": "RINEX 3 file of a fixed antenna with two frequencies: .rnx, .rin, .crx, also .gz. Empty = the file of the station and day from the folder of downloaded data; the button Download gets it."
+    },
+    "gnss.ppp.sp3_file": {
+        "help": "Precise orbits (SP3). Empty = the file of the day from the folder of downloaded data; the button Download gets it. They come out 1 to 2 weeks after the day."
+    },
+    "gnss.ppp.clk_file": {
+        "help": "Precise clocks (CLK). Empty = the file of the same product as the SP3 file."
+    },
+    "tropo.meteo.file": {
+        "help": "CSV with the columns time (UTC), pressure_hpa and possibly temperature_c. With it the wet delay and water vapour are computed. Empty = only the total delay and gradients."
+    },
+    "tropo.reference_file": {
+        "help": "Official troposphere (SINEX_TRO, .TRO.gz) to compare with. Empty = the files of EUREF and CODE from the folder of downloaded data; the button Download gets them."
+    }
+}

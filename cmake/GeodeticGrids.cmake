@@ -7,12 +7,23 @@
 #
 # The files are downloaded once to data/grids (not committed) and checked by
 # their SHA-256. Without them only the conversions that need them fail.
+#
+# GPT3 (usual pressure and temperature, loki_tropo): grid of 5 degrees from the
+# VMF Data Server of TU Wien, doi 10.17616/R3RD2H, CC BY 4.0. The server is
+# replaced by the unchanged copy in the tests of Orekit 13.0.
 # -----------------------------------------------------------------------------
 
 set(LOKI_GRID_DIR "${PROJECT_SOURCE_DIR}/data/grids")
 set(LOKI_GRID_URL "https://raw.githubusercontent.com/OSGeo/PROJ-data/1.24.0")
 
+# loki_fetch_grid(<path> <sha256> [<root url> <what is lost without the file>])
 function(loki_fetch_grid path sha256)
+    set(root "${LOKI_GRID_URL}")
+    set(lost "loki_transform will not convert S-JTSK or national heights that need it.")
+    if(ARGC EQUAL 4)
+        set(root "${ARGV2}")
+        set(lost "${ARGV3}")
+    endif()
     get_filename_component(name "${path}" NAME)
     set(target "${LOKI_GRID_DIR}/${name}")
     if(EXISTS "${target}")
@@ -22,7 +33,7 @@ function(loki_fetch_grid path sha256)
         endif()
     endif()
     message(STATUS "Downloading grid ${name}")
-    file(DOWNLOAD "${LOKI_GRID_URL}/${path}" "${target}.part" STATUS status TIMEOUT 60 TLS_VERIFY ON)
+    file(DOWNLOAD "${root}/${path}" "${target}.part" STATUS status TIMEOUT 60 TLS_VERIFY ON)
     list(GET status 0 code)
     if(code EQUAL 0)
         file(SHA256 "${target}.part" actual)
@@ -33,8 +44,8 @@ function(loki_fetch_grid path sha256)
         set(status "wrong checksum")
     endif()
     file(REMOVE "${target}.part")
-    message(WARNING "Grid ${name} was not downloaded (${status}). loki_transform will not convert "
-                    "S-JTSK or national heights that need it. Run cmake again when online.")
+    message(WARNING "Grid ${name} was not downloaded (${status}). ${lost} "
+                    "Run cmake again when online.")
 endfunction()
 
 loki_fetch_grid(sk_gku/sk_gku_JTSK03_to_JTSK.tif
@@ -47,3 +58,7 @@ loki_fetch_grid(cz_cuzk/cz_cuzk_table_-y-x_3_v1710.tif
     9f7b519e8928ec9663b916c07708d956821d09a0e25b61c742e31995d183148c)
 loki_fetch_grid(cz_cuzk/cz_cuzk_CR-2005.tif
     2fba4e5bcd3e48f737b3655d5a7c196de1c56e199967f7e12311710646d4f0a1)
+loki_fetch_grid(gpt3_5.grd
+    082debad99e240ef434d6b14ee93bac981ee30d99caebaadbbaa7ab3c3e492d9
+    "https://raw.githubusercontent.com/CS-SI/Orekit/13.0/src/test/resources/gpt-grid"
+    "loki_tropo will start from the standard atmosphere.")

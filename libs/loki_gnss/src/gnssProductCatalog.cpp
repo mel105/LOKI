@@ -22,6 +22,7 @@ constexpr const char* BKG_ROOT   = "https://igs.bkg.bund.de/root_ftp";
 constexpr const char* EPN_ROOT   = "ftp://epncb.oma.be/pub/obs";
 // CODE Bern, HTTPS without login (MGEX products). The FTP server ended in June 2026.
 constexpr const char* CODE_MGEX  = "https://www.aiub.unibe.ch/download/CODE_MGEX/CODE";
+constexpr const char* CODE_ROOT  = "https://www.aiub.unibe.ch/download/CODE";
 // SOPAC / CSRC San Diego (IGS global data centre), HTTPS without login.
 constexpr const char* SOPAC_ROOT = "https://garner.ucsd.edu/pub/products";
 // NASA CDDIS, HTTPS with NASA Earthdata login (~/.netrc).
@@ -98,6 +99,7 @@ std::string productName(GnssProduct product)
         case GnssProduct::OSB:   return "osb";
         case GnssProduct::ANTEX: return "antex";
         case GnssProduct::VMF3:  return "vmf3";
+        case GnssProduct::TRO:   return "tro";
     }
     return "unknown";
 }
@@ -112,8 +114,9 @@ GnssProduct productFromName(const std::string& name)
     if (n == "osb" || n == "bias") return GnssProduct::OSB;
     if (n == "antex") return GnssProduct::ANTEX;
     if (n == "vmf3")  return GnssProduct::VMF3;
+    if (n == "tro")   return GnssProduct::TRO;
     throw ConfigException("GNSS download: unknown product '" + name
-                          + "'. Valid: obs, nav, sp3, clk, osb, antex, vmf3.");
+                          + "'. Valid: obs, nav, sp3, clk, osb, antex, vmf3, tro.");
 }
 
 std::vector<GnssProduct> productsForTask(const std::string& task)
@@ -350,6 +353,20 @@ std::vector<ProductRequest> GnssProductCatalog::_vmf3() const
     return out;
 }
 
+std::vector<ProductRequest> GnssProductCatalog::_tro() const
+{
+    std::vector<ProductRequest> out;
+    const auto add = [&](const std::string& f, const std::string& folder, const char* tag) {
+        out.push_back({GnssProduct::TRO, m_dataDir / "tro" / _yyyy(), {{f, folder + "/" + f, tag}}});
+    };
+    // EUREF combines the analysis centres by weeks, its files start on Sunday.
+    const ProductDate sunday = ProductDate::fromGpsDayNumber(static_cast<long long>(m_date.gpsWeek) * DAYS_PER_WEEK);
+    add("EUR0OPSFIN_" + pad(sunday.year, 4) + pad(sunday.doy, 3) + "0000_07D_01H_TRO.TRO.gz",
+        std::string(BKG_ROOT) + "/EUREF/products/" + _week(), TRO_EUREF);
+    add("COD0OPSFIN_" + _longNameDay() + "_01D_01H_TRO.TRO.gz", std::string(CODE_ROOT) + "/" + _yyyy(), TRO_CODE);
+    return out;
+}
+
 std::vector<ProductRequest> GnssProductCatalog::requests(GnssProduct product) const
 {
     switch (product) {
@@ -360,6 +377,7 @@ std::vector<ProductRequest> GnssProductCatalog::requests(GnssProduct product) co
         case GnssProduct::OSB:   return {_osb()};
         case GnssProduct::ANTEX: return {_antex()};
         case GnssProduct::VMF3:  return _vmf3();
+        case GnssProduct::TRO:   return _tro();
     }
     return {};
 }

@@ -8,13 +8,10 @@
 #include <loki/gnss/gnssProtocol.hpp>
 #include <loki/gnss/plotGnss.hpp>
 #include <loki/gnss/gnssCsvExport.hpp>
-#include <loki/gnss/antexParser.hpp>
-#include <loki/gnss/sp3Orbit.hpp>
 #include <loki/gnss/pppSolver.hpp>
 #include <loki/gnss/relativity.hpp>
 #include <loki/gnss/gnssSession.hpp>
 #include <loki/gnss/sessionMerge.hpp>
-#include <loki/gnss/obsBiasParser.hpp>
 #include <loki/geodesy/coordTransform.hpp>
 #include <loki/math/ellipsoid.hpp>
 #include <loki/core/exceptions.hpp>
@@ -165,54 +162,8 @@ std::vector<SppResult> GnssAnalyzer::_runSpp(const NavFile& nav,
 std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
                                                const ObsFile&  obs) const
 {
-    const GnssPppConfig& pppCfg = m_cfg.gnss.ppp;
-
-    Sp3File sp3 = loadOrbits(m_cfg.gnss);
-    ClkFile clk = loadClocks(m_cfg.gnss);
-
-    LOKI_INFO("PPP: SP3 epochs: " + std::to_string(sp3.epochs.size())
-              + "  CLK records: " + std::to_string(clk.records.size()));
-
-    // Load OSB (Observable-Specific Biases).
-    OsbFile osb;
-    if (!pppCfg.osbFile.empty()) {
-        try {
-            ObsBiasParser osbParser;
-            osb = osbParser.parseGz(pppCfg.osbFile);
-            LOKI_INFO("PPP: OSB records: " + std::to_string(osb.records.size()));
-        } catch (const LOKIException& ex) {
-            LOKI_WARNING("PPP: OSB load failed: " + std::string(ex.what())
-                         + " -- proceeding without bias correction.");
-        }
-    }
-
-    // Load ANTEX for satellite PCO corrections.
-    AntexFile antex;
-    if (!pppCfg.antexFile.empty()) {
-        try {
-            AntexParser antexParser;
-            antex = antexParser.parse(pppCfg.antexFile);
-            // Count satellite antenna entries for diagnostics.
-            std::size_t nSat = 0;
-            for (const auto& a : antex.antennas)
-                if (a.satellite) ++nSat;
-            LOKI_INFO("PPP: ANTEX loaded: " + std::to_string(antex.antennas.size())
-                      + " entries (" + std::to_string(nSat) + " satellite).");
-        } catch (const LOKIException& ex) {
-            LOKI_WARNING("PPP: ANTEX load failed: " + std::string(ex.what())
-                         + " -- proceeding without PCO correction.");
-        }
-    }
-
-    auto orbit = std::make_shared<Sp3Orbit>(std::move(sp3), std::move(clk));
-
-    PppSolverConfig solverCfg;
-    solverCfg.constellations = m_cfg.gnss.constellations;
-    solverCfg.elevMaskDeg    = m_cfg.gnss.elevationMaskDeg;
-    solverCfg.phaseWindup    = m_cfg.gnss.corrections.phaseWindup;
-    solverCfg.pcoPcv         = m_cfg.gnss.corrections.pcoPcv;
-    solverCfg.solidTides     = m_cfg.gnss.corrections.solidTides;
-    solverCfg.applyOsb       = !osb.records.empty();
+    PreciseProducts products  = loadPreciseProducts(m_cfg.gnss);
+    PppSolverConfig solverCfg = pppSolverConfig(m_cfg.gnss, products);
 
     ObsFile const* input = &obs;
     ObsFile        adjusted;
@@ -247,7 +198,7 @@ std::vector<PppResult> GnssAnalyzer::_runPpp(const NavFile& /*nav*/,
         }
     }
 
-    PppSolver solver(solverCfg, orbit, std::move(osb), std::move(antex));
+    PppSolver solver(solverCfg, products.orbit, std::move(products.osb), std::move(products.antex));
     return solver.solveAll(*input, {}, m_cfg.gnss);
 }
 

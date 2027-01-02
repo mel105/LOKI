@@ -55,7 +55,7 @@ RNXCMP_URL = ("https://files.pythonhosted.org/packages/21/85/"
               "hatanaka-2.8.1.tar.gz")
 RNXCMP_SHA256 = "96c1abdcf7bb3bc010da8314db38b3f458120b254f866652f20ac1c929846907"
 RNXCMP_DIR = "hatanaka-2.8.1"
-GRIDS = 5                               # files of cmake/GeodeticGrids.cmake
+GRIDS = 6                               # files of cmake/GeodeticGrids.cmake
 
 
 def log(text: str) -> None:
@@ -172,8 +172,9 @@ def add_crx2rnx(mingw: Path, dest: Path, licenses: Path) -> None:
 
 
 def add_grids(dest: Path, licenses: Path) -> None:
-    """Official grids for S-JTSK and national heights, downloaded by CMake."""
-    grids = sorted((ROOT / "data" / "grids").glob("*.tif"))
+    """Official grids for S-JTSK and national heights and the grid of GPT3, downloaded by CMake."""
+    folder = ROOT / "data" / "grids"
+    grids = sorted([*folder.glob("*.tif"), *folder.glob("*.grd")])
     if len(grids) != GRIDS:
         sys.exit(f"{len(grids)} of {GRIDS} geodetic grids are in data/grids, run cmake again online.")
     dest.mkdir(parents=True)
@@ -184,6 +185,7 @@ def add_grids(dest: Path, licenses: Path) -> None:
     (folder / "LICENSE.txt").write_text(
         "Grids in data/grids: sk_gku_* (c) GKU Bratislava, cz_cuzk_* (c) CUZK.\n"
         "Taken unchanged from PROJ-data (https://github.com/OSGeo/PROJ-data).\n"
+        "gpt3_5.grd: GPT3, VMF Data Server, TU Wien, https://doi.org/10.17616/R3RD2H, unchanged.\n"
         "Licence: Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/\n",
         encoding="utf-8")
 

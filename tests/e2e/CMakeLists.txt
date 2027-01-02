@@ -115,6 +115,7 @@ loki_add_e2e(orbit_fit        loki_orbit_app)
 loki_add_e2e(orbit_lagrange   loki_orbit_app)
 loki_add_e2e(gnss_qc          loki_gnss_qc_app)
 loki_add_e2e(gnss_qc_products loki_gnss_qc_app)
+loki_add_e2e(tropo            loki_tropo_app)
 loki_add_e2e(multivariate     loki_multivariate_app)
 
 # The same sample runs through "loki <command>".
@@ -143,6 +144,7 @@ loki_add_e2e_cmd(deformation      deformation)
 loki_add_e2e_cmd(sky              sky)
 loki_add_e2e_cmd(orbit            orbit)
 loki_add_e2e_cmd(gnss_qc          gnss_qc)
+loki_add_e2e_cmd(tropo            tropo)
 loki_add_e2e_cmd(multivariate     multivariate)
 
 # The same samples with plots on and gnuplot missing.
