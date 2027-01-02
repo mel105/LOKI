@@ -5,6 +5,7 @@
 #include <loki/gnss/meteoSeries.hpp>
 #include <loki/gnss/tropoConfig.hpp>
 #include <loki/gnss/troposphereFile.hpp>
+#include <loki/gnss/weatherProfile.hpp>
 
 #include <Eigen/Dense>
 
@@ -46,16 +47,30 @@ struct TropoComparison {
     TropoAgreement                   ztdM, gradientNorthM, gradientEastM, iwvKgM2;
 };
 
+/// @brief Weather model over the station at one time and the delay from GNSS around it.
+struct TropoWeather {
+    WeatherColumn model;
+    double        ztdM   {std::numeric_limits<double>::quiet_NaN()};    ///< From GNSS, mean around the time.
+    double        iwvKgM2{std::numeric_limits<double>::quiet_NaN()};    ///< From GNSS with the pressure used.
+
+    [[nodiscard]] double modelZtdM() const { return model.zhdM + model.zwdM; }
+};
+
 /// @brief Everything computed by loki_tropo.
 struct TropoFindings {
     std::vector<PppResult>       epochs;
     std::vector<TropoInterval>   intervals;
     std::vector<TropoComparison> comparisons;
+    std::vector<TropoWeather>    weather;           ///< In the span of the observations.
+    TropoAgreement               weatherZtdM;       ///< GNSS minus the weather model.
+    TropoAgreement               weatherIwvKgM2;
+    TropoAgreement               wetModelM;         ///< Model of Dousa and Elias minus the integral.
+    double                       geoidM{0.0};       ///< Used for the heights of the weather model.
     Eigen::Vector3d              markerEcefM{Eigen::Vector3d::Zero()};
     double                       latitudeRad{0.0}, longitudeRad{0.0}, heightM{0.0};
     std::optional<Gpt3Values>    usual;             ///< Model GPT3 on this day, without the grid nothing.
     double                       priorPressureHpa{0.0};     ///< Used in PPP.
-    bool                         priorMeasured{false};      ///< From the file with pressure, not from GPT3.
+    std::string                  pressureSource;            ///< Of priorPressureHpa.
     std::string                  meanTemperatureSource;
 };
 
@@ -63,7 +78,8 @@ struct TropoFindings {
 struct TropoInputs {
     const ObsFile*              obs{nullptr};
     PreciseProducts             products;
-    std::optional<MeteoSeries>  meteo;
+    std::optional<MeteoSeries>  meteo;              ///< Pressure at the antenna or near it.
+    std::optional<WeatherProfile> era5;             ///< Gives the pressure when there is no meteo.
     std::vector<TropoReference> references;
 };
 
@@ -97,7 +113,12 @@ public:
     TropoFindings run(TropoInputs in) const;
 
 private:
-    void _addWater(TropoFindings& f, const MeteoSeries& meteo) const;
+    /// Atmosphere over the place at all times of the weather model.
+    std::vector<WeatherColumn> _columns(const WeatherProfile& era5, double latRad, double heightM,
+                                        const TropoFindings& f) const;
+    void _addWater(TropoFindings& f, const MeteoSeries& meteo, double riseM, const MeteoSeries* era5) const;
+    void _compareWeather(TropoFindings& f, const std::vector<WeatherColumn>& columns, const MeteoSeries& meteo,
+                         double riseM) const;
     void _writeProtocol(const TropoInputs& in, const TropoFindings& f) const;
     void _writeTables(const TropoFindings& f) const;
 

@@ -2,15 +2,21 @@
 
 #include <loki/app/appRunner.hpp>
 #include <loki/core/exceptions.hpp>
+#include <loki/geodesy/coordTransform.hpp>
+#include <loki/gnss/cdsClient.hpp>
 #include <loki/gnss/gnssProductCatalog.hpp>
 #include <loki/gnss/gnssSession.hpp>
 #include <loki/gnss/tropoAnalyzer.hpp>
 #include <loki/gnss/tropoConfigLoader.hpp>
+#include <loki/gnss/weatherProfile.hpp>
+#include <loki/math/ellipsoid.hpp>
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -29,7 +35,10 @@ const loki::app::AppSpec SPEC{
         "(gnss.obs_file, gnss.ppp.sp3_file, gnss.ppp.clk_file). Files left empty are looked\n"
         "up in gnss.download.data_dir by station and date.\n"
         "Output: the total zenith delay (ZTD) and gradients. With the actual pressure in\n"
-        "tropo.meteo.file also the hydrostatic and wet delay and the water vapour (IWV).\n"
+        "tropo.meteo.file or the weather model ERA5 (tropo.era5) also the hydrostatic and wet\n"
+        "delay and the water vapour (IWV). --download gets ERA5 for the station too when the\n"
+        "key of a free account of the Copernicus Climate Data Store is in the file .cdsapirc\n"
+        "in your home folder (https://cds.climate.copernicus.eu/how-to-api).\n"
         "The result is compared with the official solutions of EUREF and CODE when their\n"
         "files are given (tropo.reference_file) or found.\n"
 };
@@ -57,6 +66,81 @@ std::vector<std::string> findReferences(const loki::GnssConfig& g,
     return out;
 }
 
+/// Latitude and longitude of the station from the header of the observations [deg].
+std::pair<double, double> markerPlace(const loki::gnss::ObsFile& obs)
+{
+    const auto& r = obs.receiver;
+    if (r.approxX == 0.0 && r.approxY == 0.0 && r.approxZ == 0.0)
+        throw loki::DataException("The observations have no approximate position, ERA5 needs the place.");
+    const auto place = loki::geodesy::ecef2geod({r.approxX, r.approxY, r.approxZ},
+                                                loki::math::makeEllipsoid(loki::math::EllipsoidModel::WGS84));
+    return {place.lat, place.lon};
+}
+
+/// What to ask the Climate Data Store for: the days of the observations and the morning after them.
+loki::gnss::Era5Request era5Request(const loki::gnss::ObsFile& obs)
+{
+    using namespace loki::gnss;
+    if (obs.epochs.empty()) throw loki::DataException("There are no observations.");
+    const auto place = markerPlace(obs);
+    const auto day   = [](const ObsEpoch& e) { return ProductDate::gpsDayNumber(e.time.week, e.time.sow); };
+    return {place.first, place.second, ProductDate::fromGpsDayNumber(day(obs.epochs.front())),
+            ProductDate::fromGpsDayNumber(day(obs.epochs.back()) + 1)};
+}
+
+/// Local file of a profile of ERA5.
+std::filesystem::path era5Path(const loki::GnssConfig& g, const loki::gnss::Era5Request& request)
+{
+    return std::filesystem::path(g.download.dataDir) / "era5" / std::to_string(request.first.year) / request.fileName();
+}
+
+/// Gets the profile of ERA5 when it is not here yet. False = an attempt failed.
+bool downloadEra5(const loki::GnssConfig& g, const loki::gnss::Era5Request& request, bool dryRun)
+{
+    using namespace loki::gnss;
+    const auto      dest = era5Path(g, request);
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(dest, ec) && !g.download.overwrite) return true;
+    try {
+        const CdsAccess access = findCdsAccess();
+        if (access.key.empty()) {
+            LOKI_WARNING("The weather model ERA5 was not downloaded: there is no file .cdsapirc in your home folder. "
+                         "How to make it: https://cds.climate.copernicus.eu/how-to-api");
+            return true;
+        }
+        if (dryRun) {
+            LOKI_INFO("Would download ERA5 to " + dest.generic_string());
+            return true;
+        }
+        CdsClient(access).download(request, dest);
+        LOKI_INFO("Downloaded ERA5: " + dest.generic_string());
+        return true;
+    } catch (const loki::LOKIException& e) {
+        LOKI_WARNING(std::string("The weather model ERA5 was not downloaded. ") + e.what());
+        return false;
+    }
+}
+
+/// Profile of ERA5 from the config, or the downloaded one.
+std::optional<loki::gnss::WeatherProfile> loadEra5(loki::TropoAppConfig& cfg, const loki::gnss::ObsFile& obs)
+{
+    auto& era5 = cfg.tropo.era5;
+    if (!era5.enabled) return std::nullopt;
+    if (!era5.file.empty()) return loki::gnss::WeatherProfile(era5.file);
+    const std::string found = era5Path(cfg.gnss, era5Request(obs)).generic_string();
+    std::error_code   ec;
+    if (!std::filesystem::is_regular_file(found, ec)) return std::nullopt;
+    try {
+        loki::gnss::WeatherProfile profile(found);
+        LOKI_INFO("Input:   tropo.era5.file = " + found);
+        era5.file = found;
+        return profile;
+    } catch (const loki::LOKIException& e) {
+        LOKI_WARNING(std::string("The downloaded ERA5 is not used. ") + e.what());
+        return std::nullopt;
+    }
+}
+
 int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options)
 {
     using namespace loki::gnss;
@@ -71,7 +155,21 @@ int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options
         extraDays = takeDates(g, *obs);
     }
     if (options.download) {
-        const bool complete = downloadInputs(g, extraDays, options.dryRun);
+        bool complete = downloadInputs(g, extraDays, options.dryRun);
+        if (cfg.tropo.era5.enabled && cfg.tropo.era5.file.empty()) {
+            // The place and the days are in the observations.
+            if (!obs) {
+                loki::GnssConfig found = g;
+                resolveProductPaths(found, extraDays);
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(found.obsFile, ec)) {
+                    g.obsFile = found.obsFile;
+                    obs       = loadObservations(g, cfg.workspace);
+                }
+            }
+            if (obs) complete = downloadEra5(g, era5Request(*obs), options.dryRun) && complete;
+            else LOKI_INFO("ERA5 is downloaded when the observations are here.");
+        }
         if (options.dryRun || options.downloadOnly) return complete ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     // Precise products are enough, the messages are not needed.
@@ -100,6 +198,7 @@ int compute(loki::TropoAppConfig& cfg, const loki::gnss::SessionOptions& options
     TropoInputs in;
     in.obs = &*obs;
     if (!cfg.tropo.meteo.file.empty()) in.meteo.emplace(cfg.tropo.meteo.file);
+    in.era5 = loadEra5(cfg, *obs);
     const bool                     given = !cfg.tropo.referenceFiles.empty();
     const std::vector<std::string> names{g.download.stationId, g.station, obs->receiver.markerName};
     for (const auto& file : given ? cfg.tropo.referenceFiles : findReferences(g, extraDays)) {

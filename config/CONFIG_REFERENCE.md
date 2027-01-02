@@ -9807,7 +9807,17 @@ The plots are drawn by LOKI Studio, the program has no gnuplot plots.
 ```
 
 The same options as in `loki_gnss` work: `--download`, `--download-only`, `--station`, `--date`. They get
-the observations, SP3, CLK, biases, ANTEX and both official solutions. The pressure is not downloaded.
+the observations, SP3, CLK, biases, ANTEX, both official solutions and the weather model ERA5 for the station.
+
+**ERA5 needs a free account.** Do this once:
+
+1. Sign in at `https://cds.climate.copernicus.eu`. Your address and key are at `https://cds.climate.copernicus.eu/how-to-api`.
+2. Save both lines, `url: ...` and `key: ...`, to the file `.cdsapirc` in your home folder (Windows: `C:\Users\name\.cdsapirc`).
+   Another place can be in the environment variable `CDSAPI_RC`. The key is like a password, do not put it in a config.
+3. Accept the licence at the bottom of the page Download of the data set "ERA5 hourly time-series data on pressure levels".
+
+Without the key everything else works and the program says that ERA5 is missing. One day is a file of about 6 kB, it waits in a queue
+for seconds to minutes. The newest days come out after about 5 days.
 
 The file of pressure, times in UTC:
 
@@ -9856,6 +9866,9 @@ semicolons or commas.
 | `tropo.gradient_noise_mm` | double | `0.05` | How fast a gradient can change [mm per square root of an hour]. |
 | `tropo.meteo.file` | string | `""` | CSV file with the actual pressure. Empty = only ZTD and gradients. |
 | `tropo.meteo.antenna_above_m` | double | `0.0` | Height of the antenna over the place where the pressure is valid [m]. Negative = the antenna is lower. |
+| `tropo.era5.enabled` | bool | `true` | Use the weather model ERA5. |
+| `tropo.era5.file` | string | `""` | CSV of ERA5 for one point with the columns `valid_time`, `pressureLevel`, `z`, `q`, `t`, as it comes from the Climate Data Store. Empty = the downloaded file in `download.data_dir`. |
+| `tropo.era5.geoid_m` | double | from GPT3 | Height of the geoid over the ellipsoid at the station [m]. The grid of GPT3 is coarse, 3 m change IWV by 0.1 kg/m2. |
 | `tropo.reference_file` | string | `""` | Official solution in the format SINEX_TRO, or a list of files. Empty = EUREF and CODE are looked up in `download.data_dir`. |
 
 ---
@@ -9867,6 +9880,7 @@ semicolons or commas.
 | `tropo_[station]_protocol.txt` | `PROTOCOLS/` | Inputs, position, table of means, comparison with the official solutions. |
 | `tropo_[station]_epochs.csv` | `CSV/` | ZTD and gradients in every epoch, values of the official solutions. |
 | `tropo_[station]_intervals.csv` | `CSV/` | Means: ZTD, gradients, pressure, ZHD, ZWD, IWV, and differences from the official solutions. |
+| `tropo_[station]_weather.csv` | `CSV/` | At the times of ERA5: pressure, temperature, delays and IWV of the model, decay `lambda` and `gamma`, and the values from GNSS. |
 
 Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RINEX file.
 
@@ -9885,6 +9899,11 @@ Times `mjd_gps` are modified Julian dates in GPS time, like the epochs in the RI
   with the temperature from the file, GPT3 or the standard atmosphere, in this order.
 - **IWV** is ZWD times a factor that depends on the mean temperature of the vapour. That is `mean_temperature_k`, e.g. from a weather
   model; otherwise it is computed from `temperature_c` (Bevis 1992), otherwise it is from GPT3.
+- **ERA5**: the profile of the nearest point of the grid of 0.25 deg is integrated from the height of the station up: pressure by the
+  barometric formula, water vapour and wet delay by the sum over thin layers. It replaces the file of pressure; when both are given,
+  the measured pressure goes first and ERA5 adds the mean temperature and the comparison.
+- **Wet delay by Dousa and Elias (2014)**: only from values at the station and two numbers, lambda (decay of the water vapour) and gamma (decay of
+  the wet delay). It shows how much of the profile such a model keeps; its error is usually under 10 mm.
 - **Gaps**: pressure is interpolated over at most 6 hours. An interval with observations in less than half of its length is left out.
 - **Mapping functions**: Niell 1996 for the delay, Chen and Herring 1997 for the gradients.
 

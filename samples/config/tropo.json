@@ -39,6 +39,11 @@
             "file": "INPUT/gnss_tropo_weather.csv",
             "antenna_above_m": 10.0
         },
+        "era5": {
+            "enabled": true,
+            "file": "INPUT/gnss_tropo_era5.csv",
+            "geoid_m": 45.0
+        },
         "reference_file": "INPUT/gnss_tropo.tro"
     }
 }

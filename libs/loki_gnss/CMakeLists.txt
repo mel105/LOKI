@@ -47,6 +47,10 @@ add_library(loki_gnss STATIC
     src/gpt3.cpp
     src/troposphereFile.cpp
     src/meteoSeries.cpp
+    src/csvRows.cpp
+    src/weatherProfile.cpp
+    src/zipReader.cpp
+    src/cdsClient.cpp
     src/tropoConfigLoader.cpp
     src/tropoAnalyzer.cpp
     src/tropoReport.cpp

@@ -77,6 +77,12 @@
     "tropo.meteo.antenna_above_m": {
         "help": "Height of the antenna over the place where the pressure is valid [m]. Negative = the antenna is lower."
     },
+    "tropo.era5.enabled": {
+        "help": "Use the weather model ERA5."
+    },
+    "tropo.era5.file": {
+        "help": "CSV of ERA5 for one point with the columns valid_time, pressureLevel, z, q, t, as it comes from the Climate Data Store. Empty = the downloaded file in download.data_dir."
+    },
     "tropo.reference_file": {
         "help": "Official solution in the format SINEX_TRO, or a list of files. Empty = EUREF and CODE are looked up in download.data_dir."
     }

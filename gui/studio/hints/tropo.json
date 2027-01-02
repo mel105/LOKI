@@ -13,5 +13,14 @@
     },
     "tropo.reference_file": {
         "help": "Official troposphere (SINEX_TRO, .TRO.gz) to compare with. Empty = the files of EUREF and CODE from the folder of downloaded data; the button Download gets them."
+    },
+    "tropo.era5.enabled": {
+        "help": "Use the weather model ERA5 from Copernicus: pressure for the water vapour when no file of pressure is given, and a comparison with GNSS."
+    },
+    "tropo.era5.file": {
+        "help": "CSV of ERA5 for one point (13 pressure levels) from the Climate Data Store. Empty = the downloaded file. The button Download gets it when your key is in the file .cdsapirc in your home folder."
+    },
+    "tropo.era5.geoid_m": {
+        "help": "Height of the geoid over the ellipsoid at the station. Without it a coarse grid is used, its error of 3 m is 0.1 kg/m2 of water vapour."
     }
 }

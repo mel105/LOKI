@@ -1057,6 +1057,34 @@ def gnss_troposphere(rng: random.Random) -> None:
         rows.append(f"{epoch0 + dt.timedelta(hours=k):%Y-%m-%d %H:%M};{below:.2f};{kelvin - 273.15:.1f}")
     write("gnss_tropo_weather.csv", ["time;pressure_hpa;temperature_c"], rows)
 
+    # -- Levels of a weather model like the file of ERA5 from Copernicus; the geoid is 45 m over the ellipsoid
+    base, g0, gas = height - 45.0, 9.80665, 287.058
+    rows = []
+    for k in (0, 6, 12):
+        t = k * 3600 + GPS_UTC_LEAP_S
+        warm = 282.0 + 0.3 * k                                                  # at the station [K]
+
+        def state(h, e0):
+            kelvin = warm - 0.0065 * (min(h, 11000.0) - base)
+            p = pressure(t) * (kelvin / warm) ** (g0 / (gas * 0.0065))
+            if h > 11000.0:
+                p *= math.exp(-g0 * (h - 11000.0) / (gas * kelvin))
+            return p, kelvin, e0 * (p / pressure(t)) ** 4
+
+        # Humidity at the station that gives the wet delay of the sample
+        parts = (state(base + 10 * i + 5, 1.0) for i in range(2000))
+        e0 = wet(t) / (1e-6 * 10 * sum(22.1 * e / kelvin + 3.776e5 * e / kelvin ** 2 for _, kelvin, e in parts))
+        for level in (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 50):
+            low, high = -1000.0, 40000.0
+            while high - low > 1e-4:
+                middle = (low + high) / 2
+                low, high = (middle, high) if state(middle, e0)[0] > level else (low, middle)
+            p, kelvin, e = state(low, e0)
+            q = 0.622 * e / (p - 0.378 * e)
+            rows.append(f"{epoch0 + dt.timedelta(hours=k):%Y-%m-%d %H:%M:%S},{level:.1f},{low * g0:.2f},{q:.6e},"
+                        f"{kelvin:.3f},45.0,15.0")
+    write("gnss_tropo_era5.csv", ["valid_time,pressureLevel,z,q,t,latitude,longitude"], rows)
+
     rows = []
     for k in range(0, 10):
         t = 1800 + 3600 * k
